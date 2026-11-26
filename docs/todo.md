@@ -69,6 +69,13 @@ code, the main UI flows, rendered screenshots). Never run on a device:
 
 ## Other TODOs
 
+- TODO (reconsider later): **bundle SQLite to get FTS5.** `androidx.sqlite:sqlite-bundled` 2.7.1 ships an arm64
+  library (1.3 MB) compiled with FTS5 (checked with `strings`: `ENABLE_FTS5`). Gain: the food database shrinks
+  from about 104 MB to about 84 MB (8 MB FTS5 index with `detail=none, columnsize=0` instead of the 28 MB FTS4
+  one), and bm25 ranking becomes available. No speed gain: results already come in precomputed id order. Cost:
+  one dependency, `FoodDb.kt` moves to the androidx.sqlite driver API, and the Robolectric tests need the JVM
+  build of the library. Left on FTS4 for now (decided 2026-11-26).
+
 - TODO: MyFitnessPal history import (L3): offline converter to the export JSON format (`ExportImport.kt`).
 - TODO: weight tracking from Health Connect (L2).
 - TODO: food database: quality filters (macros inconsistent with calories), stale rows, non-US coverage (L4).

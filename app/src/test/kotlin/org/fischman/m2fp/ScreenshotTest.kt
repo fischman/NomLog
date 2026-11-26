@@ -20,7 +20,7 @@ import java.io.File
 import java.time.LocalDate
 
 /**
- * Renders the main screens to app/build/screenshots/, for looking at layouts without a device. Pixel 8-like size.
+ * Renders the main screens, light and dark, to app/build/screenshots/, for looking at layouts without a device. Pixel 8-like size.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -30,15 +30,26 @@ class ScreenshotTest {
     val rule = createAndroidComposeRule<MainActivity>()
     private val app get() = rule.activity.application as App
 
+    private var prefix = ""
+
     private fun shot(name: String) {
         val dir = File("build/screenshots").apply { mkdirs() }
-        File(dir, "$name.png").outputStream().use {
+        File(dir, "$prefix$name.png").outputStream().use {
             rule.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
 
     @Test
-    fun screens() {
+    fun light() = screens()
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-420dpi")
+    fun dark() {
+        prefix = "dark-"
+        screens()
+    }
+
+    private fun screens() {
         installFixtureFoodDb(app)
         val today = LocalDate.now()
         val db = app.userDb
