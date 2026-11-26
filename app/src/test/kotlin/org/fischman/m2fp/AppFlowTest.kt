@@ -22,7 +22,7 @@ import java.time.LocalDate
 
 /** Drives the real activity through the main flows, to catch crashes and wiring mistakes. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h2400dp-xhdpi") // tall, so lazy lists show everything
+@Config(qualifiers = "w411dp-h2400dp-xhdpi") // tall, so lazy lists show everything
 class AppFlowTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()

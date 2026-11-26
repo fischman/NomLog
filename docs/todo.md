@@ -28,9 +28,9 @@ code, the main UI flows, rendered screenshots). Never run on a device:
 - **Barcode scanner: Google Play services code scanner** (Q4). No camera permission or camera code in the app.
   It adds the INTERNET and ACCESS_NETWORK_STATE permissions to the manifest; the app's own code makes no network
   requests. TODO: decide whether to switch to ZXing + CameraX to drop Play services and those permissions.
-- **Macro targets follow the exercise-extended budget** (G2): carbs/fat/protein targets are percentages of
-  goal + exercise calories, as MyFitnessPal does. The weekly view compares net calories (food − exercise) with
-  the plain goal. TODO: confirm.
+- **Macro targets follow the exercise-extended budget** (G2, confirmed): carbs/fat/protein targets are
+  percentages of goal + exercise calories. The weekly view compares net calories (food − exercise) with the
+  plain goal.
 - **Sodium** (G3): 2,300 mg default, editable in Settings. TODO: check for a newer Dietary Guidelines edition.
 - **Quantity model** (D7, Q8): a food has one serving (description, optional size in g/ml) and nutrients per
   serving. Quantity is typed as servings or, when the size is known, as g/ml. Database foods with no serving are
@@ -63,8 +63,7 @@ code, the main UI flows, rendered screenshots). Never run on a device:
   exist are skipped; existing goals, settings and multipliers win.
 - **Quantity and exercise editors are full screens, not dialogs.** A dialog containing a text field never goes
   idle under Robolectric, which made the main flow untestable.
-- **minSdk 36, target/compile 37** (T11): 36 so the APK installs if the phone is not yet on Android 17.
-- **Compose BOM 2026.09.00**: newer ones need compile SDK 37.1; `.headless/install-android-sdk.sh` installs 37.0.
+- **minSdk 37, compile SDK 37.1** (T11). `.headless` installs platform 37.1 (local commit, not pushed).
 - **Signing** (T12): all build types use `keystore/m2fp.keystore` (git-ignored). See README.
 - **Test-only dependencies**: JUnit, Robolectric, Compose UI test. They are not in the APK.
 

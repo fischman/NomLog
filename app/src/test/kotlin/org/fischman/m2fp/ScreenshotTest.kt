@@ -24,7 +24,7 @@ import java.time.LocalDate
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w412dp-h915dp-420dpi")
+@Config(qualifiers = "w412dp-h915dp-420dpi")
 class ScreenshotTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()

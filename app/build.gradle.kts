@@ -10,12 +10,12 @@ val keystoreFile = rootProject.file("keystore/m2fp.keystore")
 android {
     namespace = "org.fischman.m2fp"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
         applicationId = "org.fischman.m2fp"
-        minSdk = 36
+        minSdk = 37
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
@@ -56,7 +56,7 @@ android {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
