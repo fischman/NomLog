@@ -1,0 +1,310 @@
+package org.fischman.m2fp.ui
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.PermissionController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.fischman.m2fp.App
+import org.fischman.m2fp.ExportImport
+import org.fischman.m2fp.Goal
+import org.fischman.m2fp.Multiplier
+import org.fischman.m2fp.Nav
+import org.fischman.m2fp.Screen
+import org.fischman.m2fp.UserDb
+import org.fischman.m2fp.fmt
+import org.fischman.m2fp.fmt0
+import org.fischman.m2fp.toNumber
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+
+@Composable
+fun SettingsScreen(app: App, nav: Nav) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val version = app.dataVersion.intValue
+    var message by remember { mutableStateOf<String?>(null) }
+    var foodDbStatus by remember { mutableStateOf(foodDbLine(app)) }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
+
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) message = try {
+            context.contentResolver.openOutputStream(uri)!!.use { it.write(ExportImport.export(app.userDb).toByteArray()) }
+            "Exported"
+        } catch (e: Exception) { "Export failed: ${e.message}" }
+    }
+    val pickImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> importUri = uri }
+    val pickFoodDb = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            foodDbStatus = "Copying food database…"
+            val error = withContext(Dispatchers.IO) { copyFoodDb(context, app, uri) }
+            foodDbStatus = foodDbLine(app)
+            message = error ?: "Food database loaded"
+        }
+    }
+    val grant = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        scope.launch { app.health.sync() }
+    }
+
+    importUri?.let { uri ->
+        fun run(replace: Boolean) {
+            message = try {
+                val json = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                ExportImport.import(app.userDb, json, replace).also { app.changed() }
+            } catch (e: Exception) { "Import failed: ${e.message}" }
+            importUri = null
+        }
+        AlertDialog(onDismissRequest = { importUri = null }, title = { Text("Import") },
+            text = { Text("Merge adds what is missing and keeps existing data. Replace deletes all current data first.") },
+            confirmButton = { TextButton(onClick = { run(false) }) { Text("Merge") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { run(true) }) { Text("Replace", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { importUri = null }) { Text("Cancel") }
+                }
+            })
+    }
+    message?.let { m ->
+        AlertDialog(onDismissRequest = { message = null }, text = { Text(m) },
+            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } })
+    }
+
+    Scaffold(topBar = { TopBar("Settings") }, bottomBar = { TabBar(nav) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
+            SectionTitle("Goals")
+            GoalEditor(app, version)
+            HorizontalDivider()
+
+            SectionTitle("Week ends on")
+            WeekEndPicker(app)
+            HorizontalDivider()
+
+            SectionTitle("Exercise sync (Health Connect)")
+            Text(app.syncState, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(enabled = app.health.available(), onClick = { grant.launch(app.health.permissions) }) { Text("Grant access") }
+                OutlinedButton(onClick = { scope.launch { app.health.sync() } }) { Text("Sync now") }
+            }
+            ListRow("Exercise multipliers", "Scale burned calories by activity name, source or type", "›") { nav.push(Screen.Multipliers) }
+            HorizontalDivider()
+
+            SectionTitle("Foods")
+            ListRow("My foods", "Custom foods", "›") { nav.push(Screen.CustomFoods) }
+            ListRow("Saved meals", "", "›") { nav.push(Screen.SavedMeals) }
+            Text(foodDbStatus, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickFoodDb.launch(arrayOf("*/*")) }) { Text("Load food database file") }
+                OutlinedButton(onClick = { app.foodDb.open(); foodDbStatus = foodDbLine(app) }) { Text("Recheck") }
+            }
+            HorizontalDivider()
+
+            SectionTitle("Data")
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { export.launch("m2fp-${LocalDate.now()}.json") }) { Text("Export") }
+                OutlinedButton(onClick = { pickImport.launch(arrayOf("application/json", "*/*")) }) { Text("Import") }
+            }
+            HorizontalDivider()
+            ListRow("About", "Credits and licences", "›") { nav.push(Screen.About) }
+        }
+    }
+}
+
+private fun foodDbLine(app: App): String =
+    if (app.foodDb.available) "Food database: ${app.foodDb.count} foods (${app.foodDb.path})" else app.foodDb.error ?: ""
+
+/** Copies a picked food database file into no-backup internal storage and opens it. Returns an error, if any. */
+private fun copyFoodDb(context: Context, app: App, uri: Uri): String? = try {
+    val tmp = java.io.File(app.foodDb.internalFile.path + ".tmp")
+    context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+    check(tmp.renameTo(app.foodDb.internalFile)) { "could not replace the food database" }
+    app.foodDb.open()
+    app.foodDb.error
+} catch (e: Exception) {
+    "Loading failed: ${e.message}"
+}
+
+@Composable
+private fun GoalEditor(app: App, version: Int) {
+    val goal = remember(version) { app.userDb.goalFor(LocalDate.now()) }
+    var kcal by remember(goal) { mutableStateOf(fmt(goal.kcal)) }
+    var carb by remember(goal) { mutableStateOf(fmt(goal.carbPct)) }
+    var fat by remember(goal) { mutableStateOf(fmt(goal.fatPct)) }
+    var protein by remember(goal) { mutableStateOf(fmt(goal.proteinPct)) }
+    var sodium by remember(goal) { mutableStateOf(fmt(goal.sodiumMg)) }
+    val edited = listOf(kcal, carb, fat, protein, sodium).map { it.toNumber() }
+    val sum = edited.subList(1, 4).sumOf { it ?: 0.0 }
+    val valid = edited.all { it != null && it >= 0 } && kotlin.math.abs(sum - 100) < 0.01 && (edited[0] ?: 0.0) > 0
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NumberField("Daily net calories", kcal, { kcal = it }, Modifier.fillMaxWidth(), suffix = "kcal")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField("Carbs", carb, { carb = it }, Modifier.weight(1f), suffix = "%")
+            NumberField("Fat", fat, { fat = it }, Modifier.weight(1f), suffix = "%")
+            NumberField("Protein", protein, { protein = it }, Modifier.weight(1f), suffix = "%")
+        }
+        NumberField("Sodium limit", sodium, { sodium = it }, Modifier.fillMaxWidth(), suffix = "mg")
+        if (valid) {
+            val t = Goal(edited[0]!!, edited[1]!!, edited[2]!!, edited[3]!!, edited[4]!!).targets()
+            Text("Carbs ${fmt0(t.carb)} g · Fat ${fmt0(t.fat)} g · Protein ${fmt0(t.protein)} g before exercise",
+                style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text("Percentages must add up to 100 (now ${fmt(sum)}).", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error)
+        }
+        Button(enabled = valid && Goal(edited[0]!!, edited[1]!!, edited[2]!!, edited[3]!!, edited[4]!!) != goal, onClick = {
+            app.userDb.setGoal(Goal(edited[0]!!, edited[1]!!, edited[2]!!, edited[3]!!, edited[4]!!), LocalDate.now())
+            app.changed()
+        }, modifier = Modifier.padding(bottom = 8.dp)) { Text("Save goals (from today)") }
+    }
+}
+
+@Composable
+private fun WeekEndPicker(app: App) {
+    var open by remember { mutableStateOf(false) }
+    val current = app.weekEndDay
+    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        OutlinedButton(onClick = { open = true }) { Text(current.getDisplayName(TextStyle.FULL, Locale.getDefault())) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (d in DayOfWeek.entries) DropdownMenuItem(text = { Text(d.getDisplayName(TextStyle.FULL, Locale.getDefault())) },
+                onClick = { app.weekEndDay = d; open = false })
+        }
+    }
+}
+
+@Composable
+fun CustomFoodsScreen(app: App, nav: Nav) {
+    val version = app.dataVersion.intValue
+    val foods = remember(version) { app.userDb.recentFoods("", 1000, customOnly = true) }
+    Scaffold(topBar = {
+        TopBar("My foods", onBack = { nav.pop() }, actions = { TextButton(onClick = { nav.push(Screen.FoodEdit(null)) }) { Text("New") } })
+    }) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            if (foods.isEmpty()) item { Text("No custom foods yet.", Modifier.padding(16.dp)) }
+            items(foods, key = { it.id }) { f -> FoodRow(f) { nav.push(Screen.FoodEdit(f)) } }
+        }
+    }
+}
+
+@Composable
+fun SavedMealsScreen(app: App, nav: Nav) {
+    val version = app.dataVersion.intValue
+    val meals = remember(version) { app.userDb.savedMeals() }
+    var selected by remember { mutableStateOf<UserDb.SavedMeal?>(null) }
+    var renaming by remember { mutableStateOf<UserDb.SavedMeal?>(null) }
+    selected?.let { m ->
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text(m.name) },
+            text = { Text(m.items.joinToString("\n") { "${it.food.name}: ${it.quantityText}" } + "\n\n${fmt0(m.nutrients.kcal)} kcal · ${macroLine(m.nutrients)}") },
+            confirmButton = { TextButton(onClick = { renaming = m; selected = null }) { Text("Rename") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { app.userDb.deleteSavedMeal(m.id); app.changed(); selected = null }) { Text("Delete") }
+                    TextButton(onClick = { selected = null }) { Text("Close") }
+                }
+            })
+    }
+    renaming?.let { m ->
+        TextPromptDialog("Rename meal", "Meal name", m.name, { renaming = null }) { app.userDb.renameSavedMeal(m.id, it); app.changed() }
+    }
+    Scaffold(topBar = { TopBar("Saved meals", onBack = { nav.pop() }) }) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            if (meals.isEmpty()) item {
+                Text("No saved meals yet. In the diary, use a meal's ⋮ menu → Save as meal.", Modifier.padding(16.dp))
+            }
+            items(meals, key = { it.id }) { m -> ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal)) { selected = m } }
+        }
+    }
+}
+
+/** Rules that scale burned calories. A rule on an activity's name wins over its source, which wins over its type. */
+@Composable
+fun MultipliersScreen(app: App, nav: Nav) {
+    val version = app.dataVersion.intValue
+    val rules = remember(version) { app.userDb.multipliers() }
+    // Values seen in the diary, offered as suggestions.
+    val seen = remember(version) { app.userDb.exercises(LocalDate.now().minusDays(90), LocalDate.now().plusDays(1)) }
+    var kind by remember { mutableStateOf("type") }
+    var key by remember { mutableStateOf("") }
+    var factor by remember { mutableStateOf("") }
+    val f = factor.toNumber()
+    val suggestions = seen.map { when (kind) { "name" -> it.name; "source" -> it.source; else -> it.type } }
+        .filter { it.isNotEmpty() }.distinct().sorted()
+    Scaffold(topBar = { TopBar("Exercise multipliers", onBack = { nav.pop() }) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
+            Text("Burned calories are multiplied by the factor of the first matching rule: name, then source, then type. " +
+                "No rule means × 1.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
+            for (r in rules) ListRow("${r.kind}: ${r.key}", "tap to remove", "× ${fmt(r.factor)}") { app.userDb.deleteMultiplier(r); app.changed() }
+            HorizontalDivider()
+            SectionTitle("Add rule")
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (k in listOf("name", "source", "type")) FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) })
+            }
+            OutlinedTextField(key, { key = it }, label = { Text("Activity $kind") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            for (s in suggestions.take(12)) TextButton(onClick = { key = s }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(s) }
+            NumberField("Factor, e.g. 0.5", factor, { factor = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            Button(enabled = key.isNotBlank() && f != null && f >= 0, modifier = Modifier.padding(16.dp), onClick = {
+                app.userDb.setMultiplier(Multiplier(kind, key.trim(), f!!)); app.changed(); key = ""; factor = ""
+            }) { Text("Add") }
+        }
+    }
+}
+
+@Composable
+fun AboutScreen(nav: Nav) {
+    Scaffold(topBar = { TopBar("About", onBack = { nav.pop() }) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("m2fp", style = MaterialTheme.typography.headlineSmall)
+            Text("A personal food and exercise diary.")
+            Text("Food data", style = MaterialTheme.typography.titleMedium)
+            Text("Open Food Facts (openfoodfacts.org). The database is made available under the Open Database License " +
+                "(ODbL); its individual contents under the Database Contents License.")
+            Text("U.S. Department of Agriculture, Agricultural Research Service. FoodData Central (fdc.nal.usda.gov). " +
+                "Public domain, published under CC0 1.0.")
+            Text("The food database in this app merges the two, keeps US products, drops foods with no calories and " +
+                "collapses duplicates. Values can be wrong; check the label.")
+            Text("Guidelines", style = MaterialTheme.typography.titleMedium)
+            Text("Default sodium limit: Dietary Guidelines for Americans, 2020–2025 (less than 2,300 mg per day).")
+            Text("Software", style = MaterialTheme.typography.titleMedium)
+            Text("Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode scanning by Google " +
+                "Play services code scanner.")
+        }
+    }
+}

@@ -3,8 +3,9 @@
 
   python3 -I serve.py out/foods.sqlite [PORT]      # default port 8000
 
-Each word typed becomes an FTS5 prefix term (numbers match exactly); all must match (name, brand, or the kcal figure shown). Results are
-ordered with foods that have a serving size first, then by FTS5's built-in bm25 rank. An all-digit query is a barcode lookup.
+Each word typed is a prefix term (numbers match exactly); all must match the name, brand, or the kcal
+figure shown. Results come in food-id order, which build.py assigns as the display rank (foods with a
+serving first, then shorter names). An all-digit query of 7+ digits is a barcode lookup.
 """
 import http.server, json, re, sqlite3, sys, time, urllib.parse
 
@@ -64,13 +65,13 @@ def search(q):
                           (int(q),)).fetchall()
         fts = 'barcode'
     else:
-        words = re.findall(r'[^\W_]+', q)
+        words = re.findall(r'[^\W_]+', q.lower())
         rows = []
         if words:
             # numbers match exactly (a kcal figure or a number in the name); other words are prefixes
-            fts = ' '.join('"%s"' % w if w.isdigit() else '"%s"*' % w for w in words)
-            rows = db.execute(SELECT + ' JOIN foods_fts ON foods_fts.rowid = f.id '
-                              'WHERE foods_fts MATCH ? ORDER BY f.serving_qty IS NULL, rank LIMIT ?', (fts, LIMIT)).fetchall()
+            fts = ' '.join(w if w.isdigit() else w + '*' for w in words)
+            rows = db.execute(SELECT + ' JOIN foods_fts ON foods_fts.docid = f.id '
+                              'WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT ?', (fts, LIMIT)).fetchall()
     ms = (time.perf_counter() - t0) * 1000
     db.close()
     return dict(rows=[dict(zip(COLS, r)) for r in rows], ms=ms, limit=LIMIT, fts=fts)

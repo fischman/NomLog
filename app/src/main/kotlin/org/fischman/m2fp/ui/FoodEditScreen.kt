@@ -1,0 +1,87 @@
+package org.fischman.m2fp.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import org.fischman.m2fp.App
+import org.fischman.m2fp.Food
+import org.fischman.m2fp.Nav
+import org.fischman.m2fp.Nutrients
+import org.fischman.m2fp.fmt
+import org.fischman.m2fp.toNumber
+
+/** Creates or edits a custom food. Values are per serving, as on a food label. */
+@Composable
+fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
+    var name by remember { mutableStateOf(food?.name ?: "") }
+    var brand by remember { mutableStateOf(food?.brand ?: "") }
+    var servingDesc by remember { mutableStateOf(food?.servingDesc ?: "1 serving") }
+    var amount by remember { mutableStateOf(food?.servingAmount?.let { fmt(it) } ?: "") }
+    var unit by remember { mutableStateOf(food?.servingUnit ?: "g") }
+    var kcal by remember { mutableStateOf(food?.let { fmt(it.per.kcal) } ?: "") }
+    var carb by remember { mutableStateOf(food?.let { fmt(it.per.carb) } ?: "") }
+    var fat by remember { mutableStateOf(food?.let { fmt(it.per.fat) } ?: "") }
+    var protein by remember { mutableStateOf(food?.let { fmt(it.per.protein) } ?: "") }
+    var sodium by remember { mutableStateOf(food?.let { fmt(it.per.sodium) } ?: "") }
+    val k = kcal.toNumber()
+    val valid = name.isNotBlank() && servingDesc.isNotBlank() && k != null && k >= 0
+
+    Scaffold(topBar = {
+        TopBar(if (food == null) "New food" else "Edit food", onBack = { nav.pop() }, actions = {
+            if (food != null) TextButton(onClick = { app.userDb.hideFood(food.id); app.changed(); nav.pop() }) { Text("Delete") }
+        })
+    }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(brand, { brand = it }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(servingDesc, { servingDesc = it }, label = { Text("Serving, e.g. 1 cup") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Serving size (optional)", amount, { amount = it }, Modifier.weight(1f))
+                FilterChip(selected = unit == "g", onClick = { unit = "g" }, label = { Text("g") })
+                FilterChip(selected = unit == "ml", onClick = { unit = "ml" }, label = { Text("ml") })
+            }
+            Text("Per serving:")
+            NumberField("Calories", kcal, { kcal = it }, Modifier.fillMaxWidth(), suffix = "kcal")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Carbs", carb, { carb = it }, Modifier.weight(1f), suffix = "g")
+                NumberField("Fat", fat, { fat = it }, Modifier.weight(1f), suffix = "g")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Protein", protein, { protein = it }, Modifier.weight(1f), suffix = "g")
+                NumberField("Sodium", sodium, { sodium = it }, Modifier.weight(1f), suffix = "mg")
+            }
+            if (barcode != null || food?.barcode != null) Text("Barcode ${barcode ?: food?.barcode}")
+            Button(enabled = valid, onClick = {
+                app.userDb.saveCustomFood(Food(
+                    id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),
+                    servingAmount = amount.toNumber()?.takeIf { it > 0 }, servingUnit = unit,
+                    per = Nutrients(k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0),
+                    custom = true, barcode = barcode ?: food?.barcode))
+                app.changed()
+                nav.pop()
+            }) { Text("Save") }
+        }
+    }
+}

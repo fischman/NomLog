@@ -1,0 +1,282 @@
+package org.fischman.m2fp
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import java.time.LocalDate
+
+/** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
+class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(context, name, null, 1) {
+    private val db: SQLiteDatabase get() = writableDatabase
+
+    override fun onCreate(db: SQLiteDatabase) {
+        for (sql in SCHEMA) db.execSQL(sql)
+    }
+
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+
+    // ---- settings
+
+    fun setting(key: String): String? =
+        db.rawQuery("SELECT value FROM setting WHERE key = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getString(0) else null }
+
+    fun setSetting(key: String, value: String?) {
+        if (value == null) db.delete("setting", "key = ?", arrayOf(key))
+        else db.execSQL("INSERT OR REPLACE INTO setting(key, value) VALUES(?, ?)", arrayOf(key, value))
+    }
+
+    // ---- goals
+
+    /** The goal in force on [date]: the latest one that started on or before it. */
+    fun goalFor(date: LocalDate): Goal =
+        db.rawQuery("SELECT kcal, carb_pct, fat_pct, protein_pct, sodium_mg FROM goal WHERE start_date <= ? ORDER BY start_date DESC LIMIT 1",
+            arrayOf(date.toString())).use {
+            if (it.moveToFirst()) Goal(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3), it.getDouble(4)) else Goal()
+        }
+
+    /** Sets the goal from [from] on; earlier days keep theirs. The very first goal applies to all days. */
+    fun setGoal(g: Goal, from: LocalDate) {
+        val first = db.rawQuery("SELECT 1 FROM goal LIMIT 1", null).use { !it.moveToFirst() }
+        db.execSQL("INSERT OR REPLACE INTO goal(start_date, kcal, carb_pct, fat_pct, protein_pct, sodium_mg) VALUES(?,?,?,?,?,?)",
+            arrayOf<Any>(if (first) "0000-01-01" else from.toString(), g.kcal, g.carbPct, g.fatPct, g.proteinPct, g.sodiumMg))
+    }
+
+    // ---- foods
+
+    private fun food(c: Cursor, o: Int = 0) = Food(
+        id = c.getLong(o), name = c.getString(o + 1), brand = c.getString(o + 2), servingDesc = c.getString(o + 3),
+        servingAmount = if (c.isNull(o + 4)) null else c.getDouble(o + 4), servingUnit = c.getString(o + 5),
+        per = Nutrients(c.getDouble(o + 6), c.getDouble(o + 7), c.getDouble(o + 8), c.getDouble(o + 9), c.getDouble(o + 10)),
+        custom = c.getInt(o + 11) != 0, barcode = if (c.isNull(o + 12)) null else c.getLong(o + 12), per100 = c.getInt(o + 13) != 0,
+    )
+
+    private fun values(f: Food) = ContentValues().apply {
+        put("name", f.name); put("brand", f.brand); put("serving_desc", f.servingDesc)
+        put("serving_amount", f.servingAmount); put("serving_unit", f.servingUnit)
+        put("kcal", f.per.kcal); put("carb", f.per.carb); put("fat", f.per.fat); put("protein", f.per.protein)
+        put("sodium", f.per.sodium); put("custom", if (f.custom) 1 else 0); put("barcode", f.barcode)
+        put("per100", if (f.per100) 1 else 0); put("dedupe_key", f.key)
+    }
+
+    fun food(id: Long): Food? =
+        db.rawQuery("SELECT $FOOD_COLS FROM food f WHERE f.id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) food(it) else null }
+
+    /** The id of this food in the user database, copying it in if it is not there yet. */
+    fun internFood(f: Food): Long {
+        if (f.id != 0L) return f.id
+        db.rawQuery("SELECT id FROM food WHERE dedupe_key = ? AND hidden = 0 LIMIT 1", arrayOf(f.key)).use {
+            if (it.moveToFirst()) return it.getLong(0)
+        }
+        return db.insertOrThrow("food", null, values(f))
+    }
+
+    /** Creates or updates a custom food. Updating changes past diary entries of that food too. */
+    fun saveCustomFood(f: Food): Long {
+        val v = values(f.copy(custom = true)).apply { put("last_used", System.currentTimeMillis()) }
+        if (f.id == 0L) return db.insertOrThrow("food", null, v)
+        db.update("food", v, "id = ?", arrayOf(f.id.toString()))
+        return f.id
+    }
+
+    /** Hides a food from search. Diary entries and saved meals that use it keep working. */
+    fun hideFood(id: Long) = db.execSQL("UPDATE food SET hidden = 1 WHERE id = ?", arrayOf(id))
+
+    /** Foods the user has logged or created that match every word of [query], most recently used first. */
+    fun recentFoods(query: String, limit: Int = 50, customOnly: Boolean = false): List<Food> {
+        val words = searchWords(query)
+        val where = StringBuilder("f.hidden = 0")
+        if (customOnly) where.append(" AND f.custom = 1") else where.append(" AND (f.last_used > 0 OR f.custom = 1)")
+        for (w in words) where.append(" AND (f.name || ' ' || f.brand || ' ' || CAST(round(f.kcal) AS INTEGER)) LIKE ?")
+        return db.rawQuery("SELECT $FOOD_COLS FROM food f WHERE $where ORDER BY f.last_used DESC, f.name LIMIT $limit",
+            words.map { "%$it%" }.toTypedArray()).use { c -> List(c.count) { c.moveToPosition(it); food(c) } }
+    }
+
+    fun foodByBarcode(barcode: Long): Food? =
+        db.rawQuery("SELECT $FOOD_COLS FROM food f WHERE f.barcode = ? AND f.hidden = 0 ORDER BY f.last_used DESC LIMIT 1",
+            arrayOf(barcode.toString())).use { if (it.moveToFirst()) food(it) else null }
+
+    // ---- diary
+
+    fun entries(date: LocalDate): List<Entry> =
+        db.rawQuery("SELECT e.id, e.meal, e.servings, e.in_units, $FOOD_COLS FROM entry e JOIN food f ON f.id = e.food_id " +
+            "WHERE e.date = ? ORDER BY e.meal, e.id", arrayOf(date.toString())).use { c ->
+            List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), date, c.getInt(1), food(c, 4), c.getDouble(2), c.getInt(3) != 0) }
+        }
+
+    fun addEntry(date: LocalDate, meal: Int, food: Food, servings: Double, inUnits: Boolean) {
+        val foodId = internFood(food)
+        db.execSQL("INSERT INTO entry(date, meal, food_id, servings, in_units) VALUES(?,?,?,?,?)",
+            arrayOf<Any>(date.toString(), meal, foodId, servings, if (inUnits) 1 else 0))
+        db.execSQL("UPDATE food SET last_used = ? WHERE id = ?", arrayOf<Any>(System.currentTimeMillis(), foodId))
+    }
+
+    fun updateEntry(id: Long, servings: Double, inUnits: Boolean) =
+        db.execSQL("UPDATE entry SET servings = ?, in_units = ? WHERE id = ?", arrayOf<Any>(servings, if (inUnits) 1 else 0, id))
+
+    fun deleteEntry(id: Long) = db.execSQL("DELETE FROM entry WHERE id = ?", arrayOf(id))
+
+    /** Appends a copy of one meal's entries to another day and/or meal. Returns how many were copied. */
+    fun copyMeal(fromDate: LocalDate, fromMeal: Int, toDate: LocalDate, toMeal: Int): Int {
+        val n = entries(fromDate).count { it.meal == fromMeal }
+        db.execSQL("INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
+            "FROM entry WHERE date = ? AND meal = ? ORDER BY id", arrayOf<Any>(toDate.toString(), toMeal, fromDate.toString(), fromMeal))
+        return n
+    }
+
+    /** Food totals per day over an inclusive date range. */
+    fun foodTotals(from: LocalDate, to: LocalDate): Map<LocalDate, Nutrients> =
+        db.rawQuery("SELECT e.date, sum(f.kcal * e.servings), sum(f.carb * e.servings), sum(f.fat * e.servings), " +
+            "sum(f.protein * e.servings), sum(f.sodium * e.servings) FROM entry e JOIN food f ON f.id = e.food_id " +
+            "WHERE e.date BETWEEN ? AND ? GROUP BY e.date", arrayOf(from.toString(), to.toString())).use { c ->
+            buildMap {
+                while (c.moveToNext()) put(LocalDate.parse(c.getString(0)),
+                    Nutrients(c.getDouble(1), c.getDouble(2), c.getDouble(3), c.getDouble(4), c.getDouble(5)))
+            }
+        }
+
+    // ---- saved meals
+
+    data class SavedMeal(val id: Long, val name: String, val items: List<Entry>) {
+        val nutrients get() = items.fold(Nutrients()) { a, e -> a + e.nutrients }
+    }
+
+    fun savedMeals(query: String = ""): List<SavedMeal> {
+        val words = searchWords(query)
+        val where = if (words.isEmpty()) "1" else words.joinToString(" AND ") { "name LIKE ?" }
+        return db.rawQuery("SELECT id, name FROM saved_meal WHERE $where ORDER BY name", words.map { "%$it%" }.toTypedArray()).use { c ->
+            List(c.count) { c.moveToPosition(it); c.getLong(0) to c.getString(1) }
+        }.map { (id, name) ->
+            SavedMeal(id, name, db.rawQuery("SELECT i.id, i.servings, i.in_units, $FOOD_COLS FROM saved_meal_item i " +
+                "JOIN food f ON f.id = i.food_id WHERE i.meal_id = ? ORDER BY i.id", arrayOf(id.toString())).use { c ->
+                List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2) != 0) }
+            })
+        }
+    }
+
+    /** Saves the given diary meal's current entries as a saved meal. */
+    fun saveMealAs(name: String, date: LocalDate, meal: Int) {
+        val id = db.insertOrThrow("saved_meal", null, ContentValues().apply { put("name", name) })
+        db.execSQL("INSERT INTO saved_meal_item(meal_id, food_id, servings, in_units) SELECT ?, food_id, servings, in_units " +
+            "FROM entry WHERE date = ? AND meal = ? ORDER BY id", arrayOf<Any>(id, date.toString(), meal))
+    }
+
+    /** Logs a saved meal: each of its foods becomes a separate diary entry. */
+    fun logSavedMeal(mealId: Long, date: LocalDate, meal: Int) {
+        db.execSQL("INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
+            "FROM saved_meal_item WHERE meal_id = ? ORDER BY id", arrayOf<Any>(date.toString(), meal, mealId))
+        db.execSQL("UPDATE food SET last_used = ? WHERE id IN (SELECT food_id FROM saved_meal_item WHERE meal_id = ?)",
+            arrayOf<Any>(System.currentTimeMillis(), mealId))
+    }
+
+    fun renameSavedMeal(id: Long, name: String) = db.execSQL("UPDATE saved_meal SET name = ? WHERE id = ?", arrayOf<Any>(name, id))
+
+    fun deleteSavedMeal(id: Long) {
+        db.execSQL("DELETE FROM saved_meal_item WHERE meal_id = ?", arrayOf(id))
+        db.execSQL("DELETE FROM saved_meal WHERE id = ?", arrayOf(id))
+    }
+
+    // ---- exercise
+
+    private fun exercise(c: Cursor) = Exercise(
+        id = c.getLong(0), date = LocalDate.parse(c.getString(1)), category = c.getInt(2), name = c.getString(3),
+        minutes = c.getDouble(4), kcal = c.getDouble(5), source = c.getString(6), type = c.getString(7),
+        hcId = if (c.isNull(8)) null else c.getString(8), startMs = c.getLong(9), endMs = c.getLong(10),
+        edited = c.getInt(11) != 0, deleted = c.getInt(12) != 0, pending = if (c.isNull(13)) null else c.getString(13),
+        dupOk = c.getInt(14) != 0,
+    )
+
+    private fun values(e: Exercise) = ContentValues().apply {
+        put("date", e.date.toString()); put("category", e.category); put("name", e.name); put("minutes", e.minutes)
+        put("kcal", e.kcal); put("source", e.source); put("type", e.type); put("hc_id", e.hcId)
+        put("start_ms", e.startMs); put("end_ms", e.endMs); put("edited", if (e.edited) 1 else 0)
+        put("deleted", if (e.deleted) 1 else 0); put("pending", e.pending); put("dup_ok", if (e.dupOk) 1 else 0)
+    }
+
+    private fun exercises(where: String, args: Array<String>): List<Exercise> =
+        db.rawQuery("SELECT $EXERCISE_COLS FROM exercise WHERE $where ORDER BY start_ms, id", args).use { c ->
+            List(c.count) { c.moveToPosition(it); exercise(c) }
+        }
+
+    fun exercises(date: LocalDate): List<Exercise> = exercises("date = ? AND deleted = 0", arrayOf(date.toString()))
+
+    fun exercises(from: LocalDate, to: LocalDate): List<Exercise> =
+        exercises("date BETWEEN ? AND ? AND deleted = 0", arrayOf(from.toString(), to.toString()))
+
+    fun exerciseByHcId(hcId: String): Exercise? = exercises("hc_id = ?", arrayOf(hcId)).firstOrNull()
+
+    fun saveExercise(e: Exercise): Long {
+        if (e.id == 0L) return db.insertOrThrow("exercise", null, values(e))
+        db.update("exercise", values(e), "id = ?", arrayOf(e.id.toString()))
+        return e.id
+    }
+
+    /** Deletes an exercise. A synced one is kept as a tombstone so that sync does not re-create it. */
+    fun deleteExercise(e: Exercise) {
+        if (e.hcId != null) saveExercise(e.copy(deleted = true, pending = null))
+        else db.execSQL("DELETE FROM exercise WHERE id = ?", arrayOf(e.id))
+    }
+
+    /** Appends manual copies of one day's exercises in a category to another day. Returns how many were copied. */
+    fun copyExercises(fromDate: LocalDate, category: Int, toDate: LocalDate): Int {
+        val src = exercises(fromDate).filter { it.category == category }
+        for (e in src) saveExercise(Exercise(date = toDate, category = e.category, name = e.name, minutes = e.minutes,
+            kcal = e.kcal, source = "manual", type = e.type))
+        return src.size
+    }
+
+    fun multipliers(): List<Multiplier> =
+        db.rawQuery("SELECT kind, key, factor FROM multiplier ORDER BY kind, key", null).use { c ->
+            List(c.count) { c.moveToPosition(it); Multiplier(c.getString(0), c.getString(1), c.getDouble(2)) }
+        }
+
+    fun setMultiplier(m: Multiplier) =
+        db.execSQL("INSERT OR REPLACE INTO multiplier(kind, key, factor) VALUES(?,?,?)", arrayOf<Any>(m.kind, m.key, m.factor))
+
+    fun deleteMultiplier(m: Multiplier) = db.execSQL("DELETE FROM multiplier WHERE kind = ? AND key = ?", arrayOf(m.kind, m.key))
+
+    /** Raw access for export and import. */
+    val raw: SQLiteDatabase get() = db
+
+    companion object {
+        const val FOOD_COLS = "f.id, f.name, f.brand, f.serving_desc, f.serving_amount, f.serving_unit, f.kcal, f.carb, " +
+            "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100"
+        const val EXERCISE_COLS = "id, date, category, name, minutes, kcal, source, type, hc_id, start_ms, end_ms, edited, " +
+            "deleted, pending, dup_ok"
+
+        /** Tables in dependency order, as exported and imported. */
+        val TABLES = listOf("setting", "goal", "food", "entry", "saved_meal", "saved_meal_item", "exercise", "multiplier")
+
+        val SCHEMA = listOf(
+            "CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+            // The goal in force from start_date until the next row's start_date.
+            "CREATE TABLE goal(start_date TEXT PRIMARY KEY, kcal REAL NOT NULL, carb_pct REAL NOT NULL, fat_pct REAL NOT NULL, " +
+                "protein_pct REAL NOT NULL, sodium_mg REAL NOT NULL)",
+            // Nutrients are per serving. serving_amount is the serving's size in serving_unit ('g' or 'ml'), if known.
+            "CREATE TABLE food(id INTEGER PRIMARY KEY, name TEXT NOT NULL, brand TEXT NOT NULL DEFAULT '', " +
+                "serving_desc TEXT NOT NULL, serving_amount REAL, serving_unit TEXT NOT NULL DEFAULT 'g', kcal REAL NOT NULL, " +
+                "carb REAL NOT NULL, fat REAL NOT NULL, protein REAL NOT NULL, sodium REAL NOT NULL, " +
+                "custom INTEGER NOT NULL DEFAULT 0, barcode INTEGER, per100 INTEGER NOT NULL DEFAULT 0, " +
+                "last_used INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, dedupe_key TEXT NOT NULL)",
+            "CREATE INDEX food_key ON food(dedupe_key)",
+            "CREATE INDEX food_barcode ON food(barcode)",
+            // servings is always a number of servings; in_units records that it was typed as g/ml.
+            "CREATE TABLE entry(id INTEGER PRIMARY KEY, date TEXT NOT NULL, meal INTEGER NOT NULL, " +
+                "food_id INTEGER NOT NULL REFERENCES food(id), servings REAL NOT NULL, in_units INTEGER NOT NULL DEFAULT 0)",
+            "CREATE INDEX entry_date ON entry(date)",
+            "CREATE TABLE saved_meal(id INTEGER PRIMARY KEY, name TEXT NOT NULL)",
+            "CREATE TABLE saved_meal_item(id INTEGER PRIMARY KEY, meal_id INTEGER NOT NULL REFERENCES saved_meal(id), " +
+                "food_id INTEGER NOT NULL REFERENCES food(id), servings REAL NOT NULL, in_units INTEGER NOT NULL DEFAULT 0)",
+            // category: 0 cardio, 1 weightlifting. kcal is before any multiplier.
+            "CREATE TABLE exercise(id INTEGER PRIMARY KEY, date TEXT NOT NULL, category INTEGER NOT NULL DEFAULT 0, " +
+                "name TEXT NOT NULL, minutes REAL NOT NULL DEFAULT 0, kcal REAL NOT NULL, source TEXT NOT NULL DEFAULT 'manual', " +
+                "type TEXT NOT NULL DEFAULT '', hc_id TEXT, start_ms INTEGER NOT NULL DEFAULT 0, end_ms INTEGER NOT NULL DEFAULT 0, " +
+                "edited INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, pending TEXT, dup_ok INTEGER NOT NULL DEFAULT 0)",
+            "CREATE INDEX exercise_date ON exercise(date)",
+            "CREATE INDEX exercise_hc ON exercise(hc_id)",
+            // kind: 'name', 'source' or 'type'.
+            "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
+        )
+    }
+}

@@ -409,19 +409,21 @@ CREATE TABLE foods(
   source INTEGER NOT NULL REFERENCES sources(id)
 );
 CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFERENCES foods(id));  -- GTIN as a number
--- kcal_label: kcal as shown, per serving if there is one, else per 100 g/ml
-CREATE VIEW foods_v AS SELECT f.id, f.name, (SELECT name FROM brands WHERE id = f.brand_id) AS brand,
-  (f.kcal * coalesce(f.serving_qty, 1000) + 5000) / 10000 AS kcal_label FROM foods f;
--- detail=none, columnsize=0: smallest index; no phrase queries, slower ranking
-CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='foods_v', content_rowid='id',
-  tokenize='unicode61 remove_diacritics 2', detail=none, columnsize=0);
+-- Android's SQLite has FTS3/4 but not FTS5. Contentless FTS4; kcal_label (3rd column) is the kcal figure shown:
+-- per serving if there is one, else per 100 g/ml. Food ids are assigned in display-rank order (see write_app_db),
+-- so "MATCH ? ORDER BY docid LIMIT n" returns the best n without sorting.
+CREATE VIRTUAL TABLE foods_fts USING fts4(name, brand, kcal_label, content="", matchinfo=fts3,%s
+  tokenize=unicode61 "remove_diacritics=2");
 """
 SERVING_REPEATS_QTY = re.compile(r'(?i)\s*(\d+(\.\d+)?)\s*(g|gr|grm|gram|grams|ml|mlt)\.?\s*')
 
 
-def write_app_db(db, rows, bc_rows):
+def write_app_db(db, rows, bc_rows, prefix):
     tenths = lambda v: None if v is None else int(round(v * 10))
-    db.executescript(APP_SCHEMA)
+    db.executescript(APP_SCHEMA % (' prefix="%s",' % prefix if prefix else ''))
+    # display rank: foods with a serving first, then shorter name + brand
+    rows.sort(key=lambda r: (r['serving_qty'] is None, len(r['name']) + len(r['brand'] or ''), r['name'].lower(),
+                             r['source'], r['source_id']))
     db.executemany('INSERT INTO sources VALUES(?,?)', SRC.items())
     # most common brands get the smallest ids
     brands = {b: i for i, (b, _) in enumerate(
@@ -443,7 +445,9 @@ def write_app_db(db, rows, bc_rows):
         ids[id(r)] = i
     db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
     db.executemany('INSERT INTO barcodes VALUES(?,?)', sorted((int(bc), ids[id(r)]) for bc, r in bc_rows))
-    db.execute("INSERT INTO foods_fts(rowid, name, brand, kcal_label) SELECT id, name, brand, kcal_label FROM foods_v")
+    db.execute("INSERT INTO foods_fts(docid, name, brand, kcal_label) SELECT f.id, f.name, "
+               "(SELECT name FROM brands WHERE id = f.brand_id), "
+               "(f.kcal * coalesce(f.serving_qty, 1000) + 5000) / 10000 FROM foods f")
     db.execute("INSERT INTO foods_fts(foods_fts) VALUES('optimize')")
     db.commit()
     db.execute('VACUUM')
@@ -462,8 +466,10 @@ def main():
     ap.add_argument('--stats')
     ap.add_argument('--prune', action='store_true',
                     help='drop 0-kcal rows; collapse rows equal in name, brand, rounded kcal and serving')
+    ap.add_argument('--fts-prefix', default='',
+                    help='FTS4 prefix index lengths, e.g. 1,2 (with --index); faster 1-2 letter queries, +40 MB')
     ap.add_argument('--index', action='store_true',
-                    help='write the compact app schema (APP_SCHEMA) with barcodes table and FTS5 index')
+                    help='write the compact app schema (APP_SCHEMA) with barcodes table and FTS4 index')
     a = ap.parse_args()
     t0 = time.time()
 
@@ -563,7 +569,7 @@ def main():
     db = sqlite3.connect(a.out)
     rows.sort(key=lambda r: (r['source'], r['barcode'] or '', r['source_id']))
     if a.index:
-        write_app_db(db, rows, bc_rows)
+        write_app_db(db, rows, bc_rows, a.fts_prefix)
     else:
         db.executescript(SCHEMA)
         db.executemany('INSERT INTO sources VALUES(?,?)', SRC.items())

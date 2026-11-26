@@ -1,0 +1,161 @@
+package org.fischman.m2fp
+
+import androidx.test.core.app.ApplicationProvider
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.time.LocalDate
+
+fun installFixtureFoodDb(app: App) {
+    val target = File(app.getExternalFilesDir(null), FoodDb.NAME)
+    DbTest::class.java.getResourceAsStream("/foods.sqlite")!!.use { input -> target.outputStream().use { input.copyTo(it) } }
+    app.foodDb.open()
+}
+
+@RunWith(RobolectricTestRunner::class)
+class DbTest {
+    private lateinit var app: App
+    private lateinit var db: UserDb
+    private val day = LocalDate.of(2026, 11, 26)
+    private val oats = Food(name = "Oats", servingDesc = "1/2 cup (40 g)", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        db = UserDb(app, null)
+        installFixtureFoodDb(app)
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    @Test
+    fun foodDbSearchAndBarcode() {
+        assertTrue(app.foodDb.error, app.foodDb.available)
+        assertEquals(5, app.foodDb.count)
+        val yog = app.foodDb.search("chob yog").single()
+        assertEquals("Greek Yogurt", yog.name)
+        assertEquals("Chobani", yog.brand)
+        assertEquals("1 container (150 g)", yog.servingDesc)
+        assertEquals(110.0, yog.per.kcal, 0.5)
+        // A number matches the kcal figure shown; foods with a serving rank before per-100 ones.
+        assertEquals(listOf("Yogurt, strawberry"), app.foodDb.search("yoplait 80").map { it.name })
+        assertEquals("170 g", app.foodDb.search("yoplait").single().servingDesc)
+        val banana = app.foodDb.search("banana").single()
+        assertTrue(banana.per100)
+        assertEquals(89.0, banana.per.kcal, 1e-9)
+        assertEquals(emptyList<Food>(), app.foodDb.search("zzz"))
+        assertEquals(emptyList<Food>(), app.foodDb.search(" "))
+        assertEquals("Cheerios Cereal", app.foodDb.byBarcode(barcodeNumber("016000275287")!!)?.name)
+        assertEquals("ml", app.foodDb.byBarcode(49000028911L)?.servingUnit)
+        assertNull(app.foodDb.byBarcode(1234567L))
+    }
+
+    @Test
+    fun diaryAndCopy() {
+        db.addEntry(day, 0, oats, 1.5, false)
+        db.addEntry(day, 0, oats, 0.5, true)
+        db.addEntry(day, 2, app.foodDb.search("cheerios").single(), 2.0, false)
+        val entries = db.entries(day)
+        assertEquals(3, entries.size)
+        assertEquals(225.0, entries[0].nutrients.kcal, 1e-9)
+        assertEquals("20 g", entries[1].quantityText)
+        assertEquals(entries[0].food.id, entries[1].food.id) // the same food is stored once
+        assertEquals(2, db.copyMeal(day, 0, day.plusDays(1), 3))
+        assertEquals(listOf(3, 3), db.entries(day.plusDays(1)).map { it.meal })
+        assertEquals(0, db.copyMeal(day.minusDays(1), 0, day, 0))
+        db.updateEntry(entries[0].id, 2.0, false)
+        db.deleteEntry(entries[1].id)
+        assertEquals(300.0 + 280.0, db.foodTotals(day, day).getValue(day).kcal, 0.5)
+        assertEquals(listOf("Cheerios Cereal", "Oats"), db.recentFoods("").map { it.name })
+        assertEquals(listOf("Oats"), db.recentFoods("oa 150").map { it.name })
+    }
+
+    @Test
+    fun goalsKeepHistory() {
+        assertEquals(Goal(), db.goalFor(day))
+        db.setGoal(Goal(kcal = 1800.0), day.minusDays(10))
+        assertEquals(1800.0, db.goalFor(day.minusDays(100)).kcal, 0.0) // the first goal covers all days
+        db.setGoal(Goal(kcal = 2200.0), day)
+        assertEquals(1800.0, db.goalFor(day.minusDays(1)).kcal, 0.0)
+        assertEquals(2200.0, db.goalFor(day).kcal, 0.0)
+        assertEquals(2200.0, db.goalFor(day.plusDays(30)).kcal, 0.0)
+    }
+
+    @Test
+    fun savedMealsAndCustomFoods() {
+        val id = db.saveCustomFood(oats)
+        db.saveCustomFood(db.food(id)!!.copy(name = "Rolled oats", barcode = 99999999L))
+        assertEquals("Rolled oats", db.foodByBarcode(99999999L)?.name)
+        db.addEntry(day, 1, db.food(id)!!, 1.0, false)
+        db.addEntry(day, 1, app.foodDb.search("banana").single(), 1.2, true)
+        db.saveMealAs("Porridge", day, 1)
+        val meal = db.savedMeals("porr").single()
+        assertEquals(2, meal.items.size)
+        assertEquals(150.0 + 89.0 * 1.2, meal.nutrients.kcal, 1e-6)
+        db.logSavedMeal(meal.id, day.plusDays(1), 0)
+        assertEquals(listOf("Rolled oats", "Bananas, raw"), db.entries(day.plusDays(1)).map { it.food.name })
+        assertEquals("120 g/ml", db.entries(day.plusDays(1))[1].quantityText)
+        db.hideFood(id)
+        assertEquals(emptyList<Food>(), db.recentFoods("oats"))
+        assertEquals(2, db.entries(day).size) // hidden foods stay in the diary
+        db.deleteSavedMeal(meal.id)
+        assertEquals(emptyList<UserDb.SavedMeal>(), db.savedMeals())
+    }
+
+    @Test
+    fun exercise() {
+        val run = Exercise(date = day, name = "Run", minutes = 30.0, kcal = 300.0)
+        val id = db.saveExercise(run)
+        val synced = Exercise(date = day, name = "Ride", kcal = 500.0, source = "com.strava", type = "Biking", hcId = "abc", startMs = 1, endMs = 2)
+        db.saveExercise(synced)
+        assertEquals(2, db.exercises(day).size)
+        db.setMultiplier(Multiplier("type", "Biking", 0.5))
+        assertEquals(250.0, app.burned(db.exerciseByHcId("abc")!!, db.multipliers()), 0.0)
+        assertEquals(2, db.copyExercises(day, CARDIO, day.plusDays(1)))
+        assertTrue(db.exercises(day.plusDays(1)).all { it.source == "manual" && it.hcId == null })
+        db.deleteExercise(db.exerciseByHcId("abc")!!)
+        assertEquals(listOf(id), db.exercises(day).map { it.id })
+        assertTrue(db.exerciseByHcId("abc")!!.deleted) // tombstone stops sync re-adding it
+        db.deleteExercise(db.exercises(day).single())
+        assertEquals(emptyList<Exercise>(), db.exercises(day))
+    }
+
+    @Test
+    fun exportImport() {
+        db.setGoal(Goal(kcal = 1900.0), day)
+        db.addEntry(day, 0, oats, 1.0, false)
+        db.saveMealAs("Breakfast usual", day, 0)
+        db.saveExercise(Exercise(date = day, name = "Run", kcal = 300.0))
+        db.setMultiplier(Multiplier("name", "Run", 0.9))
+        app.let { db.setSetting("week_end_day", "6") }
+        val json = ExportImport.export(db)
+
+        val other = UserDb(app, null)
+        other.addEntry(day, 1, oats.copy(name = "Rice"), 1.0, false)
+        ExportImport.import(other, json, replace = false)
+        assertEquals(listOf("Oats", "Rice"), other.entries(day).map { it.food.name })
+        assertEquals(1900.0, other.goalFor(day).kcal, 0.0)
+        assertEquals(1, other.savedMeals().single().items.size)
+        assertEquals(1, other.exercises(day).size)
+        // Merging the same export again adds nothing.
+        assertEquals("Nothing new to import", ExportImport.import(other, json, replace = false))
+        assertEquals(2, other.entries(day).size)
+
+        ExportImport.import(other, json, replace = true)
+        assertEquals(listOf("Oats"), other.entries(day).map { it.food.name })
+        assertEquals("6", other.setting("week_end_day"))
+        assertEquals(ExportImport.export(db), ExportImport.export(other))
+        assertFalse(runCatching { ExportImport.import(other, "{\"format\":\"x\"}", true) }.isSuccess)
+        assertNotNull(other.setting("week_end_day")) // a rejected import changes nothing
+        other.close()
+    }
+}

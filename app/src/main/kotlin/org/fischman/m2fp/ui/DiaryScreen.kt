@@ -1,0 +1,220 @@
+package org.fischman.m2fp.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import org.fischman.m2fp.App
+import org.fischman.m2fp.CARDIO
+import org.fischman.m2fp.Exercise
+import org.fischman.m2fp.MEALS
+import org.fischman.m2fp.Nav
+import org.fischman.m2fp.Nutrients
+import org.fischman.m2fp.Screen
+import org.fischman.m2fp.WEIGHTS
+import org.fischman.m2fp.fmt
+import org.fischman.m2fp.fmt0
+import org.fischman.m2fp.likelyDuplicates
+import org.fischman.m2fp.multiplierFor
+
+private val CATEGORY_NAMES = mapOf(CARDIO to "Cardio", WEIGHTS to "Weightlifting")
+
+@Composable
+fun DiaryScreen(app: App, nav: Nav) {
+    val day = app.day
+    val version = app.dataVersion.intValue
+    val db = app.userDb
+    val entries = remember(day, version) { db.entries(day) }
+    val exercises = remember(day, version) { db.exercises(day) }
+    val rules = remember(version) { db.multipliers() }
+    val goal = remember(day, version) { db.goalFor(day) }
+    val eaten = entries.fold(Nutrients()) { a, e -> a + e.nutrients }
+    val burned = exercises.sumOf { it.kcal * multiplierFor(it, rules) }
+    val targets = goal.targets(burned)
+
+    var picking by remember { mutableStateOf(false) }
+    var copyMeal by remember { mutableStateOf<Int?>(null) }
+    var copyCategory by remember { mutableStateOf<Int?>(null) }
+    var saveMeal by remember { mutableStateOf<Int?>(null) }
+    val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    fun say(msg: String) { scope.launch { snack.showSnackbar(msg) } }
+
+    if (picking) DayPickerDialog(day, { picking = false }) { app.day = it }
+    copyMeal?.let { m ->
+        CopyToDialog("Copy ${MEALS[m]} to", withMeal = true, date = day, meal = m, onDismiss = { copyMeal = null }) { d, toMeal ->
+            val n = db.copyMeal(day, m, d, toMeal); app.changed()
+            say("Copied $n to ${MEALS[toMeal]}, ${dayLabel(d)}")
+        }
+    }
+    copyCategory?.let { c ->
+        CopyToDialog("Copy ${CATEGORY_NAMES[c]} to", withMeal = false, date = day.plusDays(1), meal = 0, onDismiss = { copyCategory = null }) { d, _ ->
+            val n = db.copyExercises(day, c, d); app.changed()
+            say("Copied $n to ${dayLabel(d)}")
+        }
+    }
+    saveMeal?.let { m ->
+        TextPromptDialog("Save ${MEALS[m]} as a meal", "Meal name", "", { saveMeal = null }) { name ->
+            db.saveMealAs(name, day, m); app.changed()
+            say("Saved meal \"$name\"")
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopBar(dayLabel(day), actions = {
+                TextButton(onClick = { app.day = day.minusDays(1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
+                TextButton(onClick = { picking = true }) { Text(day.format(DAY_FORMAT)) }
+                TextButton(onClick = { app.day = day.plusDays(1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
+            })
+        },
+        bottomBar = { TabBar(nav) },
+        snackbarHost = { SnackbarHost(snack) },
+    ) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            item { Summary(goal.kcal, burned, eaten, targets) }
+            MEALS.forEachIndexed { m, mealName ->
+                val list = entries.filter { it.meal == m }
+                item(key = "meal$m") {
+                    SectionHeader(mealName, fmt0(list.sumOf { it.nutrients.kcal }), listOf(
+                        "Copy from yesterday" to {
+                            val n = db.copyMeal(day.minusDays(1), m, day, m); app.changed()
+                            say(if (n == 0) "Nothing in yesterday's $mealName" else "Copied $n from yesterday")
+                        },
+                        "Copy to…" to { copyMeal = m },
+                        "Save as meal…" to { if (list.isEmpty()) say("$mealName is empty") else saveMeal = m },
+                    ))
+                }
+                items(list, key = { "e${it.id}" }) { e ->
+                    ListRow(e.food.name, listOf(e.food.brand, e.quantityText).filter { it.isNotEmpty() }.joinToString(" · "),
+                        fmt0(e.nutrients.kcal)) { nav.push(Screen.Quantity(e.food, e.servings, e.inUnits, e.id, day, m)) }
+                }
+                item(key = "add$m") {
+                    TextButton(onClick = { nav.push(Screen.Search(day, m)) }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Add food") }
+                    HorizontalDivider()
+                }
+            }
+            for (c in listOf(CARDIO, WEIGHTS)) {
+                val list = exercises.filter { it.category == c }
+                // Weightlifting is not implemented yet; the section only shows if a sync brought some in.
+                if (c == WEIGHTS && list.isEmpty()) continue
+                item(key = "cat$c") {
+                    SectionHeader(CATEGORY_NAMES.getValue(c), fmt0(list.sumOf { it.kcal * multiplierFor(it, rules) }), listOf(
+                        "Copy from yesterday" to {
+                            val n = db.copyExercises(day.minusDays(1), c, day); app.changed()
+                            say(if (n == 0) "Nothing in yesterday's ${CATEGORY_NAMES[c]}" else "Copied $n from yesterday")
+                        },
+                        "Copy to…" to { copyCategory = c },
+                    ))
+                }
+                items(list, key = { "x${it.id}" }) { e ->
+                    val f = multiplierFor(e, rules)
+                    val warning = when {
+                        e.pending != null -> "Health Connect has different values. Tap to choose."
+                        exercises.any { likelyDuplicates(e, it) } -> "Possible duplicate. Tap to choose."
+                        else -> null
+                    }
+                    ListRow(e.name, listOfNotNull(
+                        if (e.minutes > 0) "${fmt0(e.minutes)} min" else null,
+                        if (e.source != "manual") e.source else null,
+                        if (f != 1.0) "${fmt0(e.kcal)} kcal × ${fmt(f)}" else null,
+                    ).joinToString(" · "), fmt0(e.kcal * f), warning = warning) { nav.push(Screen.ExerciseEdit(e)) }
+                }
+                if (c == CARDIO) item(key = "addx") {
+                    TextButton(onClick = { nav.push(Screen.ExerciseEdit(Exercise(date = day, name = "", kcal = 0.0))) }, modifier = Modifier.padding(horizontal = 4.dp)) {
+                        Text("Add exercise")
+                    }
+                    HorizontalDivider()
+                }
+            }
+            item {
+                Text(app.syncState, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets: Nutrients) {
+    Card(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Stat("Goal", fmt0(goalKcal))
+                Stat("Exercise", "+" + fmt0(burned))
+                Stat("Food", "−" + fmt0(eaten.kcal))
+                Stat("Remaining", fmt0(targets.kcal - eaten.kcal), bold = true)
+            }
+            Bar("Calories", eaten.kcal, targets.kcal, "")
+            Bar("Carbs", eaten.carb, targets.carb, " g")
+            Bar("Fat", eaten.fat, targets.fat, " g")
+            Bar("Protein", eaten.protein, targets.protein, " g")
+            Bar("Sodium", eaten.sodium, targets.sodium, " mg")
+        }
+    }
+}
+
+@Composable
+private fun Stat(label: String, value: String, bold: Boolean = false) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = if (bold) FontWeight.Bold else null)
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
+private fun Bar(label: String, value: Double, target: Double, unit: String) {
+    val over = value > target
+    Column(Modifier.padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall)
+            Text("${fmt0(value)} / ${fmt0(target)}$unit", style = MaterialTheme.typography.bodySmall,
+                color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+        }
+        LinearProgressIndicator(progress = { if (target > 0) (value / target).coerceIn(0.0, 1.0).toFloat() else 0f },
+            modifier = Modifier.fillMaxWidth(), color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, kcal: String, menu: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(kcal, style = MaterialTheme.typography.titleMedium)
+        Box {
+            TextButton(onClick = { open = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for ((label, action) in menu) DropdownMenuItem(text = { Text(label) }, onClick = { open = false; action() })
+            }
+        }
+    }
+}

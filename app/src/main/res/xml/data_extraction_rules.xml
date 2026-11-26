@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- User data (the m2fp.db database) is backed up. The food database is not: it is too big for Auto Backup's
+     25 MB cap and is re-pushed from the build machine (tools/push-fooddb.sh). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="external" path="foods.sqlite" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="external" path="foods.sqlite" />
+    </device-transfer>
+</data-extraction-rules>

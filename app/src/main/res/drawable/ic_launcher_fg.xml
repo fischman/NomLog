@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A fork and a bar chart, inside the adaptive icon's 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M34,34h4v14h3v-14h4v14h3v-14h4v18a6,6 0,0 1,-6 6v16h-6v-16a6,6 0,0 1,-6 -6z" />
+    <path android:fillColor="#A5D6A7" android:pathData="M58,58h6v16h-6z M67,46h6v28h-6z M76,34h6v40h-6z" />
+</vector>

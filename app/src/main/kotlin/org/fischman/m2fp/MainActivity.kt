@@ -1,0 +1,99 @@
+package org.fischman.m2fp
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.fischman.m2fp.ui.AboutScreen
+import org.fischman.m2fp.ui.CustomFoodsScreen
+import org.fischman.m2fp.ui.DiaryScreen
+import org.fischman.m2fp.ui.ExerciseScreen
+import org.fischman.m2fp.ui.FoodEditScreen
+import org.fischman.m2fp.ui.MultipliersScreen
+import org.fischman.m2fp.ui.QuantityScreen
+import org.fischman.m2fp.ui.SavedMealsScreen
+import org.fischman.m2fp.ui.SearchScreen
+import org.fischman.m2fp.ui.SettingsScreen
+import org.fischman.m2fp.ui.WeekScreen
+import java.time.LocalDate
+
+sealed interface Screen {
+    data object Diary : Screen
+    data object Week : Screen
+    data object Settings : Screen
+    data object About : Screen
+    data object CustomFoods : Screen
+    data object SavedMeals : Screen
+    data object Multipliers : Screen
+    data class Search(val date: LocalDate, val meal: Int) : Screen
+    data class FoodEdit(val food: Food?, val barcode: Long? = null) : Screen
+    /** Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. */
+    data class Quantity(val food: Food, val servings: Double, val inUnits: Boolean, val entryId: Long?, val date: LocalDate, val meal: Int) : Screen
+    data class ExerciseEdit(val exercise: Exercise) : Screen
+}
+
+/** A back stack. The bottom entry is one of the three tabs. */
+class Nav {
+    val stack = mutableStateListOf<Screen>(Screen.Diary)
+    val current get() = stack.last()
+    fun push(s: Screen) { stack.add(s) }
+    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun tab(s: Screen) { stack.clear(); stack.add(s) }
+    /** Back to the tab at the bottom of the stack. */
+    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val app = application as App
+        // Sync exercise on open and every minute while the app is in front.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    app.health.sync()
+                    delay(60_000)
+                }
+            }
+        }
+        setContent {
+            val dark = isSystemInDarkTheme()
+            MaterialTheme(colorScheme = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)) {
+                Root(app)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Root(app: App) {
+    val nav = remember { Nav() }
+    BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
+    when (val s = nav.current) {
+        Screen.Diary -> DiaryScreen(app, nav)
+        Screen.Week -> WeekScreen(app, nav)
+        Screen.Settings -> SettingsScreen(app, nav)
+        Screen.About -> AboutScreen(nav)
+        Screen.CustomFoods -> CustomFoodsScreen(app, nav)
+        Screen.SavedMeals -> SavedMealsScreen(app, nav)
+        Screen.Multipliers -> MultipliersScreen(app, nav)
+        is Screen.Search -> SearchScreen(app, nav, s.date, s.meal)
+        is Screen.FoodEdit -> FoodEditScreen(app, nav, s.food, s.barcode)
+        is Screen.Quantity -> QuantityScreen(app, nav, s)
+        is Screen.ExerciseEdit -> ExerciseScreen(app, nav, s.exercise)
+    }
+}

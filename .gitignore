@@ -6,3 +6,9 @@ tools/fooddb/**/*.zst
 tools/fooddb/data/
 tools/fooddb/out/
 __pycache__/
+
+# Android build
+.gradle/
+build/
+local.properties
+keystore/
