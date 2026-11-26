@@ -26,18 +26,19 @@ python3 -I measure.py --base $D/out/foods.sqlite --outdir $D/out/variants \
 python3 -I query.py $D/out/variants/real_fts_ext.sqlite 'chobani yog*' 016000275287
 ```
 
-App-shaped DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with FTS5 index) and a search-as-you-type page:
+App-shaped DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with FTS4 index) and a search-as-you-type page:
 
 ```sh
 python3 -I build.py --off data/off/en.openfoodfacts.org.products.csv.gz --usda-dir data/usda \
-  --out out/foods.sqlite --stats out/stats.json --prune --index      # ~3 min, 84 MB
+  --out out/foods.sqlite --stats out/stats.json --prune --index      # ~3 min, 104 MB
 python3 -I serve.py out/foods.sqlite 8000                             # http://localhost:8000
 ```
 
 A serving of exactly 100 g/ml with no household text is cleared (treated as per-100, not a serving).
 `--prune` drops 0-kcal rows and collapses rows equal in name, brand, rounded kcal and serving
 (preferring USDA Branded, then rows with a serving); every barcode of a collapsed row still
-resolves through the `barcodes` table. `--index` also indexes `kcal_label` (kcal per serving,
+resolves through the `barcodes` table. Food ids are assigned in display order (foods with a serving first, then shorter names) so FTS4 matches
+come back ranked without sorting. `--index` also indexes `kcal_label` (kcal per serving,
 or per 100 g/ml when there is no serving) so a typed number matches the calorie figure shown. `data/` and `out/` are git-ignored.
 
 Without `--index`, build.py writes the raw REAL-valued table that `measure.py` (the original

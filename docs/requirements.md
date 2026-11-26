@@ -1,7 +1,7 @@
 # m2fp requirements (draft)
 
 Personal replacement for the MyFitnessPal Android app. Status: draft; items under
-[Open questions](#open-questions) are undecided.
+[Open questions](#open-questions) are undecided. Choices made during implementation are in [todo.md](todo.md).
 
 IDs are stable; reference them as e.g. `D3`. New items get the next free number in their section.
 
@@ -81,7 +81,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F8. Text search finds a food. The search screen has a search box on top and a result list below it; the box
   filters the list as the user types.
 - F9. Search draws from the full database (plus custom foods and saved meals), case-insensitive, using SQLite
-  FTS5 word/prefix matching: each typed word is a prefix that must match a word in the name or brand.
+  FTS4 word/prefix matching (Android's SQLite has no FTS5): each typed word is a prefix that must match a word in the name or brand.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. Recency orders the results: foods the user logged most recently come first. Matches never logged follow,
@@ -161,17 +161,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 
 ## Open questions
 
-- Q1. **Food database build choices.** Prototype in `tools/fooddb/` (measured 2026-11-26): 837,460 US foods,
-  856,967 barcodes, 83.6 MB SQLite file including the FTS5 index (compact schema: integer-scaled nutrients,
-  brands table, numeric barcodes, no source record ids). Undecided:
-  - whether the phone's SQLite has FTS5 (untested);
-  - TODO: the index uses `detail=none` and `columnsize=0` to save 27 MB at the cost of slower queries; measure
-    on the phone and revert if search feels slow;
-  - USDA wins on barcode overlap in the prototype; 10.7% of overlaps differ by more than 10% in calories;
+- Q1. **Food database build choices.** Built by `tools/fooddb/` (measured 2026-11-26): 837,460 US foods,
+  856,967 barcodes, 103.7 MB SQLite file including a 28 MB FTS4 index. Compact schema: integer-scaled
+  nutrients, brands table, numeric barcodes, no source record ids. Undecided:
+  - USDA wins on barcode overlap; 10.7% of overlaps differ by more than 10% in calories;
   - handling of foods with no serving amount (Q8);
-  - search ranking: plain bm25 favours names repeating the typed word; 1–2 character queries are slow;
-  - food ids are not stable across database rebuilds, so user data must not reference them (D4 snapshots
-    cover the diary; recents and saved meals need the same treatment or a stable key).
+  - search ranking is by name length (see todo.md).
 - Q4. **Barcode library.** ML Kit (depends on Google Play services) or ZXing (open source, no Google dependency).
 - Q6. **Strava → Health Connect.** Whether Strava activities reach Health Connect on the user's phone. User to
   check in Health Connect settings.

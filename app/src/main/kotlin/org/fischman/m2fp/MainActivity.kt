@@ -70,6 +70,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // Pick up a food database pushed while the app was in the background.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { if (!app.foodDb.available) app.foodDb.open() }
+        }
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(colorScheme = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)) {

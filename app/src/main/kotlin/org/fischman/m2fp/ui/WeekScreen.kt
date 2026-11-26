@@ -61,7 +61,7 @@ fun WeekScreen(app: App, nav: Nav) {
         bottomBar = { TabBar(nav) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())) {
-            Line(listOf("", "Net kcal", "Carbs g", "Fat g", "Protein g", "Na mg"), bold = true)
+            Line(listOf("", "Net kcal", "Carbs", "Fat", "Protein", "Sodium"), bold = true)
             HorizontalDivider()
             var actual = Nutrients()
             var target = Nutrients()
@@ -84,7 +84,7 @@ fun WeekScreen(app: App, nav: Nav) {
                 val f = 1.0 / counted
                 Row(Modifier.fillMaxWidth()) { Cells("Average", actual * f, target * f) }
             }
-            Text("Each cell is actual over target. Net kcal is food minus exercise.", Modifier.padding(16.dp),
+            Text("Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg.", Modifier.padding(16.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
