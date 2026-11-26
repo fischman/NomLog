@@ -1,0 +1,8 @@
+# fooddb: downloads and generated databases must never be committed
+tools/fooddb/**/*.sqlite*
+tools/fooddb/**/*.zip
+tools/fooddb/**/*.gz
+tools/fooddb/**/*.zst
+tools/fooddb/data/
+tools/fooddb/out/
+__pycache__/
