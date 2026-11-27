@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,11 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -38,7 +32,6 @@ import org.fischman.m2fp.Food
 import org.fischman.m2fp.MEALS
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Screen
-import org.fischman.m2fp.barcodeNumber
 import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.searchWords
 import java.time.LocalDate
@@ -50,12 +43,9 @@ import java.time.LocalDate
 @Composable
 fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     val db = app.userDb
-    val context = LocalContext.current
     val version = app.dataVersion.intValue
     var query by remember { mutableStateOf("") }
     var dbFoods by remember { mutableStateOf<List<Food>>(emptyList()) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var missingBarcode by remember { mutableStateOf<Long?>(null) }
     val recents = remember(query, version) { db.recentFoods(query, 30) }
     val meals = remember(query, version) { db.savedMeals(query) }
     val focus = remember { FocusRequester() }
@@ -71,40 +61,13 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
         }
     }
 
-    fun scan() {
-        val options = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8).build()
-        GmsBarcodeScanning.getClient(context, options).startScan()
-            .addOnSuccessListener { b ->
-                val n = barcodeNumber(b.rawValue ?: "", upcE = b.format == Barcode.FORMAT_UPC_E)
-                val food = n?.let { db.foodByBarcode(it) ?: app.foodDb.byBarcode(it) }
-                when {
-                    n == null -> message = "Could not read a product barcode (${b.rawValue})"
-                    food != null -> choose(food)
-                    else -> missingBarcode = n
-                }
-            }
-            .addOnFailureListener { message = "Scan failed: ${it.message}" }
-    }
-
-    message?.let { m ->
-        AlertDialog(onDismissRequest = { message = null }, text = { Text(m) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } })
-    }
-    missingBarcode?.let { b ->
-        AlertDialog(onDismissRequest = { missingBarcode = null },
-            text = { Text("No food with barcode $b." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}") },
-            confirmButton = { TextButton(onClick = { missingBarcode = null; nav.push(Screen.FoodEdit(null, b)) }) { Text("Create food") } },
-            dismissButton = { TextButton(onClick = { missingBarcode = null }) { Text("Cancel") } })
-    }
-
     Scaffold(topBar = { TopBar("Add to ${MEALS[meal]}, ${dayLabel(date)}", onBack = { nav.pop() }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
             OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                 placeholder = { Text("Search foods") },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus))
             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { scan() }) { Text("Scan barcode") }
+                OutlinedButton(onClick = { nav.push(Screen.Scan(date, meal)) }) { Text("Scan barcode") }
                 OutlinedButton(onClick = { nav.push(Screen.FoodEdit(null)) }) { Text("New food") }
             }
             val known = recents.map { it.key }.toSet()

@@ -68,8 +68,9 @@ class HealthSync(private val app: App) {
                 readSince(last ?: now.minus(Duration.ofDays(1)))
             } else {
                 while (true) {
-                    val r = client.getChanges(token!!)
-                    if (r.changesTokenExpired) {
+                    // A token restored from a backup belongs to another install; treat any failure like expiry.
+                    val r = try { client.getChanges(token!!) } catch (e: Exception) { null }
+                    if (r == null || r.changesTokenExpired) {
                         token = client.getChangesToken(ChangesTokenRequest(setOf(ExerciseSessionRecord::class)))
                         readSince(last ?: now.minus(Duration.ofDays(1)))
                         break

@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -66,6 +67,7 @@ fun DiaryScreen(app: App, nav: Nav) {
     var saveMeal by remember { mutableStateOf<Int?>(null) }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     fun say(msg: String) { scope.launch { snack.showSnackbar(msg) } }
 
     if (picking) DayPickerDialog(day, { picking = false }) { app.day = it }
@@ -100,6 +102,17 @@ fun DiaryScreen(app: App, nav: Nav) {
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            if (!app.backupAllowed) item {
+                Card(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                        Text("No backup file. Without it, uninstalling the app can lose data.", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { askForFileAccess(context) }) { Text("Allow backup file") }
+                    }
+                }
+            }
+            app.backupNote?.let { note ->
+                item { Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall) }
+            }
             item { Summary(goal.kcal, burned, eaten, targets) }
             MEALS.forEachIndexed { m, mealName ->
                 val list = entries.filter { it.meal == m }

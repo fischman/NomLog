@@ -64,6 +64,7 @@ class M2fpUiTest {
         Configurator.getInstance().apply { waitForIdleTimeout = 0; waitForSelectorTimeout = 0 }
         assumeTrue("Food database not staged at $STAGED_DB; run .headless-local/ui-test.sh", shell("ls $STAGED_DB").trim() == STAGED_DB)
         shell("rm -f /sdcard/Download/m2fp-*.json")
+        shell("rm -rf $BACKUP_DIR")
         deleteOwnHealthRecords()
         resetApp(withFoodDb = true)
     }
@@ -175,7 +176,7 @@ class M2fpUiTest {
         field(1).text = "90"
         field(2).text = "400"
         click(By.text("Save"))
-        waitFor(By.text("Volleyball"))
+        scrollTo(By.text("Volleyball"))
         scrollToTop()
         waitFor(By.text("+400"))
         waitFor(By.text("2400")) // remaining: 2000 goal + 400 exercise
@@ -263,10 +264,10 @@ class M2fpUiTest {
         field(0).text = "Exported walk"
         field(2).text = "123"
         click(By.text("Save"))
-        waitFor(By.text("Exported walk"))
+        scrollTo(By.text("Exported walk"))
 
         click(By.text("Settings"))
-        scrollTo(By.text("Export")).click()
+        tapOut(By.text("Export"))
         // The system picker, with the suggested file name filled in.
         click(waitFor(By.text(Pattern.compile("(?i)save")).clickable(true), 20_000))
         waitFor(By.text("Exported"))
@@ -277,11 +278,10 @@ class M2fpUiTest {
         click(By.text("Diary"))
         tapTo(By.text("Exported walk"), By.text("Edit exercise"), scroll = true)
         click(By.text("Delete"))
-        waitFor(By.text("Add exercise"))
-        waitGone(By.text("Exported walk"))
+        waitFor(By.text("+0"))
 
         click(By.text("Settings"))
-        scrollTo(By.text("Import")).click()
+        tapOut(By.text("Import"))
         click(waitFor(By.text(Pattern.compile("m2fp-$today.*json")), 20_000))
         waitFor(By.text("Merge"))
         tapTo(By.text("Replace"), By.text(Pattern.compile("Imported .*1 exercise.*")))
@@ -304,17 +304,49 @@ class M2fpUiTest {
         assertNull(find(By.text(Pattern.compile("Food database not found.*"))))
     }
 
+    /** The backup file is offered, written when the app is left, and brought back after the app's data is lost. */
+    @Test
+    fun backupFileBringsDataBack() {
+        resetApp(withFoodDb = true, fileAccess = false)
+        tapTo(By.text("Allow backup file"), By.text(Pattern.compile("(?i).*all files.*")))
+        allowFileAccess(true)
+        device.pressBack()
+        waitFor(By.text("Remaining"))
+        waitGone(By.text("Allow backup file"))
+
+        addFoodTo("Dinner")
+        field(0).text = "cheerios"
+        val name = waitFor(By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))).text
+        tapTo(By.text(name), By.text("Add to Dinner"))
+        click(By.text("Save"))
+        waitFor(By.text(name))
+        device.pressHome()
+        waitUntil("backup file written") { shell("ls $BACKUP_DIR").contains("m2fp-backup.json") }
+        assertTrue(shell("cat $BACKUP_DIR/m2fp-backup.json").contains(name))
+
+        // What a reinstall leaves: no app data, and the file.
+        resetApp(withFoodDb = false)
+        waitFor(By.text(Pattern.compile("Restored data from .*")))
+        scrollTo(By.text(name))
+    }
+
     // ---- driving the app
 
-    private fun resetApp(withFoodDb: Boolean) {
+    private fun resetApp(withFoodDb: Boolean, fileAccess: Boolean = true) {
         shell("am force-stop $APP")
         shell("pm clear $APP")
+        allowFileAccess(fileAccess)
         launch()
         if (withFoodDb) {
             // The app has now created its files directory; put the database there and start over.
             stageFoodDb()
             relaunch()
         }
+    }
+
+    /** "All files access", which the user would grant in system settings. */
+    private fun allowFileAccess(allow: Boolean) {
+        shell("appops set $APP MANAGE_EXTERNAL_STORAGE ${if (allow) "allow" else "default"}")
     }
 
     private fun stageFoodDb() {
@@ -386,6 +418,15 @@ class M2fpUiTest {
     }
 
     private fun click(o: UiObject2) = o.click()
+
+    /** Scrolls to [sel] and taps it until another app's screen (a system picker) covers m2fp. */
+    private fun tapOut(sel: BySelector) {
+        repeat(3) {
+            scrollTo(sel).click()
+            if (poll(3_000) { if (device.findObject(By.pkg(APP)) == null) Unit else null } != null) return
+        }
+        throw AssertionError("Tapping $sel did not leave m2fp\n" + screenText().joinToString("\n"))
+    }
 
     /**
      * Taps [sel] and waits for [expect] to show, tapping again if nothing came of it: a tap on a list that is
@@ -470,6 +511,7 @@ class M2fpUiTest {
     companion object {
         private const val TAG = "M2fpUiTest"
         private const val APP = "org.fischman.m2fp"
+        private const val BACKUP_DIR = "/sdcard/Documents/m2fp"
         private const val STAGED_DB = "/data/local/tmp/m2fp-foods.sqlite"
         private var imes = emptyList<String>()
 

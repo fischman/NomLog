@@ -60,8 +60,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
-    // Barcode scanning UI provided by Google Play services; no camera permission or camera code in the app.
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Barcode decoding, on the device; the camera code is the app's own (ui/ScanScreen.kt).
+    implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
     // Robolectric runs the database and UI tests on the JVM; there is no emulator in the build environment.

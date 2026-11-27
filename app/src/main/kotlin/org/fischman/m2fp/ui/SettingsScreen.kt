@@ -141,6 +141,15 @@ fun SettingsScreen(app: App, nav: Nav) {
                 OutlinedButton(onClick = { export.launch("m2fp-${LocalDate.now()}.json") }) { Text("Export") }
                 OutlinedButton(onClick = { pickImport.launch(arrayOf("application/json", "*/*")) }) { Text("Import") }
             }
+            Text(if (app.backupAllowed) "Backup file: ${app.backup.file.path}, written when the app is left. It survives an uninstall " +
+                    "and is restored when it is newer than the data here."
+                else "Backup file: off. With \"All files access\" a copy of all data is kept in ${app.backup.dir.path}, where it " +
+                    "survives an uninstall.",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+            app.backupNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall) }
+            if (!app.backupAllowed) OutlinedButton(onClick = { askForFileAccess(context) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text("Allow backup file")
+            }
             HorizontalDivider()
             ListRow("About", "Credits and licences", "›") { nav.push(Screen.About) }
         }
@@ -303,8 +312,8 @@ fun AboutScreen(nav: Nav) {
             Text("Guidelines", style = MaterialTheme.typography.titleMedium)
             Text("Default sodium limit: Dietary Guidelines for Americans, 2020–2025 (less than 2,300 mg per day).")
             Text("Software", style = MaterialTheme.typography.titleMedium)
-            Text("Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode scanning by Google " +
-                "Play services code scanner.")
+            Text("Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode reading by ZXing " +
+                "(Apache License 2.0).")
         }
     }
 }

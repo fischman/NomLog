@@ -25,6 +25,7 @@ import org.fischman.m2fp.ui.FoodEditScreen
 import org.fischman.m2fp.ui.MultipliersScreen
 import org.fischman.m2fp.ui.QuantityScreen
 import org.fischman.m2fp.ui.SavedMealsScreen
+import org.fischman.m2fp.ui.ScanScreen
 import org.fischman.m2fp.ui.SearchScreen
 import org.fischman.m2fp.ui.SettingsScreen
 import org.fischman.m2fp.ui.WeekScreen
@@ -39,6 +40,7 @@ sealed interface Screen {
     data object SavedMeals : Screen
     data object Multipliers : Screen
     data class Search(val date: LocalDate, val meal: Int) : Screen
+    data class Scan(val date: LocalDate, val meal: Int) : Screen
     data class FoodEdit(val food: Food?, val barcode: Long? = null) : Screen
     /** Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. */
     data class Quantity(val food: Food, val servings: Double, val inUnits: Boolean, val entryId: Long?, val date: LocalDate, val meal: Int) : Screen
@@ -70,9 +72,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // Pick up a food database pushed while the app was in the background.
+        // Pick up a food database pushed, or file access granted, while the app was in the background.
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) { if (!app.foodDb.available) app.foodDb.open() }
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (!app.foodDb.available) app.foodDb.open()
+                app.checkBackup()
+            }
         }
         setContent {
             val dark = isSystemInDarkTheme()
@@ -80,6 +85,12 @@ class MainActivity : ComponentActivity() {
                 Root(app)
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val app = application as App
+        Thread { app.writeBackup() }.start()
     }
 }
 
@@ -96,6 +107,7 @@ private fun Root(app: App) {
         Screen.SavedMeals -> SavedMealsScreen(app, nav)
         Screen.Multipliers -> MultipliersScreen(app, nav)
         is Screen.Search -> SearchScreen(app, nav, s.date, s.meal)
+        is Screen.Scan -> ScanScreen(app, nav, s.date, s.meal)
         is Screen.FoodEdit -> FoodEditScreen(app, nav, s.food, s.barcode)
         is Screen.Quantity -> QuantityScreen(app, nav, s)
         is Screen.ExerciseEdit -> ExerciseScreen(app, nav, s.exercise)

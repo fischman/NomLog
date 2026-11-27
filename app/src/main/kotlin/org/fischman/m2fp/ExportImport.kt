@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /**
  * JSON export and import of all user data: {"format": "m2fp", "version": 1, "tables": {table: [row objects]}}.
- * Rows are the UserDb tables as stored.
+ * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed.
  */
 object ExportImport {
     const val VERSION = 1
@@ -30,7 +30,8 @@ object ExportImport {
             }
             tables.put(t, rows)
         }
-        return JSONObject().put("format", "m2fp").put("version", VERSION).put("tables", tables).toString(1)
+        // "modified" goes before the tables: Backup reads it from the start of the file.
+        return JSONObject().put("format", "m2fp").put("version", VERSION).put("modified", db.modified).put("tables", tables).toString(1)
     }
 
     private fun values(o: JSONObject, skip: Set<String> = emptySet()) = ContentValues().apply {
@@ -67,6 +68,8 @@ object ExportImport {
             if (replace) {
                 for (t in UserDb.TABLES.reversed()) d.delete(t, null, null)
                 for (t in UserDb.TABLES) for (r in rows(tables, t)) { d.insertOrThrow(t, null, values(r)); count(t) }
+                // The Health Connect changes token is only good for the install that got it.
+                d.delete("setting", "key = 'hc_token'", null)
             } else {
                 for (r in rows(tables, "setting")) {
                     if (d.insertWithOnConflict("setting", null, values(r), android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE) != -1L) count("setting")

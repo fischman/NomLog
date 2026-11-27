@@ -16,18 +16,22 @@ Still unverified:
 - TODO: everything on the real phone, including search speed there.
 - TODO: which calorie record Strava writes. Sync sums the session app's active-calorie records over the session's
   time span, and falls back to its total-calorie records if there are none.
-- TODO: barcode scanning (needs Google Play services, a camera and a barcode; the emulator had no network).
-- TODO: Auto Backup and device transfer (B2).
-
+@@UNVERIFIED@@
 ## Decisions
 
 - **Search index: FTS4, not FTS5.** Android's platform SQLite is built with FTS3/4 only (checked in AOSP's
   `external/sqlite/dist/Android.bp`). FTS4 has no bm25 ranking, so `build.py` assigns food ids in display order
   (foods with a serving first, then shorter name + brand) and queries return matches in id order. No sorting, so
   short queries are fast. Database: 103.7 MB. TODO: ranking by something better than name length.
-- **Barcode scanner: Google Play services code scanner** (Q4). No camera permission or camera code in the app.
-  It adds the INTERNET and ACCESS_NETWORK_STATE permissions to the manifest; the app's own code makes no network
-  requests. TODO: decide whether to switch to ZXing + CameraX to drop Play services and those permissions.
+- **Barcode scanner: ZXing core + the app's own Camera2 screen** (Q4, F7). Nothing leaves the device and Google Play
+  services is not involved; the APK no longer asks for the INTERNET permission. ZXing is the only added dependency
+  (no CameraX). Android has no public scanner API that hands a result back to an app; the QR quick-settings tile
+  launches a scanner activity set in the device's configuration, which handles the code itself.
+- **Backup file** (B4): `Backup.kt`. Needs "All files access" (MANAGE_EXTERNAL_STORAGE), granted in system settings
+  after each install; the diary shows a card until it is. An app cannot read back a file it wrote before a
+  reinstall with any lesser permission, short of asking the user to pick it. Auto Backup stays on, but it cannot
+  meet B4 alone: it runs about daily when idle, charging and on Wi-Fi, the app cannot trigger a restore (Android
+  restores once, at install), and Android refuses to restore into an install signed with a different key.
 - **Macro targets follow the exercise-extended budget** (G2, confirmed): carbs/fat/protein targets are
   percentages of goal + exercise calories. The weekly view compares net calories (food − exercise) with the
   plain goal.
@@ -87,5 +91,3 @@ Still unverified:
 - TODO: the About page credits Open Food Facts and USDA (T13); review wording against their attribution terms.
 - TODO: zero-calorie foods (water, diet soda) are not in the database (F13); add them as custom foods if wanted.
 - TODO: UI polish: icons are text glyphs (no icon library), no screen transitions, no undo for delete.
-- TODO: the Gradle wrapper and build need an LD_PRELOAD workaround in the krun VM (port-0 binds fail there);
-  nothing in the repo depends on it.

@@ -27,6 +27,11 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
         else db.execSQL("INSERT OR REPLACE INTO setting(key, value) VALUES(?, ?)", arrayOf(key, value))
     }
 
+    /** When user data last changed (ms since the epoch); 0 for a database nothing was ever changed in. */
+    var modified: Long
+        get() = setting("modified")?.toLongOrNull() ?: 0
+        set(v) = setSetting("modified", v.toString())
+
     // ---- goals
 
     /** The goal in force on [date]: the latest one that started on or before it. */

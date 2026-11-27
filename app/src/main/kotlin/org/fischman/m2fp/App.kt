@@ -12,6 +12,7 @@ class App : Application() {
     lateinit var userDb: UserDb
     lateinit var foodDb: FoodDb
     lateinit var health: HealthSync
+    lateinit var backup: Backup
 
     /** Bumped on every user-data change; screens read it so that they re-query. */
     val dataVersion = mutableIntStateOf(0)
@@ -22,15 +23,33 @@ class App : Application() {
     /** Health Connect sync status line. */
     var syncState: String by mutableStateOf("")
 
+    /** Whether the backup file can be written ("All files access" granted), and the last backup error or restore. */
+    var backupAllowed: Boolean by mutableStateOf(false)
+    var backupNote: String? by mutableStateOf(null)
+
     override fun onCreate() {
         super.onCreate()
         userDb = UserDb(this)
         foodDb = FoodDb(this)
         health = HealthSync(this)
+        backup = Backup(userDb)
+        checkBackup()
     }
 
+    /** Call after every change to user data. */
     fun changed() {
+        userDb.modified = System.currentTimeMillis()
         dataVersion.intValue++
+    }
+
+    /** Picks up a backup file that is newer than the data here; see [Backup]. */
+    fun checkBackup() {
+        backupAllowed = backup.allowed()
+        backup.restoreIfNewer()?.let { backupNote = it; dataVersion.intValue++ }
+    }
+
+    fun writeBackup() {
+        backup.write()?.let { backupNote = it }
     }
 
     var weekEndDay: DayOfWeek
