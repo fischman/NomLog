@@ -158,4 +158,44 @@ class DbTest {
         assertNotNull(other.setting("week_end_day")) // a rejected import changes nothing
         other.close()
     }
+
+    @Test
+    fun deletionsCanBeUndone() {
+        db.addEntry(day, 0, oats, 2.0, false)
+        db.addEntry(day, 0, oats, 1.0, true)
+        db.saveMealAs("Porridge", day, 0)
+        val before = db.entries(day)
+        val undoEntry = db.deleteEntry(before[0].id)
+        assertEquals(1, db.entries(day).size)
+        undoEntry()
+        assertEquals(before, db.entries(day))
+
+        val meal = db.savedMeals().single()
+        val undoMeal = db.deleteSavedMeal(meal.id)
+        assertEquals(emptyList<UserDb.SavedMeal>(), db.savedMeals())
+        undoMeal()
+        assertEquals(meal, db.savedMeals().single())
+
+        val run = Exercise(date = day, name = "Run", kcal = 300.0)
+        val manual = run.copy(id = db.saveExercise(run))
+        val synced = run.copy(name = "Ride", source = "app", hcId = "h1").let { it.copy(id = db.saveExercise(it)) }
+        val undo = listOf(db.deleteExercise(manual), db.deleteExercise(synced))
+        assertEquals(emptyList<Exercise>(), db.exercises(day))
+        assertTrue(db.exerciseByHcId("h1")!!.deleted)
+        undo.forEach { it() }
+        assertEquals(listOf(manual, synced), db.exercises(day))
+
+        val rule = Multiplier("name", "Run", 0.5)
+        db.setMultiplier(rule)
+        val undoRule = db.deleteMultiplier(rule)
+        assertEquals(emptyList<Multiplier>(), db.multipliers())
+        undoRule()
+        assertEquals(listOf(rule), db.multipliers())
+
+        val id = db.saveCustomFood(oats.copy(custom = true))
+        val undoFood = db.hideFood(id)
+        assertEquals(0, db.recentFoods("", customOnly = true).size)
+        undoFood()
+        assertEquals(1, db.recentFoods("", customOnly = true).size)
+    }
 }

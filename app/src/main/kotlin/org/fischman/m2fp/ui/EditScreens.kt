@@ -50,7 +50,7 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
 
     Scaffold(topBar = {
         TopBar(if (s.entryId == null) "Add to ${MEALS[s.meal]}" else "Edit entry", onBack = { nav.pop() }, actions = {
-            if (s.entryId != null) TextButton(onClick = { app.userDb.deleteEntry(s.entryId); app.changed(); nav.home() }) { Text("Delete") }
+            if (s.entryId != null) TextButton(onClick = { app.deleted(s.food.name, app.userDb.deleteEntry(s.entryId)); nav.home() }) { Text("Delete") }
         })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -93,7 +93,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
 
     Scaffold(topBar = {
         TopBar(if (e.id == 0L) "Add exercise" else "Edit exercise", onBack = { nav.pop() }, actions = {
-            if (e.id != 0L) TextButton(onClick = { done { db.deleteExercise(e) } }) { Text("Delete") }
+            if (e.id != 0L) TextButton(onClick = { app.deleted(e.name, db.deleteExercise(e)); nav.pop() }) { Text("Delete") }
         })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -121,7 +121,11 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                     color = MaterialTheme.colorScheme.error)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { done { (dupes + e).forEach { db.saveExercise(it.copy(dupOk = true)) } } }) { Text("Keep both") }
-                    OutlinedButton(onClick = { done { dupes.forEach { db.deleteExercise(it) } } }) { Text("Keep only this") }
+                    OutlinedButton(onClick = {
+                        val restore = dupes.map { db.deleteExercise(it) }
+                        app.deleted(dupes.joinToString { it.name }) { restore.forEach { it() } }
+                        nav.pop()
+                    }) { Text("Keep only this") }
                 }
             }
             Button(enabled = name.isNotBlank() && k != null && k >= 0, onClick = {

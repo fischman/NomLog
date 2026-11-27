@@ -58,6 +58,11 @@ Still unverified:
   meals point at. Food-database ids are never stored.
 - **Editing a custom food changes past diary entries that use it.** Deleting one hides it; the diary keeps it.
   TODO: version custom foods if history should be frozen.
+- **Undo** for deleting a diary entry, exercise, custom food, saved meal or multiplier: a bar with "Undo" for about
+  10 seconds; only the latest deletion can be undone. Import > Replace has no undo.
+- **About page** (T13): Settings > About. Open Food Facts is credited in the notice form the ODbL suggests (4.3),
+  USDA in its suggested citation form, ZXing and AndroidX by licence. Not checked against the providers' current
+  attribution pages.
 - **Saved meals** (C2, Q17) are created from a diary meal (⋮ > Save as meal). They can be renamed and deleted.
   TODO: editing a saved meal's items.
 - **Search list** (F9–F11): saved meals, then recent/custom foods (newest first), then database matches. A typed
@@ -102,6 +107,5 @@ Still unverified:
 - TODO: MyFitnessPal history import (L3): offline converter to the export JSON format (`ExportImport.kt`).
 - TODO: weight tracking from Health Connect (L2).
 - TODO: food database: quality filters (macros inconsistent with calories), stale rows, non-US coverage (L4).
-- TODO: the About page credits Open Food Facts and USDA (T13); review wording against their attribution terms.
 - TODO: zero-calorie foods (water, diet soda) are not in the database (F13); add them as custom foods if wanted.
-- TODO: UI polish: icons are text glyphs (no icon library), no screen transitions, no undo for delete.
+- TODO: UI polish: icons are text glyphs (no icon library), no screen transitions.

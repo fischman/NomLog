@@ -112,6 +112,11 @@ class M2fpUiTest {
         waitFor(By.text("Remaining"))
         waitGone(By.text(name))
         waitFor(By.text("−0"))
+
+        // The deletion can be taken back.
+        click(By.text("Undo"))
+        waitFor(By.text(name))
+        waitGone(By.text("−0"))
     }
 
     /** A custom food is created and logged; the meal is saved, copied to another day, and logged again as a saved meal. */

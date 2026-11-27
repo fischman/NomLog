@@ -48,7 +48,7 @@ fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
 
     Scaffold(topBar = {
         TopBar(if (food == null) "New food" else "Edit food", onBack = { nav.pop() }, actions = {
-            if (food != null) TextButton(onClick = { app.userDb.hideFood(food.id); app.changed(); nav.pop() }) { Text("Delete") }
+            if (food != null) TextButton(onClick = { app.deleted(food.name, app.userDb.hideFood(food.id)); nav.pop() }) { Text("Delete") }
         })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),

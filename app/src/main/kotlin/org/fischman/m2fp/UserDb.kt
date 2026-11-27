@@ -3,6 +3,7 @@ package org.fischman.m2fp
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
+import android.database.DatabaseUtils
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
@@ -86,7 +87,11 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
     }
 
     /** Hides a food from search. Diary entries and saved meals that use it keep working. */
-    fun hideFood(id: Long) = db.execSQL("UPDATE food SET hidden = 1 WHERE id = ?", arrayOf(id))
+    /** Deleting a food hides it; the diary keeps it. Returns the undo. */
+    fun hideFood(id: Long): () -> Unit {
+        db.execSQL("UPDATE food SET hidden = 1 WHERE id = ?", arrayOf(id))
+        return { db.execSQL("UPDATE food SET hidden = 0 WHERE id = ?", arrayOf(id)) }
+    }
 
     /** Foods the user has logged or created that match every word of [query], most recently used first. */
     fun recentFoods(query: String, limit: Int = 50, customOnly: Boolean = false): List<Food> {
@@ -120,7 +125,7 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
     fun updateEntry(id: Long, servings: Double, inUnits: Boolean) =
         db.execSQL("UPDATE entry SET servings = ?, in_units = ? WHERE id = ?", arrayOf<Any>(servings, if (inUnits) 1 else 0, id))
 
-    fun deleteEntry(id: Long) = db.execSQL("DELETE FROM entry WHERE id = ?", arrayOf(id))
+    fun deleteEntry(id: Long): () -> Unit = delete("entry", "id = ?", id.toString())
 
     /** Appends a copy of one meal's entries to another day and/or meal. Returns how many were copied. */
     fun copyMeal(fromDate: LocalDate, fromMeal: Int, toDate: LocalDate, toMeal: Int): Int {
@@ -177,9 +182,10 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
 
     fun renameSavedMeal(id: Long, name: String) = db.execSQL("UPDATE saved_meal SET name = ? WHERE id = ?", arrayOf<Any>(name, id))
 
-    fun deleteSavedMeal(id: Long) {
-        db.execSQL("DELETE FROM saved_meal_item WHERE meal_id = ?", arrayOf(id))
-        db.execSQL("DELETE FROM saved_meal WHERE id = ?", arrayOf(id))
+    fun deleteSavedMeal(id: Long): () -> Unit {
+        val items = delete("saved_meal_item", "meal_id = ?", id.toString())
+        val meal = delete("saved_meal", "id = ?", id.toString())
+        return { meal(); items() }
     }
 
     // ---- exercise
@@ -217,10 +223,11 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
         return e.id
     }
 
-    /** Deletes an exercise. A synced one is kept as a tombstone so that sync does not re-create it. */
-    fun deleteExercise(e: Exercise) {
-        if (e.hcId != null) saveExercise(e.copy(deleted = true, pending = null))
-        else db.execSQL("DELETE FROM exercise WHERE id = ?", arrayOf(e.id))
+    /** Deletes an exercise. A synced one is kept as a tombstone so that sync does not re-create it. Returns the undo. */
+    fun deleteExercise(e: Exercise): () -> Unit {
+        if (e.hcId == null) return delete("exercise", "id = ?", e.id.toString())
+        saveExercise(e.copy(deleted = true, pending = null))
+        return { saveExercise(e) }
     }
 
     /** Appends manual copies of one day's exercises in a category to another day. Returns how many were copied. */
@@ -239,7 +246,16 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
     fun setMultiplier(m: Multiplier) =
         db.execSQL("INSERT OR REPLACE INTO multiplier(kind, key, factor) VALUES(?,?,?)", arrayOf<Any>(m.kind, m.key, m.factor))
 
-    fun deleteMultiplier(m: Multiplier) = db.execSQL("DELETE FROM multiplier WHERE kind = ? AND key = ?", arrayOf(m.kind, m.key))
+    fun deleteMultiplier(m: Multiplier): () -> Unit = delete("multiplier", "kind = ? AND key = ?", m.kind, m.key)
+
+    /** Deletes rows and returns a function that puts them back as they were, ids included. */
+    private fun delete(table: String, where: String, vararg args: String): () -> Unit {
+        val rows = db.rawQuery("SELECT * FROM $table WHERE $where", args).use { c ->
+            List(c.count) { c.moveToPosition(it); ContentValues().also { v -> DatabaseUtils.cursorRowToContentValues(c, v) } }
+        }
+        db.delete(table, where, args)
+        return { for (r in rows) db.insertWithOnConflict(table, null, r, SQLiteDatabase.CONFLICT_REPLACE) }
+    }
 
     /** Raw access for export and import. */
     val raw: SQLiteDatabase get() = db

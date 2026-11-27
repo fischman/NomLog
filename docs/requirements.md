@@ -129,7 +129,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - T6. Build tooling is https://github.com/fischman/headless-android-helpers as a git submodule at `.headless`.
 - T11. Supports only the latest Android SDK level, on Pixel 8 and newer.
 - T12. Distributed by sideloading for now. No Play Store release yet.
-- T13. An About page credits everything used that asks for credit. TODO: credit Open Food Facts and USDA
+- T13. An About page credits everything used that asks for credit. Credits Open Food Facts and USDA
   FoodData Central there.
 - T7. Minimise dependencies beyond T2 and T3.
 - T8. Project layout satisfies the `.headless` scripts:

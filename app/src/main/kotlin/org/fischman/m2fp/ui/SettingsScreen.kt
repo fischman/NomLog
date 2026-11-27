@@ -243,7 +243,7 @@ fun SavedMealsScreen(app: App, nav: Nav) {
             confirmButton = { TextButton(onClick = { renaming = m; selected = null }) { Text("Rename") } },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { app.userDb.deleteSavedMeal(m.id); app.changed(); selected = null }) { Text("Delete") }
+                    TextButton(onClick = { app.deleted(m.name, app.userDb.deleteSavedMeal(m.id)); selected = null }) { Text("Delete") }
                     TextButton(onClick = { selected = null }) { Text("Close") }
                 }
             })
@@ -278,7 +278,7 @@ fun MultipliersScreen(app: App, nav: Nav) {
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
             Text("Burned calories are multiplied by the factor of the first matching rule: name, then source, then type. " +
                 "No rule means × 1.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-            for (r in rules) ListRow("${r.kind}: ${r.key}", "tap to remove", "× ${fmt(r.factor)}") { app.userDb.deleteMultiplier(r); app.changed() }
+            for (r in rules) ListRow("${r.kind}: ${r.key}", "tap to remove", "× ${fmt(r.factor)}") { app.deleted("multiplier for ${r.key}", app.userDb.deleteMultiplier(r)) }
             HorizontalDivider()
             SectionTitle("Add rule")
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,18 +297,21 @@ fun MultipliersScreen(app: App, nav: Nav) {
 
 @Composable
 fun AboutScreen(nav: Nav) {
+    val context = LocalContext.current
     Scaffold(topBar = { TopBar("About", onBack = { nav.pop() }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("m2fp", style = MaterialTheme.typography.headlineSmall)
-            Text("A personal food and exercise diary.")
+            Text("A personal food and exercise diary. Version ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}.")
             Text("Food data", style = MaterialTheme.typography.titleMedium)
-            Text("Open Food Facts (openfoodfacts.org). The database is made available under the Open Database License " +
-                "(ODbL); its individual contents under the Database Contents License.")
+            Text("Contains information from Open Food Facts (openfoodfacts.org), which is made available here under the " +
+                "Open Database License (ODbL, opendatacommons.org/licenses/odbl/1-0). Individual contents are under the " +
+                "Database Contents License. © Open Food Facts contributors.")
             Text("U.S. Department of Agriculture, Agricultural Research Service. FoodData Central (fdc.nal.usda.gov). " +
                 "Public domain, published under CC0 1.0.")
             Text("The food database in this app merges the two, keeps US products, drops foods with no calories and " +
-                "collapses duplicates. Values can be wrong; check the label.")
+                "collapses duplicates (tools/fooddb in the source). As a database derived from Open Food Facts it is " +
+                "under the ODbL too. Values can be wrong; check the label.")
             Text("Guidelines", style = MaterialTheme.typography.titleMedium)
             Text("Default sodium limit: Dietary Guidelines for Americans, 2020–2025 (less than 2,300 mg per day).")
             Text("Software", style = MaterialTheme.typography.titleMedium)

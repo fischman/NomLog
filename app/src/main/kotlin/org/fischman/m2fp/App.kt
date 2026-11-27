@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+class Undo(val message: String, val restore: () -> Unit)
+
 class App : Application() {
     lateinit var userDb: UserDb
     lateinit var foodDb: FoodDb
@@ -24,6 +26,9 @@ class App : Application() {
     var syncState: String by mutableStateOf("")
 
     /** Whether the backup file can be written ("All files access" granted), and the last backup error or restore. */
+    /** The last deletion, while its undo is on offer. */
+    var undo: Undo? by mutableStateOf(null)
+
     var backupAllowed: Boolean by mutableStateOf(false)
     var backupNote: String? by mutableStateOf(null)
 
@@ -40,6 +45,12 @@ class App : Application() {
     fun changed() {
         userDb.modified = System.currentTimeMillis()
         dataVersion.intValue++
+    }
+
+    /** Call after deleting something: [changed], and offers [restore] as an undo for a few seconds. */
+    fun deleted(what: String, restore: () -> Unit) {
+        changed()
+        undo = Undo("Deleted $what", restore)
     }
 
     /** Picks up a backup file that is newer than the data here; see [Backup]. */

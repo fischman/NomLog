@@ -6,7 +6,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -98,6 +109,25 @@ class MainActivity : ComponentActivity() {
 private fun Root(app: App) {
     val nav = remember { Nav() }
     BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
+    val snack = remember { SnackbarHostState() }
+    val undo = app.undo
+    LaunchedEffect(undo) {
+        if (undo == null) return@LaunchedEffect
+        if (snack.showSnackbar(undo.message, actionLabel = "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) {
+            undo.restore()
+            app.changed()
+        }
+        if (app.undo === undo) app.undo = null
+    }
+    Box {
+        Screens(app, nav)
+        // Above the tab bar.
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+    }
+}
+
+@Composable
+private fun Screens(app: App, nav: Nav) {
     when (val s = nav.current) {
         Screen.Diary -> DiaryScreen(app, nav)
         Screen.Week -> WeekScreen(app, nav)
