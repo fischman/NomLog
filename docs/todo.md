@@ -35,8 +35,12 @@ Still unverified:
   short queries are fast. Database: 103.7 MB. TODO: ranking by something better than name length.
 - **Barcode scanner: ZXing core + the app's own Camera2 screen** (Q4, F7). Nothing leaves the device and Google Play
   services is not involved; the APK no longer asks for the INTERNET permission. ZXing is the only added dependency
-  (no CameraX). Android has no public scanner API that hands a result back to an app; the QR quick-settings tile
-  launches a scanner activity set in the device's configuration, which handles the code itself.
+  (no CameraX). The QR quick-settings tile is no alternative: SystemUI starts the activity named by
+  `config_defaultQrCodeComponent`, on the Google emulator image
+  `com.google.android.gms/.mlkit.barcode.ui.PlatformBarcodeScanningActivityProxy`, without asking for a result. The
+  Play services activity that does return a result (`com.google.android.gms.mlkit.ACTION_SCAN_BARCODE`) is what the
+  play-services-code-scanner library wraps, i.e. what the app used before. Both need a Play services module that is
+  downloaded on demand.
 - **Backup file** (B4): `Backup.kt`. Needs "All files access" (MANAGE_EXTERNAL_STORAGE), granted in system settings
   after each install; the diary shows a card until it is. An app cannot read back a file it wrote before a
   reinstall with any lesser permission, short of asking the user to pick it. Auto Backup stays on, but it cannot
