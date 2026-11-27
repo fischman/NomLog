@@ -245,6 +245,7 @@ class M2fpUiTest {
         tapTo(By.text("Uitest run"), By.text("Edit exercise"), scroll = true)
         field(2).text = "300"
         click(By.text("Save"))
+        scrollTo(By.text("Uitest run"))
         waitFor(By.text("150"))
         writeSession("Uitest run", start, end, 500.0, id)
         relaunchOnSessionDay()

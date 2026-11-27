@@ -191,6 +191,10 @@ private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets:
             Bar("Fat", eaten.fat, targets.fat, " g")
             Bar("Protein", eaten.protein, targets.protein, " g")
             Bar("Sodium", eaten.sodium, targets.sodium, " mg")
+            Bar("Saturated fat", eaten.satFat, targets.satFat, " g")
+            Bar("Cholesterol", eaten.cholesterol, targets.cholesterol, " mg")
+            Text("Trans ${fmt(eaten.transFat)} g · Polyunsaturated ${fmt(eaten.polyFat)} g · Monounsaturated ${fmt(eaten.monoFat)} g",
+                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
         }
     }
 }

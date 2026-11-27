@@ -57,6 +57,10 @@ class ModelTest {
         assertEquals(2500 * 0.3 / 9, t.fat, 1e-9)
         assertEquals(125.0, t.protein, 1e-9)
         assertEquals(2300.0, t.sodium, 1e-9)
+        // Defaults: saturated fat under 10% of calories, cholesterol 300 mg.
+        assertEquals(2500 * 0.1 / 9, t.satFat, 1e-9)
+        assertEquals(300.0, t.cholesterol, 1e-9)
+        assertEquals(2000 * 0.07 / 9, Goal(satFatPct = 7.0).targets().satFat, 1e-9)
     }
 
     @Test

@@ -38,6 +38,67 @@ class DbTest {
     fun tearDown() = db.close()
 
     @Test
+    fun fatKindsAndCholesterol() {
+        val cheerios = app.foodDb.search("cheerios").single()
+        // Fixture: per 100 g saturated 1.3, trans 0, poly 2.6, mono 2.1, cholesterol 10 mg; a serving is 39 g.
+        assertEquals(1.3 * 0.39, cheerios.per.satFat, 1e-9)
+        assertEquals(10 * 0.39, cheerios.per.cholesterol, 1e-9)
+        // A food whose source gives none of them reads as 0.
+        assertFalse(app.foodDb.search("banana").single().per.hasFatDetail)
+        db.addEntry(day, 0, cheerios, 2.0, false)
+        db.addEntry(day, 0, oats.copy(per = oats.per.copy(satFat = 0.5, transFat = 0.1, cholesterol = 4.0)), 1.0, false)
+        val t = db.foodTotals(day, day).getValue(day)
+        assertEquals(1.3 * 0.78 + 0.5, t.satFat, 1e-9)
+        assertEquals(0.1, t.transFat, 1e-9)
+        assertEquals(2.6 * 0.78, t.polyFat, 1e-9)
+        assertEquals(2.1 * 0.78, t.monoFat, 1e-9)
+        assertEquals(10 * 0.78 + 4, t.cholesterol, 1e-9)
+        assertEquals(t, db.entries(day).fold(Nutrients()) { a, e -> a + e.nutrients })
+        db.setGoal(Goal(satFatPct = 7.0, cholesterolMg = 200.0), day)
+        assertEquals(Goal(satFatPct = 7.0, cholesterolMg = 200.0), db.goalFor(day))
+    }
+
+    @Test
+    fun upgradesAVersion1Database() {
+        // A database as version 1 created it: no fat kinds or cholesterol on foods, no limits for them on goals.
+        val cheerios = app.foodDb.search("cheerios").single()
+        val added = Regex(", (sat_fat_pct|cholesterol_mg|sat_fat|trans_fat|poly_fat|mono_fat|cholesterol) REAL NOT NULL DEFAULT \\d+")
+        val file = app.getDatabasePath("v1.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
+            for (sql in UserDb.SCHEMA) old.execSQL(added.replace(sql, ""))
+            old.execSQL("INSERT INTO goal VALUES('0000-01-01', 1800, 40, 30, 30, 2000)")
+            old.execSQL("INSERT INTO food(id, name, brand, serving_desc, serving_amount, kcal, carb, fat, protein, sodium, dedupe_key) " +
+                "VALUES(7, ?, ?, ?, 39, ?, ?, ?, ?, ?, ?)", arrayOf<Any>(cheerios.name, cheerios.brand, cheerios.servingDesc,
+                cheerios.per.kcal, cheerios.per.carb, cheerios.per.fat, cheerios.per.protein, cheerios.per.sodium, cheerios.key))
+            old.execSQL("INSERT INTO entry(date, meal, food_id, servings) VALUES(?, 0, 7, 1)", arrayOf<Any>(day.toString()))
+            old.version = 1
+        }
+        UserDb(app, "v1.db").use { up ->
+            assertEquals(Goal(1800.0, 40.0, 30.0, 30.0, 2000.0, 10.0, 300.0), up.goalFor(day))
+            assertEquals(0.0, up.entries(day).single().food.per.satFat, 0.0)
+            // Logging the food again from the food database fills in what the old copy lacks.
+            up.addEntry(day, 1, cheerios, 1.0, false)
+            assertEquals(listOf(7L, 7L), up.entries(day).map { it.food.id })
+            assertEquals(1.3 * 0.39 * 2, up.foodTotals(day, day).getValue(day).satFat, 1e-9)
+        }
+    }
+
+    @Test
+    fun readsAFoodDatabaseWithoutFatKinds() {
+        val f = File(app.getExternalFilesDir(null), FoodDb.NAME)
+        app.foodDb.open()   // closes nothing we need; the file is rewritten below
+        android.database.sqlite.SQLiteDatabase.openDatabase(f.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { d ->
+            for (c in listOf("sat_g", "trans_g", "poly_g", "mono_g", "chol_mg")) d.execSQL("ALTER TABLE foods DROP COLUMN $c")
+        }
+        app.foodDb.open()
+        assertTrue(app.foodDb.error, app.foodDb.available)
+        assertFalse(app.foodDb.hasFatDetail)
+        val cheerios = app.foodDb.search("cheerios").single()
+        assertEquals(359 * 0.39, cheerios.per.kcal, 1e-9)
+        assertFalse(cheerios.per.hasFatDetail)
+    }
+
+    @Test
     fun foodDbSearchAndBarcode() {
         assertTrue(app.foodDb.error, app.foodDb.available)
         assertEquals(5, app.foodDb.count)

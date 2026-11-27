@@ -43,6 +43,11 @@ fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
     var fat by remember { mutableStateOf(food?.let { fmt(it.per.fat) } ?: "") }
     var protein by remember { mutableStateOf(food?.let { fmt(it.per.protein) } ?: "") }
     var sodium by remember { mutableStateOf(food?.let { fmt(it.per.sodium) } ?: "") }
+    var sat by remember { mutableStateOf(food?.let { fmt(it.per.satFat) } ?: "") }
+    var trans by remember { mutableStateOf(food?.let { fmt(it.per.transFat) } ?: "") }
+    var poly by remember { mutableStateOf(food?.let { fmt(it.per.polyFat) } ?: "") }
+    var mono by remember { mutableStateOf(food?.let { fmt(it.per.monoFat) } ?: "") }
+    var chol by remember { mutableStateOf(food?.let { fmt(it.per.cholesterol) } ?: "") }
     val k = kcal.toNumber()
     val valid = name.isNotBlank() && servingDesc.isNotBlank() && k != null && k >= 0
 
@@ -72,12 +77,22 @@ fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
                 NumberField("Protein", protein, { protein = it }, Modifier.weight(1f), suffix = "g")
                 NumberField("Sodium", sodium, { sodium = it }, Modifier.weight(1f), suffix = "mg")
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Saturated fat", sat, { sat = it }, Modifier.weight(1f), suffix = "g")
+                NumberField("Trans fat", trans, { trans = it }, Modifier.weight(1f), suffix = "g")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Polyunsat. fat", poly, { poly = it }, Modifier.weight(1f), suffix = "g")
+                NumberField("Monounsat. fat", mono, { mono = it }, Modifier.weight(1f), suffix = "g")
+            }
+            NumberField("Cholesterol", chol, { chol = it }, Modifier.fillMaxWidth(), suffix = "mg")
             if (barcode != null || food?.barcode != null) Text("Barcode ${barcode ?: food?.barcode}")
             Button(enabled = valid, onClick = {
                 app.userDb.saveCustomFood(Food(
                     id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),
                     servingAmount = amount.toNumber()?.takeIf { it > 0 }, servingUnit = unit,
-                    per = Nutrients(k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0),
+                    per = Nutrients(k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0,
+                        sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0, chol.toNumber() ?: 0.0),
                     custom = true, barcode = barcode ?: food?.barcode))
                 app.changed()
                 nav.pop()

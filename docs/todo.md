@@ -50,6 +50,14 @@ Still unverified:
   percentages of goal + exercise calories. The weekly view compares net calories (food − exercise) with the
   plain goal.
 - **Sodium** (G3): 2,300 mg default, editable in Settings. TODO: check for a newer Dietary Guidelines edition.
+- **Fat kinds and cholesterol** (D3, G5, added 2026-11-27): saturated, trans, polyunsaturated, monounsaturated
+  fat and cholesterol are stored per food and totalled per day and week. Limits for saturated fat (% of
+  calories, follows the exercise-extended budget) and cholesterol; none for the others. Share of the 837,460
+  database foods that give each: saturated 87.8%, trans 58.3%, polyunsaturated 9.1%, monounsaturated 9.2%,
+  cholesterol 65.1%; a food that does not give one counts as 0, so totals can be undercounts. Food database
+  grew from 104 MB to 109 MB; the app still reads a database built without the columns. User database is
+  version 2 (export format version 2; version 1 exports still import). A food copied into the user database
+  before this gets the values the next time it is logged from the food database.
 - **Quantity model** (D7, Q8): a food has one serving (description, optional size in g/ml) and nutrients per
   serving. Quantity is typed as servings or, when the size is known, as g/ml. Database foods with no serving are
   treated as "100 g/ml" and entered by amount; whether such a food is g or ml is not known.

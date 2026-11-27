@@ -68,6 +68,7 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
             val n = food.per * (result ?: 0.0)
             Text("${fmt0(n.kcal)} kcal", style = MaterialTheme.typography.headlineSmall)
             Text(macroLine(n))
+            if (food.per.hasFatDetail) Text(fatLine(n))
             Button(enabled = result != null, onClick = {
                 if (s.entryId == null) app.userDb.addEntry(s.date, s.meal, food, result!!, units)
                 else app.userDb.updateEntry(s.entryId, result!!, units)

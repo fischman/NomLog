@@ -178,7 +178,10 @@ private fun GoalEditor(app: App, version: Int) {
     var fat by remember(goal) { mutableStateOf(fmt(goal.fatPct)) }
     var protein by remember(goal) { mutableStateOf(fmt(goal.proteinPct)) }
     var sodium by remember(goal) { mutableStateOf(fmt(goal.sodiumMg)) }
-    val edited = listOf(kcal, carb, fat, protein, sodium).map { it.toNumber() }
+    var sat by remember(goal) { mutableStateOf(fmt(goal.satFatPct)) }
+    var chol by remember(goal) { mutableStateOf(fmt(goal.cholesterolMg)) }
+    val edited = listOf(kcal, carb, fat, protein, sodium, sat, chol).map { it.toNumber() }
+    fun goal() = Goal(edited[0]!!, edited[1]!!, edited[2]!!, edited[3]!!, edited[4]!!, edited[5]!!, edited[6]!!)
     val sum = edited.subList(1, 4).sumOf { it ?: 0.0 }
     val valid = edited.all { it != null && it >= 0 } && kotlin.math.abs(sum - 100) < 0.01 && (edited[0] ?: 0.0) > 0
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -189,16 +192,20 @@ private fun GoalEditor(app: App, version: Int) {
             NumberField("Protein", protein, { protein = it }, Modifier.weight(1f), suffix = "%")
         }
         NumberField("Sodium limit", sodium, { sodium = it }, Modifier.fillMaxWidth(), suffix = "mg")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField("Saturated fat limit", sat, { sat = it }, Modifier.weight(1f), suffix = "% of kcal")
+            NumberField("Cholesterol limit", chol, { chol = it }, Modifier.weight(1f), suffix = "mg")
+        }
         if (valid) {
-            val t = Goal(edited[0]!!, edited[1]!!, edited[2]!!, edited[3]!!, edited[4]!!).targets()
-            Text("Carbs ${fmt0(t.carb)} g · Fat ${fmt0(t.fat)} g · Protein ${fmt0(t.protein)} g before exercise",
+            val t = goal().targets()
+            Text("Carbs ${fmt0(t.carb)} g · Fat ${fmt0(t.fat)} g (saturated ${fmt0(t.satFat)} g) · Protein ${fmt0(t.protein)} g before exercise",
                 style = MaterialTheme.typography.bodySmall)
         } else {
             Text("Percentages must add up to 100 (now ${fmt(sum)}).", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error)
         }
-        Button(enabled = valid && Goal(edited[0]!!, edited[1]!!, edited[2]!!, edited[3]!!, edited[4]!!) != goal, onClick = {
-            app.userDb.setGoal(Goal(edited[0]!!, edited[1]!!, edited[2]!!, edited[3]!!, edited[4]!!), LocalDate.now())
+        Button(enabled = valid && goal() != goal, onClick = {
+            app.userDb.setGoal(goal(), LocalDate.now())
             app.changed()
         }, modifier = Modifier.padding(bottom = 8.dp)) { Text("Save goals (from today)") }
     }
@@ -239,7 +246,8 @@ fun SavedMealsScreen(app: App, nav: Nav) {
     var renaming by remember { mutableStateOf<UserDb.SavedMeal?>(null) }
     selected?.let { m ->
         AlertDialog(onDismissRequest = { selected = null }, title = { Text(m.name) },
-            text = { Text(m.items.joinToString("\n") { "${it.food.name}: ${it.quantityText}" } + "\n\n${fmt0(m.nutrients.kcal)} kcal · ${macroLine(m.nutrients)}") },
+            text = { Text(m.items.joinToString("\n") { "${it.food.name}: ${it.quantityText}" } +
+                "\n\n${fmt0(m.nutrients.kcal)} kcal · ${macroLine(m.nutrients)}\n${fatLine(m.nutrients)}") },
             confirmButton = { TextButton(onClick = { renaming = m; selected = null }) { Text("Rename") } },
             dismissButton = {
                 Row {
@@ -313,7 +321,11 @@ fun AboutScreen(nav: Nav) {
                 "collapses duplicates (tools/fooddb in the source). As a database derived from Open Food Facts it is " +
                 "under the ODbL too. Values can be wrong; check the label.")
             Text("Guidelines", style = MaterialTheme.typography.titleMedium)
-            Text("Default sodium limit: Dietary Guidelines for Americans, 2020–2025 (less than 2,300 mg per day).")
+            Text("Default sodium and saturated fat limits: Dietary Guidelines for Americans, 2020–2025 (sodium less than " +
+                "2,300 mg per day; saturated fat less than 10 percent of calories per day).")
+            Text("Default cholesterol limit: the FDA Daily Value, 300 mg. The Dietary Guidelines give no number for it.")
+            Text("Trans, polyunsaturated and monounsaturated fat are shown without a target. Many foods do not list " +
+                "them, or cholesterol, so those totals can be undercounts.")
             Text("Software", style = MaterialTheme.typography.titleMedium)
             Text("Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode reading by ZXing " +
                 "(Apache License 2.0).")

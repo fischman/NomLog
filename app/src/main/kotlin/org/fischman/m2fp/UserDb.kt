@@ -9,14 +9,16 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(context, name, null, 1) {
+class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(context, name, null, 2) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
         for (sql in SCHEMA) db.execSQL(sql)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) for (sql in V2) db.execSQL(sql)
+    }
 
     // ---- settings
 
@@ -37,16 +39,18 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
 
     /** The goal in force on [date]: the latest one that started on or before it. */
     fun goalFor(date: LocalDate): Goal =
-        db.rawQuery("SELECT kcal, carb_pct, fat_pct, protein_pct, sodium_mg FROM goal WHERE start_date <= ? ORDER BY start_date DESC LIMIT 1",
-            arrayOf(date.toString())).use {
-            if (it.moveToFirst()) Goal(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3), it.getDouble(4)) else Goal()
+        db.rawQuery("SELECT kcal, carb_pct, fat_pct, protein_pct, sodium_mg, sat_fat_pct, cholesterol_mg FROM goal " +
+            "WHERE start_date <= ? ORDER BY start_date DESC LIMIT 1", arrayOf(date.toString())).use {
+            if (it.moveToFirst()) Goal(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3), it.getDouble(4),
+                it.getDouble(5), it.getDouble(6)) else Goal()
         }
 
     /** Sets the goal from [from] on; earlier days keep theirs. The very first goal applies to all days. */
     fun setGoal(g: Goal, from: LocalDate) {
         val first = db.rawQuery("SELECT 1 FROM goal LIMIT 1", null).use { !it.moveToFirst() }
-        db.execSQL("INSERT OR REPLACE INTO goal(start_date, kcal, carb_pct, fat_pct, protein_pct, sodium_mg) VALUES(?,?,?,?,?,?)",
-            arrayOf<Any>(if (first) "0000-01-01" else from.toString(), g.kcal, g.carbPct, g.fatPct, g.proteinPct, g.sodiumMg))
+        db.execSQL("INSERT OR REPLACE INTO goal(start_date, kcal, carb_pct, fat_pct, protein_pct, sodium_mg, sat_fat_pct, " +
+            "cholesterol_mg) VALUES(?,?,?,?,?,?,?,?)", arrayOf<Any>(if (first) "0000-01-01" else from.toString(), g.kcal, g.carbPct,
+            g.fatPct, g.proteinPct, g.sodiumMg, g.satFatPct, g.cholesterolMg))
     }
 
     // ---- foods
@@ -54,7 +58,8 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
     private fun food(c: Cursor, o: Int = 0) = Food(
         id = c.getLong(o), name = c.getString(o + 1), brand = c.getString(o + 2), servingDesc = c.getString(o + 3),
         servingAmount = if (c.isNull(o + 4)) null else c.getDouble(o + 4), servingUnit = c.getString(o + 5),
-        per = Nutrients(c.getDouble(o + 6), c.getDouble(o + 7), c.getDouble(o + 8), c.getDouble(o + 9), c.getDouble(o + 10)),
+        per = Nutrients(c.getDouble(o + 6), c.getDouble(o + 7), c.getDouble(o + 8), c.getDouble(o + 9), c.getDouble(o + 10),
+            c.getDouble(o + 14), c.getDouble(o + 15), c.getDouble(o + 16), c.getDouble(o + 17), c.getDouble(o + 18)),
         custom = c.getInt(o + 11) != 0, barcode = if (c.isNull(o + 12)) null else c.getLong(o + 12), per100 = c.getInt(o + 13) != 0,
     )
 
@@ -63,19 +68,27 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
         put("serving_amount", f.servingAmount); put("serving_unit", f.servingUnit)
         put("kcal", f.per.kcal); put("carb", f.per.carb); put("fat", f.per.fat); put("protein", f.per.protein)
         put("sodium", f.per.sodium); put("custom", if (f.custom) 1 else 0); put("barcode", f.barcode)
+        put("sat_fat", f.per.satFat); put("trans_fat", f.per.transFat); put("poly_fat", f.per.polyFat)
+        put("mono_fat", f.per.monoFat); put("cholesterol", f.per.cholesterol)
         put("per100", if (f.per100) 1 else 0); put("dedupe_key", f.key)
     }
 
     fun food(id: Long): Food? =
         db.rawQuery("SELECT $FOOD_COLS FROM food f WHERE f.id = ?", arrayOf(id.toString())).use { if (it.moveToFirst()) food(it) else null }
 
-    /** The id of this food in the user database, copying it in if it is not there yet. */
+    /**
+     * The id of this food in the user database, copying it in if it is not there yet. A copy made before fat kinds
+     * and cholesterol were tracked gets them from [f].
+     */
     fun internFood(f: Food): Long {
         if (f.id != 0L) return f.id
-        db.rawQuery("SELECT id FROM food WHERE dedupe_key = ? AND hidden = 0 LIMIT 1", arrayOf(f.key)).use {
-            if (it.moveToFirst()) return it.getLong(0)
-        }
-        return db.insertOrThrow("food", null, values(f))
+        val id = db.rawQuery("SELECT id FROM food WHERE dedupe_key = ? AND hidden = 0 LIMIT 1", arrayOf(f.key)).use {
+            if (it.moveToFirst()) it.getLong(0) else null
+        } ?: return db.insertOrThrow("food", null, values(f))
+        if (f.per.hasFatDetail) db.execSQL("UPDATE food SET sat_fat = ?, trans_fat = ?, poly_fat = ?, mono_fat = ?, cholesterol = ? " +
+            "WHERE id = ? AND custom = 0 AND sat_fat = 0 AND trans_fat = 0 AND poly_fat = 0 AND mono_fat = 0 AND cholesterol = 0",
+            arrayOf<Any>(f.per.satFat, f.per.transFat, f.per.polyFat, f.per.monoFat, f.per.cholesterol, id))
+        return id
     }
 
     /** Creates or updates a custom food. Updating changes past diary entries of that food too. */
@@ -138,11 +151,14 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
     /** Food totals per day over an inclusive date range. */
     fun foodTotals(from: LocalDate, to: LocalDate): Map<LocalDate, Nutrients> =
         db.rawQuery("SELECT e.date, sum(f.kcal * e.servings), sum(f.carb * e.servings), sum(f.fat * e.servings), " +
-            "sum(f.protein * e.servings), sum(f.sodium * e.servings) FROM entry e JOIN food f ON f.id = e.food_id " +
+            "sum(f.protein * e.servings), sum(f.sodium * e.servings), sum(f.sat_fat * e.servings), sum(f.trans_fat * e.servings), " +
+            "sum(f.poly_fat * e.servings), sum(f.mono_fat * e.servings), sum(f.cholesterol * e.servings) " +
+            "FROM entry e JOIN food f ON f.id = e.food_id " +
             "WHERE e.date BETWEEN ? AND ? GROUP BY e.date", arrayOf(from.toString(), to.toString())).use { c ->
             buildMap {
                 while (c.moveToNext()) put(LocalDate.parse(c.getString(0)),
-                    Nutrients(c.getDouble(1), c.getDouble(2), c.getDouble(3), c.getDouble(4), c.getDouble(5)))
+                    Nutrients(c.getDouble(1), c.getDouble(2), c.getDouble(3), c.getDouble(4), c.getDouble(5),
+                        c.getDouble(6), c.getDouble(7), c.getDouble(8), c.getDouble(9), c.getDouble(10)))
             }
         }
 
@@ -262,7 +278,7 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
 
     companion object {
         const val FOOD_COLS = "f.id, f.name, f.brand, f.serving_desc, f.serving_amount, f.serving_unit, f.kcal, f.carb, " +
-            "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100"
+            "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol"
         const val EXERCISE_COLS = "id, date, category, name, minutes, kcal, source, type, hc_id, start_ms, end_ms, edited, " +
             "deleted, pending, dup_ok"
 
@@ -273,13 +289,17 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
             "CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
             // The goal in force from start_date until the next row's start_date.
             "CREATE TABLE goal(start_date TEXT PRIMARY KEY, kcal REAL NOT NULL, carb_pct REAL NOT NULL, fat_pct REAL NOT NULL, " +
-                "protein_pct REAL NOT NULL, sodium_mg REAL NOT NULL)",
+                "protein_pct REAL NOT NULL, sodium_mg REAL NOT NULL, sat_fat_pct REAL NOT NULL DEFAULT 10, " +
+                "cholesterol_mg REAL NOT NULL DEFAULT 300)",
             // Nutrients are per serving. serving_amount is the serving's size in serving_unit ('g' or 'ml'), if known.
             "CREATE TABLE food(id INTEGER PRIMARY KEY, name TEXT NOT NULL, brand TEXT NOT NULL DEFAULT '', " +
                 "serving_desc TEXT NOT NULL, serving_amount REAL, serving_unit TEXT NOT NULL DEFAULT 'g', kcal REAL NOT NULL, " +
                 "carb REAL NOT NULL, fat REAL NOT NULL, protein REAL NOT NULL, sodium REAL NOT NULL, " +
                 "custom INTEGER NOT NULL DEFAULT 0, barcode INTEGER, per100 INTEGER NOT NULL DEFAULT 0, " +
-                "last_used INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, dedupe_key TEXT NOT NULL)",
+                "last_used INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, dedupe_key TEXT NOT NULL, " +
+                // Parts of fat, in g, and cholesterol in mg; 0 also stands for "not given".
+                "sat_fat REAL NOT NULL DEFAULT 0, trans_fat REAL NOT NULL DEFAULT 0, poly_fat REAL NOT NULL DEFAULT 0, " +
+                "mono_fat REAL NOT NULL DEFAULT 0, cholesterol REAL NOT NULL DEFAULT 0)",
             "CREATE INDEX food_key ON food(dedupe_key)",
             "CREATE INDEX food_barcode ON food(barcode)",
             // servings is always a number of servings; in_units records that it was typed as g/ml.
@@ -298,6 +318,14 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
             "CREATE INDEX exercise_hc ON exercise(hc_id)",
             // kind: 'name', 'source' or 'type'.
             "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
+        )
+
+        /** Version 1 to 2: fat kinds and cholesterol on foods, their limits on goals. */
+        val V2 = listOf("sat_fat", "trans_fat", "poly_fat", "mono_fat", "cholesterol").map {
+            "ALTER TABLE food ADD COLUMN $it REAL NOT NULL DEFAULT 0"
+        } + listOf(
+            "ALTER TABLE goal ADD COLUMN sat_fat_pct REAL NOT NULL DEFAULT 10",
+            "ALTER TABLE goal ADD COLUMN cholesterol_mg REAL NOT NULL DEFAULT 300",
         )
     }
 }

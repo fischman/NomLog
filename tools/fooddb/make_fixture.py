@@ -7,13 +7,14 @@ import os, sqlite3, sys
 import build
 
 
-def r(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na):
-    return build.row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na, '2026-01-01')
+def r(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na, **fats):
+    return build.row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na, '2026-01-01', **fats)
 
 
 ROWS = [
     r(1, '0894700010137', '00894700010137', 'Greek Yogurt', 'Chobani', 150.0, 'g', '1 container (150 g)', 73.3, 4.0, 0.0, 10.7, 43.0),
-    r(2, '111', '00016000275287', 'Cheerios Cereal', 'General Mills', 39.0, 'g', '1.5 cups (39 g)', 359.0, 74.4, 6.4, 12.8, 487.0),
+    r(2, '111', '00016000275287', 'Cheerios Cereal', 'General Mills', 39.0, 'g', '1.5 cups (39 g)', 359.0, 74.4, 6.4, 12.8, 487.0,
+      sat=1.3, trans=0.0, poly=2.6, mono=2.1, chol_mg=10.0),
     r(2, '112', '00049000028911', 'Cola', 'Coca-Cola', 355.0, 'ml', '1 can', 39.4, 11.0, 0.0, 0.0, 12.7),
     r(4, '113', None, 'Bananas, raw', None, None, None, None, 89.0, 22.8, 0.3, 1.1, 1.0),
     r(1, '114', '00012345678905', 'Yogurt, strawberry', 'Yoplait', 170.0, 'g', '170.0g', 47.0, 8.8, 0.0, 2.9, 44.0),

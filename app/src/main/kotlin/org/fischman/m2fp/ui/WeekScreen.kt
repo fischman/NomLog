@@ -25,6 +25,7 @@ import org.fischman.m2fp.App
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Nutrients
 import org.fischman.m2fp.Screen
+import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.multiplierFor
 import org.fischman.m2fp.weekOf
@@ -61,31 +62,36 @@ fun WeekScreen(app: App, nav: Nav) {
         bottomBar = { TabBar(nav) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())) {
-            Line(listOf("", "Net kcal", "Carbs", "Fat", "Protein", "Sodium"), bold = true)
-            HorizontalDivider()
-            var actual = Nutrients()
-            var target = Nutrients()
-            var counted = 0
-            for (d in days) {
+            // Per day: actual and target. Net calories compare with the plain goal; the other targets follow the
+            // day's exercise-extended budget.
+            val rows = days.map { d ->
                 val goal = db.goalFor(d)
                 val ex = burned[d] ?: 0.0
                 val eaten = food[d] ?: Nutrients()
-                // Net calories compare with the plain goal; macro targets follow the day's exercise-extended budget.
-                val t = goal.targets(ex).copy(kcal = goal.kcal)
-                val net = eaten.copy(kcal = eaten.kcal - ex)
-                if (d <= today) { actual += net; target += t; counted++ }
-                Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.tab(Screen.Diary) }) {
-                    Cells(d.format(DOW), net, t, dim = d > today, bold = d == app.day)
-                }
+                Triple(d, eaten.copy(kcal = eaten.kcal - ex), goal.targets(ex).copy(kcal = goal.kcal))
+            }
+            val counted = rows.filter { it.first <= today }
+            val actual = counted.fold(Nutrients()) { a, r -> a + r.second }
+            val target = counted.fold(Nutrients()) { a, r -> a + r.third }
+            for (columns in listOf(MACROS, FATS)) {
+                Line(listOf("") + columns.map { it.label }, bold = true)
                 HorizontalDivider()
+                for ((d, net, t) in rows) {
+                    Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.tab(Screen.Diary) }) {
+                        Cells(columns, d.format(DOW), net, t, dim = d > today, bold = d == app.day)
+                    }
+                    HorizontalDivider()
+                }
+                Row(Modifier.fillMaxWidth()) { Cells(columns, "Total", actual, target, bold = true) }
+                if (counted.isNotEmpty()) {
+                    val f = 1.0 / counted.size
+                    Row(Modifier.fillMaxWidth()) { Cells(columns, "Average", actual * f, target * f) }
+                }
+                Text(if (columns === MACROS) "Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg."
+                    else "Kinds of fat in g; cholesterol in mg. Trans, polyunsaturated and monounsaturated fat have no target. " +
+                        "Foods that do not list a value count as 0.",
+                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Row(Modifier.fillMaxWidth()) { Cells("Total", actual, target, bold = true) }
-            if (counted > 0) {
-                val f = 1.0 / counted
-                Row(Modifier.fillMaxWidth()) { Cells("Average", actual * f, target * f) }
-            }
-            Text("Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg.", Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -97,11 +103,21 @@ private fun Line(cells: List<String>, bold: Boolean = false) {
     }
 }
 
+/** A column of the week tables. Without [hasTarget] only the actual value is shown. */
+private class Col(val label: String, val hasTarget: Boolean = true, val value: (Nutrients) -> Double)
+
+private val MACROS = listOf(Col("Net kcal") { it.kcal }, Col("Carbs") { it.carb }, Col("Fat") { it.fat },
+    Col("Protein") { it.protein }, Col("Sodium") { it.sodium })
+private val FATS = listOf(Col("Sat fat") { it.satFat }, Col("Trans", false) { it.transFat },
+    Col("Poly", false) { it.polyFat }, Col("Mono", false) { it.monoFat }, Col("Chol") { it.cholesterol })
+
 @Composable
-private fun RowScope.Cells(label: String, a: Nutrients, t: Nutrients, dim: Boolean = false, bold: Boolean = false) {
+private fun RowScope.Cells(columns: List<Col>, label: String, a: Nutrients, t: Nutrients, dim: Boolean = false, bold: Boolean = false) {
     Cell(label, null, 1.3f, dim, bold)
-    for ((v, g) in listOf(a.kcal to t.kcal, a.carb to t.carb, a.fat to t.fat, a.protein to t.protein, a.sodium to t.sodium)) {
-        Cell(fmt0(v), fmt0(g), 1f, dim, bold, over = v > g)
+    for (c in columns) {
+        val v = c.value(a)
+        if (c.hasTarget) Cell(fmt0(v), fmt0(c.value(t)), 1f, dim, bold, over = v > c.value(t))
+        else Cell(fmt(v), "", 1f, dim, bold)
     }
 }
 

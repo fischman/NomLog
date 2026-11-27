@@ -11,7 +11,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 
 - D1. Each day has four meals: breakfast, lunch, dinner, snacks.
 - D2. A meal is a list of food entries.
-- D3. A food entry has a food, a quantity, and the resulting calories, carbs, fat, protein and sodium.
+- D3. A food entry has a food, a quantity, and the resulting calories, carbs, fat, protein and sodium, plus the
+  kinds of fat (saturated, trans, polyunsaturated, monounsaturated) and cholesterol where the food lists them.
 - D7. Quantity is entered in the units the food's label lists: a number of servings, or an amount in the label's
   base unit (e.g. per 100 g).
 - D4. A food entry stores a copy of the food's name and nutrient values at logging time, so history is unaffected
@@ -50,6 +51,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - G2. Carb, fat and protein goals are derived as user-configured percentages of the calorie goal.
 - G3. The sodium goal derives from the USDA Dietary Guidelines for Americans. The 2020–2025 edition gives a limit
   of less than 2,300 mg/day for ages 14 and up; check for a newer edition before implementing.
+- G5. Saturated fat and cholesterol have user-configurable daily limits: saturated fat as a percentage of calories
+  (default 10%, Dietary Guidelines for Americans 2020–2025), cholesterol in mg (default 300 mg, the FDA Daily
+  Value). Trans, polyunsaturated and monounsaturated fat are shown without a target.
 - G4. A goal change applies from the day it is made. Past days keep the goals in force on that day.
 
 ### Daily view (V)

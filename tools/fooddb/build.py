@@ -20,7 +20,10 @@ SRC = {1: 'off', 2: 'usda_branded', 3: 'usda_foundation', 4: 'usda_sr_legacy', 5
 # USDA nutrient ids
 N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ = 1008, 2048, 2047, 1062
 N_PROT, N_FAT, N_CARB, N_NA = 1003, 1004, 1005, 1093
-WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA}
+N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL = 1258, 1257, 1292, 1293, 1253
+N_MONO_NLEA, N_POLY_NLEA = 1327, 1328  # what some Foundation foods carry instead of 1292/1293
+WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA,
+        N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL, N_MONO_NLEA, N_POLY_NLEA}
 KCAL_MAX = 1000.0  # per 100 g; pure fat is ~900
 
 stats = collections.OrderedDict()
@@ -97,10 +100,23 @@ def usable(name, kcal, st):
     return True
 
 
-def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na_mg, date):
+def in_range(v, hi):
+    return v if v is not None and 0 <= v <= hi else None
+
+
+def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na_mg, date,
+        sat=None, trans=None, poly=None, mono=None, chol_mg=None):
+    # Fat kinds in g and cholesterol in mg, per 100 g/ml; values that cannot be right are dropped.
     return dict(source=src, source_id=str(sid), barcode=barcode, name=name, brand=brand,
                 serving_qty=sq, serving_unit=su, serving_text=stext, kcal=kcal, carb=carb,
-                fat=fat, protein=prot, sodium_mg=na_mg, date=date)
+                fat=fat, protein=prot, sodium_mg=na_mg, date=date,
+                sat=in_range(sat, 100), trans=in_range(trans, 100), poly=in_range(poly, 100),
+                mono=in_range(mono, 100), chol_mg=in_range(chol_mg, 5000))
+
+
+def usda_fats(n):
+    return dict(sat=n.get(N_SAT), trans=n.get(N_TRANS), poly=n.get(N_POLY, n.get(N_POLY_NLEA)),
+                mono=n.get(N_MONO, n.get(N_MONO_NLEA)), chol_mg=n.get(N_CHOL))
 
 
 # ---------------------------------------------------------------- Open Food Facts
@@ -139,6 +155,7 @@ def load_off(path):
             if not usable(name, kcal, st):
                 continue
             na = fnum(g(rec, 'sodium_100g'))
+            chol = fnum(g(rec, 'cholesterol_100g'))  # in g, like sodium
             creators[g(rec, 'creator')] += 1
             bc = norm_barcode(g(rec, 'code'), st)
             stext = clean_text(g(rec, 'serving_size'))
@@ -152,7 +169,10 @@ def load_off(path):
             rw = row(1, g(rec, 'code'), bc, name, clean_text(g(rec, 'brands')), sq, su, stext,
                      kcal, fnum(g(rec, 'carbohydrates_100g')), fnum(g(rec, 'fat_100g')),
                      fnum(g(rec, 'proteins_100g')), na * 1000 if na is not None else None,
-                     int(g(rec, 'last_modified_t') or 0))
+                     int(g(rec, 'last_modified_t') or 0),
+                     sat=fnum(g(rec, 'saturated-fat_100g')), trans=fnum(g(rec, 'trans-fat_100g')),
+                     poly=fnum(g(rec, 'polyunsaturated-fat_100g')), mono=fnum(g(rec, 'monounsaturated-fat_100g')),
+                     chol_mg=chol * 1000 if chol is not None else None)
             if bc is None:
                 nobarcode.append(rw)
                 continue
@@ -303,7 +323,7 @@ def load_branded(path):
         if disc:
             st['kept_discontinued'] += 1
         rw = row(2, fid, bc, name, brand, sq, su, ht, kcal, n.get(N_CARB), n.get(N_FAT), n.get(N_PROT),
-                 n.get(N_NA), key[0])
+                 n.get(N_NA), key[0], **usda_fats(n))
         if sq is None:
             st['kept_no_serving'] += 1
         if bc is None:
@@ -366,7 +386,7 @@ def load_generic(path, data_type, src, by_nbr=False):
             st['kept_no_portion'] += 1
         out.append(row(src, fid, None, name, None, p[1] if p else None, 'g' if p else None,
                        p[2] if p else None, kcal, n.get(N_CARB), n.get(N_FAT), n.get(N_PROT),
-                       n.get(N_NA), None))
+                       n.get(N_NA), None, **usda_fats(n)))
     st['kept'] = len(out)
     stats[SRC[src]] = dict(st)
     log(SRC[src], dict(st))
@@ -406,7 +426,9 @@ CREATE TABLE foods(
   kcal INTEGER,            -- tenths, per 100 g/ml
   carb_g INTEGER, fat_g INTEGER, protein_g INTEGER,   -- tenths, per 100 g/ml
   sodium_mg INTEGER,       -- per 100 g/ml
-  source INTEGER NOT NULL REFERENCES sources(id)
+  source INTEGER NOT NULL REFERENCES sources(id),
+  sat_g INTEGER, trans_g INTEGER, poly_g INTEGER, mono_g INTEGER,   -- fat kinds: tenths, per 100 g/ml; NULL = not given
+  chol_mg INTEGER          -- cholesterol, per 100 g/ml; NULL = not given
 );
 CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFERENCES foods(id));  -- GTIN as a number
 -- Android's SQLite has FTS3/4 but not FTS5. Contentless FTS4; kcal_label (3rd column) is the kcal figure shown:
@@ -439,11 +461,13 @@ def write_app_db(db, rows, bc_rows, prefix):
         return (i, r['name'], brands.get(r['brand']), tenths(sq),
                 None if r['serving_unit'] is None else int(r['serving_unit'] == 'ml'), st, tenths(r['kcal']),
                 tenths(r['carb']), tenths(r['fat']), tenths(r['protein']),
-                None if r['sodium_mg'] is None else int(round(r['sodium_mg'])), r['source'])
+                None if r['sodium_mg'] is None else int(round(r['sodium_mg'])), r['source'],
+                tenths(r['sat']), tenths(r['trans']), tenths(r['poly']), tenths(r['mono']),
+                None if r['chol_mg'] is None else int(round(r['chol_mg'])))
     ids = {}
     for i, r in enumerate(rows, 1):
         ids[id(r)] = i
-    db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
+    db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
     db.executemany('INSERT INTO barcodes VALUES(?,?)', sorted((int(bc), ids[id(r)]) for bc, r in bc_rows))
     db.execute("INSERT INTO foods_fts(docid, name, brand, kcal_label) SELECT f.id, f.name, "
                "(SELECT name FROM brands WHERE id = f.brand_id), "
@@ -520,6 +544,11 @@ def main():
                 dq['atwater_mismatch_gt50pct'] += 1
         if r['sodium_mg'] is not None and r['sodium_mg'] > 40000:
             dq['sodium_gt_40g_per100'] += 1
+        for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg'):
+            if r[k] is not None:
+                dq['has_' + k] += 1
+        if r['sat'] is not None and f is not None and r['sat'] > f + 0.5:
+            dq['sat_gt_fat'] += 1
         if r['name'] and (r['name'].isupper()):
             dq['name_all_caps'] += 1
         if r['name'] and len(r['name']) < 4:

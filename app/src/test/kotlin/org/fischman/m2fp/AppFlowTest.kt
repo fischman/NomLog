@@ -96,11 +96,16 @@ class AppFlowTest {
         rule.onNode(hasSetTextAction() and hasText("Name")).performTextInput("Homemade soup")
         rule.onNode(hasSetTextAction() and hasText("Calories")).performTextInput("180")
         rule.onNode(hasSetTextAction() and hasText("Sodium")).performTextInput("600")
+        rule.onNode(hasSetTextAction() and hasText("Saturated fat")).performScrollTo().performTextInput("3")
+        rule.onNode(hasSetTextAction() and hasText("Cholesterol")).performScrollTo().performTextInput("15")
         rule.onNodeWithText("Save").performScrollTo().performClick()
         rule.onNodeWithText("Homemade soup").performClick()
         rule.onNodeWithText("Save").performClick()
         assertEquals(180.0, app.userDb.entries(today).single().nutrients.kcal, 0.0)
         rule.onNodeWithText("600 / 2300 mg").assertIsDisplayed()
+        // Saturated fat limit: 10% of 2000 kcal, at 9 kcal/g.
+        rule.onNodeWithText("3 / 22 g").assertIsDisplayed()
+        rule.onNodeWithText("15 / 300 mg").assertIsDisplayed()
 
         rule.onNodeWithText("Add exercise").performScrollTo().performClick()
         rule.onNode(hasSetTextAction() and hasText("Name")).performTextInput("Volleyball")
@@ -117,8 +122,10 @@ class AppFlowTest {
         app.userDb.addEntry(today, 0, Food(name = "Oats", servingDesc = "1 cup", per = Nutrients(300.0, 54.0, 6.0, 10.0, 5.0)), 1.0, false)
         app.changed()
         rule.onNodeWithText("Week").performClick()
-        rule.onNodeWithText("Total").assertIsDisplayed()
-        rule.onNodeWithText("Average").assertIsDisplayed()
+        // Two tables: macros, then kinds of fat.
+        rule.onAllNodesWithText("Total")[0].assertIsDisplayed()
+        rule.onAllNodesWithText("Average")[0].assertIsDisplayed()
+        rule.onNodeWithText("Sat fat").performScrollTo().assertIsDisplayed()
         rule.onAllNodesWithText("300").fetchSemanticsNodes().let { assert(it.isNotEmpty()) }
 
         rule.onNodeWithText("Settings").performClick()

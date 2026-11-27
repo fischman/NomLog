@@ -5,16 +5,29 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-/** Calories and the tracked macros. Sodium is in mg, the rest in g. */
+/**
+ * Calories and the tracked nutrients. Sodium and cholesterol are in mg, the rest in g. The fat kinds are parts of
+ * [fat]; a food whose source does not give one has 0 there, so their totals can be undercounts.
+ */
 data class Nutrients(
     val kcal: Double = 0.0,
     val carb: Double = 0.0,
     val fat: Double = 0.0,
     val protein: Double = 0.0,
     val sodium: Double = 0.0,
+    val satFat: Double = 0.0,
+    val transFat: Double = 0.0,
+    val polyFat: Double = 0.0,
+    val monoFat: Double = 0.0,
+    val cholesterol: Double = 0.0,
 ) {
-    operator fun plus(o: Nutrients) = Nutrients(kcal + o.kcal, carb + o.carb, fat + o.fat, protein + o.protein, sodium + o.sodium)
-    operator fun times(f: Double) = Nutrients(kcal * f, carb * f, fat * f, protein * f, sodium * f)
+    operator fun plus(o: Nutrients) = Nutrients(kcal + o.kcal, carb + o.carb, fat + o.fat, protein + o.protein, sodium + o.sodium,
+        satFat + o.satFat, transFat + o.transFat, polyFat + o.polyFat, monoFat + o.monoFat, cholesterol + o.cholesterol)
+    operator fun times(f: Double) = Nutrients(kcal * f, carb * f, fat * f, protein * f, sodium * f,
+        satFat * f, transFat * f, polyFat * f, monoFat * f, cholesterol * f)
+
+    /** Whether any fat kind or cholesterol is given. */
+    val hasFatDetail get() = satFat > 0 || transFat > 0 || polyFat > 0 || monoFat > 0 || cholesterol > 0
 }
 
 val MEALS = listOf("Breakfast", "Lunch", "Dinner", "Snacks")
@@ -38,7 +51,7 @@ data class Food(
     /** True for a food-database row with no serving size: its "serving" is 100 g/ml. */
     val per100: Boolean = false,
 ) {
-    /** Identity for de-duplicating copies of the same food. */
+    /** Identity for de-duplicating copies of the same food. Fat kinds and cholesterol are not part of it (see UserDb.internFood). */
     val key: String
         get() = listOf(name, brand, servingDesc, per.kcal.roundToLong(), (per.carb * 10).roundToLong(),
             (per.fat * 10).roundToLong(), (per.protein * 10).roundToLong(), per.sodium.roundToLong()).joinToString("\u0001")
@@ -110,11 +123,16 @@ data class Goal(
     val proteinPct: Double = 20.0,
     /** Dietary Guidelines for Americans 2020-2025: less than 2,300 mg/day. */
     val sodiumMg: Double = 2300.0,
+    /** Saturated fat limit as a share of calories. Dietary Guidelines for Americans 2020-2025: less than 10%. */
+    val satFatPct: Double = 10.0,
+    /** The FDA Daily Value for cholesterol; the Dietary Guidelines give no number. */
+    val cholesterolMg: Double = 300.0,
 ) {
     /** Calorie and macro targets for a day whose budget is the goal plus [exerciseKcal]. */
     fun targets(exerciseKcal: Double = 0.0): Nutrients {
         val budget = kcal + exerciseKcal
-        return Nutrients(budget, budget * carbPct / 100 / 4, budget * fatPct / 100 / 9, budget * proteinPct / 100 / 4, sodiumMg)
+        return Nutrients(budget, budget * carbPct / 100 / 4, budget * fatPct / 100 / 9, budget * proteinPct / 100 / 4, sodiumMg,
+            satFat = budget * satFatPct / 100 / 9, cholesterol = cholesterolMg)
     }
 }
 
