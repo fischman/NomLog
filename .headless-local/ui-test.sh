@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+#
+# Run the end-to-end UI tests (:uitest) on the attached device or emulator: builds with Gradle, installs the two
+# APKs, stages the food database, and runs the tests with `am instrument` directly.
+#
+# Usage: .headless-local/ui-test.sh [debug|debugRelease] [Class#method,...]
+#   debug (default)   test the debug build
+#   debugRelease      test the minified build
+# With SEED=N in the environment the tests run in an order shuffled by N.
+#
+# The tests wipe m2fp's data on the device. They need the food database: this script stages
+# tools/fooddb/out/foods.sqlite on the device (in /data/local/tmp) if it is not there yet or has changed.
+
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+TYPE="${1:-debug}"
+case "$TYPE" in debug|debugRelease) ;; *) echo "Unknown build type $TYPE (debug|debugRelease)" >&2; exit 2 ;; esac
+DB=tools/fooddb/out/foods.sqlite
+STAGED=/data/local/tmp/m2fp-foods.sqlite
+[ -f "$DB" ] || { echo "No food database at $DB; build it (tools/fooddb/README.md)" >&2; exit 1; }
+adb devices | grep -q 'device$' || { echo "No device attached" >&2; exit 1; }
+
+START=$(date +%s)
+./gradlew -q --console=plain ":app:assemble${TYPE^}" ":uitest:assemble${TYPE^}" || exit 1
+adb install -r -t "app/build/outputs/apk/$TYPE/app-$TYPE.apk" >/dev/null || exit 1
+adb install -r -t -g "uitest/build/outputs/apk/$TYPE/uitest-$TYPE.apk" >/dev/null || exit 1
+if [ "$(adb shell stat -c %s "$STAGED" 2>/dev/null | tr -d '\r')" != "$(stat -c %s "$DB")" ]; then
+  adb push "$DB" "$STAGED" >/dev/null 2>&1 || exit 1
+  adb shell chmod 644 "$STAGED"
+fi
+
+ARGS=()
+[ -n "${2:-}" ] && ARGS=(-e class "org.fischman.m2fp.uitest.$2")
+[ -n "${SEED:-}" ] && ARGS+=(-e seed "$SEED")
+adb logcat -c
+adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.m2fp.uitest/androidx.test.runner.AndroidJUnitRunner |
+python3 -c '
+import re, sys, time
+began = {}; done = []; test = None; failures = []; stack = []
+for line in sys.stdin:
+    m = re.match(r"INSTRUMENTATION_STATUS: test=(\S+)", line)
+    if m: test = m.group(1)
+    if line.startswith("INSTRUMENTATION_STATUS: stack="): stack = [line.split("=", 1)[1].rstrip()]
+    elif stack and not line.startswith("INSTRUMENTATION_") and not line.startswith("\tat androidx.") and not line.startswith("\tat org.junit."): stack.append(line.rstrip())
+    m = re.match(r"INSTRUMENTATION_STATUS_CODE: (-?\d+)", line)
+    if m and test:
+        code = int(m.group(1))
+        if code == 1: began[test] = time.monotonic()
+        elif test in began:
+            done.append((time.monotonic() - began.pop(test), test, code))
+            if code not in (0, -3, -4): failures.append((test, stack[:70]))
+            stack = []
+    if line.startswith("INSTRUMENTATION_RESULT") or line.startswith("INSTRUMENTATION_FAILED"): sys.stdout.write(line)
+print(f"Tests ({len(done)} run, {len(failures)} failed):")
+for d, t, c in done: print(f"  {d:6.1f}s  {t}" + ("  FAILED" if c not in (0, -3, -4) else "  skipped" if c else ""))
+for t, s in failures: print("FAILED", t, *s, sep="\n  ")
+sys.exit(1 if failures or not done else 0)
+'
+STATUS=$?
+echo "== $TYPE UI tests: $(( $(date +%s) - START ))s wall"
+exit $STATUS

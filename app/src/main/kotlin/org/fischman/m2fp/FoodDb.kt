@@ -68,7 +68,8 @@ class FoodDb(private val context: Context) {
     /** Foods matching every word of [query], in the database's display-rank order. Call off the main thread. */
     @Synchronized
     fun search(query: String, limit: Int = 50): List<Food> {
-        val d = db ?: return emptyList()
+        // Not there yet? It may have been pushed since the last look.
+        val d = db ?: run { open(); db } ?: return emptyList()
         val fts = ftsQuery(query) ?: return emptyList()
         return d.rawQuery("$SELECT JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit",
             arrayOf(fts)).use { c -> List(c.count) { c.moveToPosition(it); food(c) } }
@@ -76,7 +77,7 @@ class FoodDb(private val context: Context) {
 
     @Synchronized
     fun byBarcode(barcode: Long): Food? {
-        val d = db ?: return null
+        val d = db ?: run { open(); db } ?: return null
         return d.rawQuery("$SELECT JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?", arrayOf(barcode.toString())).use {
             if (it.moveToFirst()) food(it).copy(barcode = barcode) else null
         }

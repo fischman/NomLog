@@ -18,6 +18,13 @@ git submodule update --init
 
 Drop `--build-only` to install and launch on a phone reachable over adb.
 
+End-to-end tests on an attached device or emulator (they wipe m2fp's data there):
+
+```sh
+.headless-local/ui-test.sh                # debug build
+.headless-local/ui-test.sh debugRelease   # minified build
+```
+
 All build types are signed with `keystore/m2fp.keystore` (git-ignored; created with
 `keytool -genkeypair -keystore keystore/m2fp.keystore -storepass android -keypass android -alias m2fp -keyalg RSA
 -validity 36500 -dname "CN=m2fp local"`). Keep that file: an APK signed with a different key cannot update an

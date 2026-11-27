@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "m2fp"
-include(":app")
+include(":app", ":uitest")

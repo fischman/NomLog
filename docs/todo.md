@@ -3,21 +3,21 @@
 Recorded while implementing the first version (2026-11-26). Each decision took the simplest route; change any of
 them freely. Requirement ids refer to [requirements.md](requirements.md).
 
-## Not verified on a phone
+## Verified on an emulator, not on a phone
 
-The build environment has no emulator. The app is compiled, and tested on the JVM with Robolectric (database
-code, the main UI flows, rendered screenshots). Never run on a device:
+Android 17 (API 37) Google APIs emulator, 2026-11-27, debug and minified builds, by the `:uitest` end-to-end tests
+(`.headless-local/ui-test.sh`): food database pushed over adb and read by the app, FTS4 search on Android's SQLite
+(results about 220 ms after typing, including the 100 ms debounce), logging and editing foods, custom foods, saved
+meals, copying, manual exercise, goals, weekly view, Health Connect sync (permission grant, first sync, changes,
+calories, multiplier, edit conflict, deletion), and export/import through the system file picker.
 
-- TODO: Health Connect sync (`HealthSync.kt`): permission request, first sync, changes token, calorie lookup.
-  None of it can run under Robolectric.
-- TODO: which calorie record Strava writes. Sync uses the session app's active calories over the session's time
-  span, and falls back to its total calories if there are none.
-- TODO: barcode scanning (needs Google Play services and a camera).
-- TODO: `tools/push-fooddb.sh`: whether adb may write to the app's external files directory, and whether the app
-  can then read the file (Q27). Fallback built in: Settings > Load food database file.
-- TODO: export/import through the system file picker; Auto Backup and device transfer (B2).
-- TODO: search speed on the phone. Revert to a smaller or prefix-indexed FTS table if needed (`--fts-prefix`).
-- TODO: the R8-optimised `debugRelease` APK. The tests run against the debug build only.
+Still unverified:
+
+- TODO: everything on the real phone, including search speed there.
+- TODO: which calorie record Strava writes. Sync sums the session app's active-calorie records over the session's
+  time span, and falls back to its total-calorie records if there are none.
+- TODO: barcode scanning (needs Google Play services, a camera and a barcode; the emulator had no network).
+- TODO: Auto Backup and device transfer (B2).
 
 ## Decisions
 
@@ -64,6 +64,11 @@ code, the main UI flows, rendered screenshots). Never run on a device:
 - **Quantity and exercise editors are full screens, not dialogs.** A dialog containing a text field never goes
   idle under Robolectric, which made the main flow untestable.
 - **minSdk 37, compile SDK 37.1** (T11). `.headless` installs platform 37.1 (local commit, not pushed).
+- **Calories for a synced session are summed from the source app's records**, not taken from Health Connect's
+  aggregation: that only counts apps in its data-source priority list, and otherwise returned a resting-burn
+  estimate (33 kcal for a 321 kcal test run).
+- **End-to-end tests** are a separate `:uitest` module (UiAutomator, own APK), run with
+  `.headless-local/ui-test.sh [debug|debugRelease]`. They wipe the app's data on the device.
 - **Signing** (T12): all build types use `keystore/m2fp.keystore` (git-ignored). See README.
 - **Test-only dependencies**: JUnit, Robolectric, Compose UI test. They are not in the APK.
 

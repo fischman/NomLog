@@ -7,7 +7,6 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
-import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -97,15 +96,27 @@ class HealthSync(private val app: App) {
         }
     }
 
-    /** Burned calories Health Connect has from the session's own app over the session's time span. */
+    /**
+     * Burned calories the session's own app recorded over the session's time span: its active-calorie records, or
+     * failing those its total-calorie records. Records are read and summed here rather than aggregated by Health
+     * Connect, whose aggregation only counts apps in its priority list and otherwise invents a resting-burn total.
+     */
     private suspend fun calories(client: HealthConnectClient, s: ExerciseSessionRecord): Double = try {
-        val r = client.aggregate(AggregateRequest(
-            metrics = setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL, TotalCaloriesBurnedRecord.ENERGY_TOTAL),
-            timeRangeFilter = TimeRangeFilter.between(s.startTime, s.endTime),
-            dataOriginFilter = setOf(s.metadata.dataOrigin)))
-        val active = r[ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories ?: 0.0
-        if (active > 0) active else r[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories ?: 0.0
+        val range = TimeRangeFilter.between(s.startTime, s.endTime)
+        val origin = setOf(s.metadata.dataOrigin)
+        // The part of a record's energy that falls inside the session.
+        fun inSession(kcal: Double, start: Instant, end: Instant): Double {
+            val whole = Duration.between(start, end).toMillis()
+            val overlap = Duration.between(maxOf(start, s.startTime), minOf(end, s.endTime)).toMillis()
+            return if (whole <= 0 || overlap <= 0) 0.0 else kcal * overlap / whole
+        }
+        val active = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range, origin)).records
+            .sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
+        if (active > 0) active
+        else client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origin)).records
+            .sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
     } catch (e: Exception) {
+        android.util.Log.w("HealthSync", "No calories for session ${s.metadata.id}", e)
         0.0
     }
 
