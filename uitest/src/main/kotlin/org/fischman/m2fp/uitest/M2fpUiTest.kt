@@ -58,20 +58,25 @@ class M2fpUiTest {
         }
     }
 
+    /** Leaves m2fp stopped with no data; each test then starts it the way it needs with [start]. */
     @Before
     fun setUp() {
         // UiAutomator otherwise waits for the UI to be quiet before every lookup; waitFor() polls instead.
         Configurator.getInstance().apply { waitForIdleTimeout = 0; waitForSelectorTimeout = 0 }
         assumeTrue("Food database not staged at $STAGED_DB; run .headless-local/ui-test.sh", shell("ls $STAGED_DB").trim() == STAGED_DB)
-        shell("rm -f /sdcard/Download/m2fp-*.json")
+        // find, because these commands do not go through a shell that would expand the wildcard.
+        shell("find /sdcard/Download -name m2fp-*.json -delete")
+        instrumentation.context.contentResolver.delete(downloads, null, null) // the files this app put there
         shell("rm -rf $BACKUP_DIR")
         deleteOwnHealthRecords()
-        resetApp(withFoodDb = true)
+        shell("am force-stop $APP")
+        shell("pm clear $APP")
     }
 
     /** Typing a few letters finds foods in the database; one is logged, edited by weight, and deleted. */
     @Test
     fun searchesTheFoodDatabaseAndLogsAFood() {
+        start()
         addFoodTo("Lunch")
         // A result's name: not the search box (which also says "cheerios"), nor a "brand · serving" line.
         val cheerios = By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))
@@ -104,7 +109,7 @@ class M2fpUiTest {
         // Edit: by weight when the food has a serving size; then delete.
         tapTo(By.text(name), By.text("Edit entry"))
         find(By.text("g"))?.let { g ->
-            g.click()
+            g.tap()
             field(0).text = "10"
             waitUntil("kcal for 10 g") { kcalShown() in 1 until perServing }
         }
@@ -119,34 +124,42 @@ class M2fpUiTest {
         waitGone(By.text("−0"))
     }
 
-    /** A custom food is created and logged; the meal is saved, copied to another day, and logged again as a saved meal. */
+    /** A custom food is created and logged; the meal is saved and logged again as a saved meal. */
     @Test
-    fun customFoodSavedMealAndCopy() {
-        addFoodTo("Breakfast")
-        click(By.text("New food"))
-        waitFor(By.text("Per serving:"))
-        // Fields in order: name, brand, serving, serving size, calories, carbs, fat, protein, sodium.
-        field(0).text = "Test soup"
-        field(4).text = "180"
-        field(5).text = "20"
-        field(8).text = "600"
-        click(By.text("Save"))
-
-        // It is listed before anything is typed.
-        waitFor(By.text("Add to Breakfast, Today"))
-        tapTo(By.text("Test soup"), By.text("180 kcal"))
-        click(By.text("Save"))
+    fun customFoodAndSavedMeal() {
+        start()
+        logTestSoup()
         waitFor(By.text("600 / 2300 mg"))
+        waitFor(By.text("3 / 22 g")) // saturated fat limit: 10% of 2000 kcal at 9 kcal/g
+        waitFor(By.text("15 / 300 mg"))
 
         menu("Breakfast", "Save as meal…")
         field(0).text = "Soup combo"
         click(By.text("OK"))
         waitFor(By.text(Pattern.compile("Saved meal.*Soup combo.*")))
 
+        // The saved meal is offered in search and logs its foods.
+        addFoodTo("Lunch")
+        waitFor(By.text("Saved meals"))
+        click(By.text("Soup combo"))
+        waitFor(By.text("Remaining"))
+        waitUntil("two entries") { device.findObjects(By.text("Test soup")).size == 2 }
+        waitFor(By.text("−360"))
+    }
+
+    /** A meal is copied to another day and meal, and copied from the day before. */
+    @Test
+    fun copiesMealsBetweenDays() {
+        // One custom food, logged for today's breakfast.
+        seed(""""food": [{"id": 1, "name": "Test soup", "serving_desc": "1 bowl", "kcal": 180, "carb": 20, "fat": 0, "protein": 0,
+            "sodium": 600, "custom": 1, "dedupe_key": "soup"}],
+            "entry": [{"date": "$today", "meal": 0, "food_id": 1, "servings": 1}]""")
+        start(withFoodDb = false)
+        waitFor(By.text("Test soup"))
         menu("Breakfast", "Copy to…")
         waitFor(By.text("Copy"))
         // The dialog's own "next day" arrow is the lower of the two on screen.
-        device.findObjects(By.text("›")).maxBy { it.visibleBounds.top }.click()
+        device.findObjects(By.text("›")).maxBy { it.visibleBounds.top }.tap()
         waitFor(By.text("Tomorrow"))
         click(By.text("Dinner"), last = true)
         click(By.text("Copy"))
@@ -157,24 +170,38 @@ class M2fpUiTest {
         waitFor(By.text("Test soup"))
         assertEquals(1, device.findObjects(By.text("Test soup")).size)
 
-        // The saved meal is offered in search and logs its foods.
-        addFoodTo("Lunch")
-        waitFor(By.text("Saved meals"))
-        click(By.text("Soup combo"))
-        waitFor(By.text("Remaining"))
-        waitUntil("two entries") { device.findObjects(By.text("Test soup")).size == 2 }
-        waitFor(By.text("−360"))
-
         // Copy from yesterday, seen from the day after tomorrow.
         click(By.text("›"))
         waitGone(By.text("Test soup"))
-        menu("Lunch", "Copy from yesterday")
+        menu("Dinner", "Copy from yesterday")
         waitFor(By.text("Test soup"))
+    }
+
+    /** Creates the custom food "Test soup" (180 kcal) and logs one serving for today's breakfast. */
+    private fun logTestSoup() {
+        addFoodTo("Breakfast")
+        click(By.text("New food"))
+        waitFor(By.text("Per serving:"))
+        // Fields in order: name, brand, serving, serving size, calories, carbs, fat, protein, sodium, saturated,
+        // trans, polyunsaturated, monounsaturated, cholesterol.
+        field(0).text = "Test soup"
+        field(4).text = "180"
+        field(5).text = "20"
+        field(8).text = "600"
+        field(9).text = "3"
+        field(13).text = "15"
+        click(By.text("Save"))
+        // It is listed before anything is typed.
+        waitFor(By.text("Add to Breakfast, Today"))
+        tapTo(By.text("Test soup"), By.text("180 kcal"))
+        click(By.text("Save"))
+        waitFor(By.text("Remaining"))
     }
 
     /** Manual exercise extends the budget; a goal change shows in the diary; the weekly view totals the week. */
     @Test
     fun exerciseGoalsAndWeek() {
+        start()
         tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
         waitUntil("exercise form") { fields().size == 3 }
         field(0).text = "Volleyball"
@@ -217,8 +244,16 @@ class M2fpUiTest {
         // Just after midnight the session belongs to yesterday's diary.
         val yesterday = start.atZone(ZoneId.systemDefault()).toLocalDate() != today
         fun relaunchOnSessionDay() {
-            relaunch()
+            shell("am force-stop $APP")
+            start(withFoodDb = false)
             if (yesterday) tapTo(By.text("‹"), By.text("Yesterday"))
+        }
+        // The first sync is the one the app does when it opens; the later ones are asked for in Settings.
+        fun syncNow() {
+            click(By.text("Settings"))
+            click(By.text("Sync now"))
+            click(By.text("Diary"))
+            waitFor(By.text("Remaining"))
         }
         val id = writeSession("Uitest run", start, end, 321.0)
         relaunchOnSessionDay()
@@ -228,13 +263,13 @@ class M2fpUiTest {
 
         // Halve running.
         click(By.text("Settings"))
-        scrollTo(By.text("Exercise multipliers")).click()
+        scrollTo(By.text("Exercise multipliers")).tap()
         waitFor(By.text("Add rule"))
         click(By.text("Running")) // suggested from the synced entry's type
         fields().last().text = "0.5"
         click(By.text("Add"))
         waitFor(By.text("type: Running"))
-        device.pressBack()
+        press(android.view.KeyEvent.KEYCODE_BACK)
         click(By.text("Diary"))
         scrollTo(By.text("Uitest run"))
         waitFor(By.text("161")) // 321 × 0.5, rounded
@@ -248,7 +283,7 @@ class M2fpUiTest {
         scrollTo(By.text("Uitest run"))
         waitFor(By.text("150"))
         writeSession("Uitest run", start, end, 500.0, id)
-        relaunchOnSessionDay()
+        syncNow()
         tapTo(By.text("Health Connect has different values. Tap to choose."),
             By.text(Pattern.compile("Health Connect now reports: Uitest run, .* min, 500 kcal")), scroll = true)
         click(By.text("Use synced"))
@@ -256,15 +291,32 @@ class M2fpUiTest {
         waitFor(By.text("250"))
 
         deleteOwnHealthRecords()
-        relaunchOnSessionDay()
-        waitFor(By.text("Remaining"))
-        scrollTo(By.text("Add exercise"))
+        syncNow()
         waitGone(By.text("Uitest run"))
+        waitFor(By.text("+0"))
     }
 
-    /** Export writes a file through the system file picker; importing it with Replace brings deleted data back. */
+    /** The pages under Settings open, and the week tables cover the kinds of fat. */
     @Test
-    fun exportsAndImportsThroughTheFilePicker() {
+    fun settingsPagesAndWeekTables() {
+        start()
+        click(By.text("Week"))
+        waitFor(By.text("Net kcal"))
+        waitFor(By.text("Sat fat"))
+        assertEquals(2, device.findObjects(By.text("Total")).size)
+        click(By.text("Settings"))
+        tapTo(By.text("My foods"), By.text("No custom foods yet."))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        tapTo(By.text("Saved meals"), By.text(Pattern.compile("No saved meals yet.*")))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        tapTo(By.text("About"), By.text("Food data"))
+        waitFor(By.text(Pattern.compile(".*Open Food Facts.*ODbL.*", Pattern.DOTALL)))
+    }
+
+    /** Export writes all data to a file chosen in the system file picker. */
+    @Test
+    fun exportsThroughTheFilePicker() {
+        start(withFoodDb = false)
         tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
         waitUntil("exercise form") { fields().size == 3 }
         field(0).text = "Exported walk"
@@ -277,30 +329,32 @@ class M2fpUiTest {
         // The system picker, with the suggested file name filled in.
         click(waitFor(By.text(Pattern.compile("(?i)save")).clickable(true), 20_000))
         waitFor(By.text("Exported"))
-        dismiss("OK")
-        assertTrue(shell("ls /sdcard/Download/").contains("m2fp-$today.json"))
+        val exported = shell("cat /sdcard/Download/m2fp-$today.json")
+        assertTrue(exported, exported.contains("\"format\": \"m2fp\"") && exported.contains("Exported walk"))
+    }
 
-        // Delete the exercise, then bring it back.
-        click(By.text("Diary"))
-        tapTo(By.text("Exported walk"), By.text("Edit exercise"), scroll = true)
-        click(By.text("Delete"))
-        waitFor(By.text("+0"))
-
+    /** Import reads a file chosen in the system file picker; Replace puts its data in place of what was there. */
+    @Test
+    fun importsThroughTheFilePicker() {
+        // What Export writes (ExportImport.kt), reduced to one exercise.
+        writeDownload("m2fp-to-import.json", """{"format": "m2fp", "version": 2, "tables": {"exercise": [
+            {"date": "$today", "name": "Imported walk", "minutes": 30, "kcal": 123}]}}""")
+        start(withFoodDb = false)
         click(By.text("Settings"))
         tapOut(By.text("Import"))
-        click(waitFor(By.text(Pattern.compile("m2fp-$today.*json")), 20_000))
+        click(waitFor(By.text("m2fp-to-import.json"), 20_000))
         waitFor(By.text("Merge"))
         tapTo(By.text("Replace"), By.text(Pattern.compile("Imported .*1 exercise.*")))
         dismiss("OK")
         click(By.text("Diary"))
-        scrollTo(By.text("Exported walk"))
-        waitFor(By.text("123"))
+        scrollTo(By.text("Imported walk"))
+        waitFor(By.text("+123"))
     }
 
     /** Without the food database the diary still works and search says what to do; a pushed database is picked up. */
     @Test
     fun reportsAMissingFoodDatabaseAndPicksOneUp() {
-        resetApp(withFoodDb = false)
+        start(withFoodDb = false)
         addFoodTo("Snacks")
         field(0).text = "apple"
         waitFor(By.text(Pattern.compile("Food database not found.*")))
@@ -318,11 +372,13 @@ class M2fpUiTest {
     fun scansABarcode() {
         assumeTrue("No barcode in front of the camera", InstrumentationRegistry.getArguments().getString("barcode") == "1")
         shell("pm grant $APP android.permission.CAMERA")
+        start()
         addFoodTo("Breakfast")
         click(By.text("Scan barcode"))
         waitFor(By.text("Point the camera at the barcode."))
-        // The barcode on uitest/assets/barcode-016000119451.png.
-        waitFor(By.text("Add to Breakfast"), 60_000)
+        // The barcode on uitest/assets/barcode-016000119451.png. Anything else the scanner says is a failure.
+        waitFor(By.text(Pattern.compile("Add to Breakfast|Camera.*|The camera.*|No food with barcode.*|Scanning needs.*")), 20_000)
+        waitFor(By.text("Add to Breakfast"), 1_000)
         waitFor(By.text("Cheerios Cereal Singlepak"))
         click(By.text("Save"))
         waitFor(By.text("Remaining"))
@@ -332,41 +388,48 @@ class M2fpUiTest {
     /** The backup file is offered, written when the app is left, and brought back after the app's data is lost. */
     @Test
     fun backupFileBringsDataBack() {
-        resetApp(withFoodDb = true, fileAccess = false)
+        start(withFoodDb = false, fileAccess = false)
         tapTo(By.text("Allow backup file"), By.text(Pattern.compile("(?i).*all files.*")))
         allowFileAccess(true)
-        device.pressBack()
+        press(android.view.KeyEvent.KEYCODE_BACK)
         waitFor(By.text("Remaining"))
         waitGone(By.text("Allow backup file"))
 
-        addFoodTo("Dinner")
-        field(0).text = "cheerios"
-        val name = waitFor(By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))).text
-        tapTo(By.text(name), By.text("Add to Dinner"))
+        tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
+        waitUntil("exercise form") { fields().size == 3 }
+        field(0).text = "Backed-up walk"
+        field(2).text = "123"
         click(By.text("Save"))
+        val name = "Backed-up walk"
         waitFor(By.text(name))
-        device.pressHome()
-        waitUntil("backup file written") { shell("ls $BACKUP_DIR").contains("m2fp-backup.json") }
-        assertTrue(shell("cat $BACKUP_DIR/m2fp-backup.json").contains(name))
+        press(android.view.KeyEvent.KEYCODE_HOME)
+        // The file itself, complete: while it is being written there is only m2fp-backup.json.tmp.
+        waitUntil("backup file written") { shell("cat $BACKUP_DIR/m2fp-backup.json").contains(name) }
 
         // What a reinstall leaves: no app data, and the file.
-        resetApp(withFoodDb = false)
+        shell("am force-stop $APP")
+        shell("pm clear $APP")
+        start(withFoodDb = false)
         waitFor(By.text(Pattern.compile("Restored data from .*")))
         scrollTo(By.text(name))
     }
 
     // ---- driving the app
 
-    private fun resetApp(withFoodDb: Boolean, fileAccess: Boolean = true) {
-        shell("am force-stop $APP")
-        shell("pm clear $APP")
+    /**
+     * Gives m2fp data to start with, as the tables of an export (ExportImport.kt): written as its backup file, which
+     * the app restores when it starts without data.
+     */
+    private fun seed(tables: String) {
+        shell("mkdir -p $BACKUP_DIR")
+        writeFile("$BACKUP_DIR/m2fp-backup.json", """{"format": "m2fp", "version": 2, "modified": 1, "tables": {$tables}}""")
+    }
+
+    /** Starts m2fp on the data it has (none, at the start of a test). */
+    private fun start(withFoodDb: Boolean = true, fileAccess: Boolean = true) {
         allowFileAccess(fileAccess)
+        if (withFoodDb) stageFoodDb()
         launch()
-        if (withFoodDb) {
-            // The app has now created its files directory; put the database there and start over.
-            stageFoodDb()
-            relaunch()
-        }
     }
 
     /** "All files access", which the user would grant in system settings. */
@@ -374,18 +437,38 @@ class M2fpUiTest {
         shell("appops set $APP MANAGE_EXTERNAL_STORAGE ${if (allow) "allow" else "default"}")
     }
 
+    /** Puts the food database where tools/push-fooddb.sh would; `pm clear` removes it with the rest of the app's files. */
     private fun stageFoodDb() {
+        shell("mkdir -p /sdcard/Android/data/$APP/files")
         shell("cp $STAGED_DB /sdcard/Android/data/$APP/files/foods.sqlite")
     }
 
     private fun launch() {
-        shell("am start -W -n $APP/.MainActivity")
-        waitFor(By.text("Remaining"), 20_000)
-    }
-
-    private fun relaunch() {
-        shell("am force-stop $APP")
-        launch()
+        repeat(4) {
+            // Not `am start -W`: if the start fails (below) it blocks for 10 s.
+            shell("am start -n $APP/.MainActivity")
+            val started = System.nanoTime()
+            // Clearing the app's data removes its old task a moment later, and that kills the app's processes: now
+            // and then (seen twice in about 80 runs of the suite) one that has just been started for this launch.
+            val up = poll(20_000) {
+                if (device.findObject(By.text("Remaining")) != null) true
+                else if (System.nanoTime() - started > 1_000_000_000 && shell("pidof $APP").isBlank()) false
+                else null
+            } ?: throw AssertionError("m2fp did not start\n" + screenText().joinToString("\n"))
+            if (!up) {
+                Log.w(TAG, "KILLED at start by the system's clean-up of the old task; starting m2fp again")
+                return@repeat
+            }
+            // Now and then (seen once in about 40 runs) the system never marks the splash screen's exit animation
+            // as finished. Injected input waits for animations, 5 s per event when one is stuck, so that would stall
+            // every tap of the test. A key the app ignores shows whether it happened; if so, start again.
+            val t = System.nanoTime()
+            press(android.view.KeyEvent.KEYCODE_F12)
+            if (System.nanoTime() - t < 2_000_000_000) return
+            Log.w(TAG, "STUCK start animation; starting m2fp again")
+            shell("am force-stop $APP")
+        }
+        throw AssertionError("m2fp could not be started")
     }
 
     /** Opens the food search for a meal of the day shown. */
@@ -396,10 +479,11 @@ class M2fpUiTest {
             device.findObjects(By.text("Add food")).filter { it.visibleBounds.top > header.visibleBounds.top }
                 .minByOrNull { it.visibleBounds.top }
         }
-        add.click()
+        add.tap()
         if (poll(2_500) { device.findObject(By.text(Pattern.compile("Add to $meal, .*"))) } == null) {
+            Log.w(TAG, "RETAP Add food under $meal")
             // The tap was lost to a list still laying out; the button has not moved.
-            device.click(add.visibleCenter.x, add.visibleCenter.y)
+            add.tap()
             waitFor(By.text(Pattern.compile("Add to $meal, .*")))
         }
     }
@@ -407,7 +491,7 @@ class M2fpUiTest {
     /** Picks an item from a diary section's ⋮ menu. */
     private fun menu(section: String, item: String) {
         val header = scrollTo(By.text(section))
-        device.findObjects(By.text("⋮")).minBy { kotlin.math.abs(it.visibleBounds.centerY() - header.visibleBounds.centerY()) }.click()
+        device.findObjects(By.text("⋮")).minBy { kotlin.math.abs(it.visibleBounds.centerY() - header.visibleBounds.centerY()) }.tap()
         click(waitFor(By.text(item)))
     }
 
@@ -430,24 +514,52 @@ class M2fpUiTest {
 
     private fun find(sel: BySelector): UiObject2? = device.findObject(sel)
 
-    private fun waitFor(sel: BySelector, timeoutMs: Long = 10_000): UiObject2 =
-        poll(timeoutMs) { device.findObject(sel) } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n"))
+    private fun waitFor(sel: BySelector, timeoutMs: Long = 10_000): UiObject2 = timed("waitFor $sel") {
+        poll(timeoutMs) { device.findObject(sel) } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n")) }
 
-    private fun waitGone(sel: BySelector, timeoutMs: Long = 10_000) =
-        waitUntil("gone: $sel", timeoutMs) { device.findObject(sel) == null }
+    private fun waitGone(sel: BySelector, timeoutMs: Long = 10_000) = timed("waitGone $sel") {
+        waitUntil("gone: $sel", timeoutMs) { device.findObject(sel) == null } }
 
+    /**
+     * Taps [sel] once it is there and enabled: a button that depends on what was just typed (Save) is enabled a
+     * frame after the text arrives, and a tap before that is ignored.
+     */
     private fun click(sel: BySelector, last: Boolean = false) {
-        waitFor(sel)
-        val all = device.findObjects(sel)
-        (if (last) all.maxBy { it.visibleBounds.top } else all.minBy { it.visibleBounds.top }).click()
+        val o = waitUntilNotNull("enabled: $sel") {
+            val all = device.findObjects(sel)
+            (if (last) all.maxByOrNull { it.visibleBounds.top } else all.minByOrNull { it.visibleBounds.top })?.takeIf { enabled(it) }
+        }
+        o.tap()
     }
 
-    private fun click(o: UiObject2) = o.click()
+    private fun click(o: UiObject2) = o.tap()
+
+    /**
+     * A tap in the middle of this object, delivered once any window transition under way has ended. (UiAutomator's
+     * own click: its events say they come from a finger, which the system file picker insists on.)
+     */
+    private fun UiObject2.tap() = click()
+
+    /** Injects an input event, after any window transition under way has ended, and waits for the app to take it. */
+    private fun inject(e: android.view.InputEvent) {
+        assertTrue("Input event not injected: $e", instrumentation.uiAutomation.injectInputEvent(e, true))
+    }
+
+    /** A key press, injected like [tap]. */
+    private fun press(keyCode: Int) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+            inject(android.view.KeyEvent(t, t, action, keyCode, 0))
+        }
+    }
+
+    /** A button's label is its own node, always enabled; whether the button is, its parent says. */
+    private fun enabled(o: UiObject2) = o.isEnabled && o.parent?.isEnabled != false
 
     /** Scrolls to [sel] and taps it until another app's screen (a system picker) covers m2fp. */
     private fun tapOut(sel: BySelector) {
         repeat(3) {
-            scrollTo(sel).click()
+            scrollTo(sel).tap()
             if (poll(3_000) { if (device.findObject(By.pkg(APP)) == null) Unit else null } != null) return
         }
         throw AssertionError("Tapping $sel did not leave m2fp\n" + screenText().joinToString("\n"))
@@ -457,9 +569,12 @@ class M2fpUiTest {
      * Taps [sel] and waits for [expect] to show, tapping again if nothing came of it: a tap on a list that is
      * still laying out, or on a dialog that is still animating in, can be lost.
      */
-    private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 {
-        repeat(4) {
-            (if (scroll) scrollTo(sel) else device.findObject(sel))?.let { try { it.click() } catch (e: StaleObjectException) { } }
+    private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 = timed("tapTo $sel -> $expect") { tapTo0(sel, expect, scroll) }
+    private fun tapTo0(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 {
+        repeat(4) { n ->
+            if (n > 0) Log.w(TAG, "RETAP $sel")
+            // Wait for the thing to tap; it may be on a screen that is only now appearing.
+            (if (scroll) scrollTo(sel) else waitFor(sel)).let { try { it.tap() } catch (e: StaleObjectException) { } }
             poll(2_500) { device.findObject(expect) }?.let { return it }
         }
         throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
@@ -467,17 +582,18 @@ class M2fpUiTest {
 
     /** Presses a dialog button until the dialog is gone (a tap during its entry animation can be lost). */
     private fun dismiss(button: String) = waitUntil("dialog closed by $button") {
-        device.findObject(By.text(button))?.click()
+        device.findObject(By.text(button))?.tap()
         device.findObject(By.text(button)) == null
     }
 
     /** Scrolls the screen's list down until [sel] is on screen, clear of the bottom bar, and has stopped moving. */
-    private fun scrollTo(sel: BySelector): UiObject2 {
+    private fun scrollTo(sel: BySelector): UiObject2 = timed("scrollTo $sel") { scrollTo0(sel) }
+    private fun scrollTo0(sel: BySelector): UiObject2 {
         val h = device.displayHeight
         val w = device.displayWidth
         fun settled(): UiObject2? {
             var last: android.graphics.Rect? = null
-            return poll(3_000) {
+            return poll(1_500) {
                 val o = device.findObject(sel) ?: return@poll null
                 val b = o.visibleBounds
                 if (b == last) o else { last = b; null }
@@ -485,6 +601,7 @@ class M2fpUiTest {
         }
         repeat(12) {
             settled()?.takeIf { it.visibleBounds.bottom < h * 0.85 && it.visibleBounds.height() > 0 }?.let { return it }
+            Log.w(TAG, "SWIPE for $sel")
             device.swipe(w / 2, (h * 0.7).toInt(), w / 2, (h * 0.4).toInt(), 12)
         }
         throw AssertionError("Not found by scrolling: $sel\n" + screenText().joinToString("\n"))
@@ -527,7 +644,8 @@ class M2fpUiTest {
         }
     }
 
-    private fun deleteOwnHealthRecords() = runBlocking {
+    private fun deleteOwnHealthRecords() = timed("deleteOwnHealthRecords") { deleteOwnHealthRecords0() }
+    private fun deleteOwnHealthRecords0() = runBlocking {
         val recent = TimeRangeFilter.after(Instant.now().minus(Duration.ofDays(3)))
         health.deleteRecords(ExerciseSessionRecord::class, recent)
         health.deleteRecords(ActiveCaloriesBurnedRecord::class, recent)
@@ -538,11 +656,36 @@ class M2fpUiTest {
         private const val APP = "org.fischman.m2fp"
         private const val BACKUP_DIR = "/sdcard/Documents/m2fp"
         private const val STAGED_DB = "/data/local/tmp/m2fp-foods.sqlite"
+        private const val TALL = 7200
+        private val ANIMATION_SCALES = listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
         private var imes = emptyList<String>()
 
-        private fun shell(cmd: String): String {
+        fun <T> timed(what: String, f: () -> T): T {
+            val t = System.nanoTime()
+            try { return f() } finally { Log.i(TAG, "${(System.nanoTime() - t) / 1_000_000} ms  $what") }
+        }
+        private fun shell(cmd: String): String = timed("shell $cmd") {
             val fd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)
-            return android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes().decodeToString() }
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes().decodeToString() }
+        }
+
+        /** Writes a file as the shell user. (tee, because there is no shell to redirect output.) */
+        private fun writeFile(path: String, text: String) {
+            val (out, input) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommandRw("tee $path")
+            android.os.ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write(text.toByteArray()) }
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() }
+        }
+
+        private val downloads get() = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+
+        /** Puts a file in Downloads through the media store, so that the system file picker lists it at once. */
+        private fun writeDownload(name: String, text: String) {
+            val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
+            val uri = resolver.insert(downloads, android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
+            })!!
+            resolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
         }
 
         private fun <T : Any> poll(timeoutMs: Long = 10_000, f: () -> T?): T? {
@@ -569,12 +712,20 @@ class M2fpUiTest {
             // The soft keyboard would cover the lower half of the screen; text is set without it.
             imes = shell("ime list -s").lines().filter { it.isNotBlank() }
             for (i in imes) shell("ime disable $i")
+            // No animations: a tap on a dialog or menu that is still animating in can be lost.
+            for (k in ANIMATION_SCALES) shell("settings put global $k 0")
+            // A display tall enough that every screen fits without scrolling (emulator only).
+            shell("wm size 1080x$TALL")
+            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+            waitUntil("tall display") { device.displayHeight == TALL }
         }
 
         @AfterClass
         @JvmStatic
         fun restoreDevice() {
             for (i in imes) shell("ime enable $i")
+            for (k in ANIMATION_SCALES) shell("settings put global $k 1")
+            shell("wm size reset")
         }
     }
 }

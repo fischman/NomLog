@@ -68,7 +68,8 @@ fun DiaryScreen(app: App, nav: Nav) {
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    fun say(msg: String) { scope.launch { snack.showSnackbar(msg) } }
+    // A new message replaces the one showing, rather than waiting for it to time out.
+    fun say(msg: String) { snack.currentSnackbarData?.dismiss(); scope.launch { snack.showSnackbar(msg) } }
 
     if (picking) DayPickerDialog(day, { picking = false }) { app.day = it }
     copyMeal?.let { m ->

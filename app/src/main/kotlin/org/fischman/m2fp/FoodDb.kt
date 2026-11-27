@@ -11,7 +11,7 @@ import java.io.File
  * file in Settings (copied to no-backup internal storage). Food ids change between builds, so nothing outside
  * this class holds on to them.
  */
-class FoodDb(private val context: Context) {
+class FoodDb(private val context: Context, /** For tests: the one file to use. */ private val only: File? = null) {
     private var db: SQLiteDatabase? = null
     var path: File? = null
         private set
@@ -39,7 +39,7 @@ class FoodDb(private val context: Context) {
         db?.close()
         db = null
         count = 0
-        val f = listOfNotNull(internalFile, externalFile).firstOrNull { it.isFile }
+        val f = (only?.let { listOf(it) } ?: listOfNotNull(internalFile, externalFile)).firstOrNull { it.isFile }
         path = f
         if (f == null) {
             error = "Food database not found. Push it with tools/push-fooddb.sh, or load it from a file in Settings."

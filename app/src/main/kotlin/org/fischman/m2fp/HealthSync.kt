@@ -92,6 +92,8 @@ class HealthSync(private val app: App) {
             if (changes > 0) app.changed()
             app.syncState = "Exercise synced at " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) +
                 if (changes > 0) " ($changes changed)" else ""
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             app.syncState = "Exercise sync failed: ${e.message ?: e.javaClass.simpleName}"
         }
@@ -102,7 +104,7 @@ class HealthSync(private val app: App) {
      * failing those its total-calorie records. Records are read and summed here rather than aggregated by Health
      * Connect, whose aggregation only counts apps in its priority list and otherwise invents a resting-burn total.
      */
-    private suspend fun calories(client: HealthConnectClient, s: ExerciseSessionRecord): Double = try {
+    private suspend fun calories(client: HealthConnectClient, s: ExerciseSessionRecord): Double {
         val range = TimeRangeFilter.between(s.startTime, s.endTime)
         val origin = setOf(s.metadata.dataOrigin)
         // The part of a record's energy that falls inside the session.
@@ -113,12 +115,11 @@ class HealthSync(private val app: App) {
         }
         val active = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range, origin)).records
             .sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
-        if (active > 0) active
+        // A failed read fails the sync, which then starts again from the same point next time: recording 0 kcal
+        // instead would stick, since nothing about the session changes afterwards.
+        return if (active > 0) active
         else client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origin)).records
             .sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
-    } catch (e: Exception) {
-        android.util.Log.w("HealthSync", "No calories for session ${s.metadata.id}", e)
-        0.0
     }
 
     /** Stores a session. Returns whether the diary changed. */

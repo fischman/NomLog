@@ -16,6 +16,9 @@ class App : Application() {
     lateinit var health: HealthSync
     lateinit var backup: Backup
 
+    /** For work that must finish even if the screen that started it is left, such as a sync. */
+    val scope = kotlinx.coroutines.MainScope()
+
     /** Bumped on every user-data change; screens read it so that they re-query. */
     val dataVersion = mutableIntStateOf(0)
 

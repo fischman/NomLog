@@ -1,5 +1,7 @@
 package org.fischman.m2fp
 
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -91,5 +93,29 @@ class ModelTest {
         assertEquals("2", fmt(1.96))
         assertEquals(1.5, "1,5".toNumber()!!, 0.0)
         assertNull("abc".toNumber())
+    }
+
+    /** A barcode drawn into a grey image with a margin, bars vertical or (turned) horizontal. */
+    private fun image(code: String, format: BarcodeFormat, turned: Boolean): Triple<ByteArray, Int, Int> {
+        val m = MultiFormatWriter().encode(code, format, 300, 80)
+        val (w, h) = if (turned) 200 to 400 else 400 to 200
+        val y = ByteArray(w * h) { 200.toByte() }
+        for (r in 0 until m.height) for (c in 0 until m.width) if (m.get(c, r)) {
+            if (turned) y[(c + 50) * w + (r + 60)] = 20 else y[(r + 60) * w + (c + 50)] = 20
+        }
+        return Triple(y, w, h)
+    }
+
+    @Test
+    fun decodesBarcodes() {
+        val d = BarcodeDecoder()
+        for (turned in listOf(false, true)) {
+            image("016000275287", BarcodeFormat.UPC_A, turned).let { (y, w, h) -> assertEquals(16000275287L, d.decode(y, w, h)) }
+            image("5449000000996", BarcodeFormat.EAN_13, turned).let { (y, w, h) -> assertEquals(5449000000996L, d.decode(y, w, h)) }
+            image("96385074", BarcodeFormat.EAN_8, turned).let { (y, w, h) -> assertEquals(96385074L, d.decode(y, w, h)) }
+            // UPC-E 01234565 is UPC-A 012345000065.
+            image("01234565", BarcodeFormat.UPC_E, turned).let { (y, w, h) -> assertEquals(12345000065L, d.decode(y, w, h)) }
+        }
+        assertNull(d.decode(ByteArray(400 * 200) { 128.toByte() }, 400, 200))
     }
 }

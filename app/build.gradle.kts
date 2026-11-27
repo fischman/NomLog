@@ -19,6 +19,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -50,9 +51,16 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.maxHeapSize = "3g" }
+            all {
+                it.maxHeapSize = "3g"
+                // The screenshot renderer is a tool, and Robolectric takes about 10 s to start.
+                if (!project.hasProperty("screenshots")) it.exclude("**/ScreenshotTest*")
+            }
         }
     }
+
+    // The device tests read the same food database fixture as the screenshot renderer.
+    sourceSets["androidTest"].assets.srcDir("src/test/resources")
 }
 
 dependencies {
@@ -64,7 +72,11 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
 
     testImplementation("junit:junit:4.13.2")
-    // Robolectric runs the database and UI tests on the JVM; there is no emulator in the build environment.
+    // Robolectric renders the screenshots (ScreenshotTest); the tests proper do not use it.
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+
+    // Database and backup tests, run inside the app on the emulator.
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

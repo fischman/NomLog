@@ -1,8 +1,6 @@
 package org.fischman.m2fp
 
 import androidx.test.core.app.ApplicationProvider
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.MultiFormatWriter
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,12 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
-import java.nio.file.Files
 import java.time.LocalDate
 
-@RunWith(RobolectricTestRunner::class)
+/** Runs on the emulator, inside the app (see .headless-local/device-test.sh). */
+@RunWith(AndroidJUnit4::class)
 class BackupTest {
     private lateinit var app: App
     private lateinit var dir: File
@@ -26,7 +24,7 @@ class BackupTest {
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        dir = Files.createTempDirectory("m2fp-backup").toFile()
+        dir = File(app.cacheDir, "backup-test").apply { deleteRecursively(); mkdirs() }
     }
 
     @After
@@ -87,29 +85,5 @@ class BackupTest {
         val db = newDb().apply { modified = 5 }
         assertNull(Backup(db, dir) { false }.write())
         assertEquals(emptyList<String>(), dir.list()!!.toList())
-    }
-
-    /** A barcode drawn into a grey image with a margin, bars vertical or (turned) horizontal. */
-    private fun image(code: String, format: BarcodeFormat, turned: Boolean): Triple<ByteArray, Int, Int> {
-        val m = MultiFormatWriter().encode(code, format, 300, 80)
-        val (w, h) = if (turned) 200 to 400 else 400 to 200
-        val y = ByteArray(w * h) { 200.toByte() }
-        for (r in 0 until m.height) for (c in 0 until m.width) if (m.get(c, r)) {
-            if (turned) y[(c + 50) * w + (r + 60)] = 20 else y[(r + 60) * w + (c + 50)] = 20
-        }
-        return Triple(y, w, h)
-    }
-
-    @Test
-    fun decodesBarcodes() {
-        val d = BarcodeDecoder()
-        for (turned in listOf(false, true)) {
-            image("016000275287", BarcodeFormat.UPC_A, turned).let { (y, w, h) -> assertEquals(16000275287L, d.decode(y, w, h)) }
-            image("5449000000996", BarcodeFormat.EAN_13, turned).let { (y, w, h) -> assertEquals(5449000000996L, d.decode(y, w, h)) }
-            image("96385074", BarcodeFormat.EAN_8, turned).let { (y, w, h) -> assertEquals(96385074L, d.decode(y, w, h)) }
-            // UPC-E 01234565 is UPC-A 012345000065.
-            image("01234565", BarcodeFormat.UPC_E, turned).let { (y, w, h) -> assertEquals(12345000065L, d.decode(y, w, h)) }
-        }
-        assertNull(d.decode(ByteArray(400 * 200) { 128.toByte() }, 400, 200))
     }
 }

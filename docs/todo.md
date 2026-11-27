@@ -98,10 +98,29 @@ Still unverified:
 - **Calories for a synced session are summed from the source app's records**, not taken from Health Connect's
   aggregation: that only counts apps in its data-source priority list, and otherwise returned a resting-burn
   estimate (33 kcal for a 321 kcal test run).
-- **End-to-end tests** are a separate `:uitest` module (UiAutomator, own APK), run with
-  `.headless-local/ui-test.sh [debug|debugRelease]`. They wipe the app's data on the device.
+- **Tests are in three tiers** (2026-11-27), by what each needs. Plain JVM (`app/src/test`, about 0.1 s): model
+  logic and barcode decoding. Inside the debug app on the emulator (`app/src/androidTest`,
+  `.headless-local/device-test.sh`, about 0.2 s): the user database, export/import, backup, the food database
+  fixture. End to end (`:uitest`, UiAutomator, own APK, `.headless-local/ui-test.sh [debug|debugRelease]`, wipes
+  the app's data): every flow through the UI. The database tests left the JVM because Robolectric takes about
+  10 s to start; the Robolectric Compose flow tests were dropped, the end-to-end tests cover the same flows.
+- **End-to-end test speed**: a 7200 px tall display instead of scrolling, animations off, one app start per test,
+  data seeded through the backup file where the UI steps are not the point. All waits poll for a condition.
+  Each test takes under 5 s on the minified build and 4 to 8 s on the debug build, which starts and renders
+  more slowly.
+  Two emulator quirks are detected at app start and answered by starting the app again, and `ui-test.sh` reports
+  each time it happens: the system's clean-up after `pm clear` killing the freshly started app, and a splash
+  animation the system never marks as finished (injected taps then wait 5 s each). Last check: 25 runs in
+  shuffled orders (15 minified, 10 debug), no failure, neither quirk.
+- **Scanner crash fixed** (2026-11-27): closing the scan screen closed the image reader under the camera thread
+  (NullPointerException after a successful scan); the reader is now closed on that thread.
+- **Sync** (2026-11-27): "Sync now" keeps running if Settings is left (it was cancelled, and the cancelled
+  calorie read was stored as 0 kcal). A failed calorie read now fails the sync, to be retried, instead of
+  recording 0. TODO: a fitness app that writes a session before its calorie records can still leave a 0 kcal
+  entry, since only session changes trigger a re-read.
 - **Signing** (T12): all build types use `keystore/m2fp.keystore` (git-ignored). See README.
-- **Test-only dependencies**: JUnit, Robolectric, Compose UI test. They are not in the APK.
+- **Test-only dependencies**: JUnit, AndroidX Test, and for the screenshot renderer Robolectric and Compose UI
+  test. They are not in the APK.
 
 ## Other TODOs
 

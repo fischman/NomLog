@@ -152,7 +152,7 @@ private class BarcodeCamera(private val context: Context, private val onBarcode:
                             override fun onConfigureFailed(session: CameraCaptureSession) = fail("The camera could not be set up.")
                         }))
                 }
-                override fun onDisconnected(camera: CameraDevice) = close()
+                override fun onDisconnected(camera: CameraDevice) { close(); fail("The camera was disconnected.") }
                 override fun onError(camera: CameraDevice, code: Int) { close(); fail("Camera error $code.") }
             })
         } catch (e: SecurityException) {
@@ -168,9 +168,13 @@ private class BarcodeCamera(private val context: Context, private val onBarcode:
     fun close() {
         try { device?.close() } catch (e: Exception) {}
         device = null
-        reader?.close()
+        // The reader is closed on the camera thread, after any frame that thread is still reading: closing it
+        // from here would pull the frame's buffer away under the reader's listener.
+        val r = reader
         reader = null
-        thread?.quitSafely()
+        val t = thread
         thread = null
+        if (t != null) Handler(t.looper).post { r?.close() } else r?.close()
+        t?.quitSafely()
     }
 }

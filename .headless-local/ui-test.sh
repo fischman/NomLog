@@ -24,6 +24,13 @@ STAGED=/data/local/tmp/m2fp-foods.sqlite
 adb devices | grep -q 'device$' || { echo "No device attached" >&2; exit 1; }
 
 START=$(date +%s)
+ARGS=()
+if [ -n "${SCAN:-}" ]; then
+  # First, so that the camera has walked up to the barcode by the time the tests start.
+  adb emu virtualscene-image wall "$PWD/uitest/assets/barcode-016000119451.png" >/dev/null || exit 1
+  adb emu automation play "$(dirname "$(command -v emulator)")/resources/macros/Walk_to_image_room" >/dev/null || exit 1
+  ARGS+=(-e barcode 1)
+fi
 ./gradlew -q --console=plain ":app:assemble${TYPE^}" ":uitest:assemble${TYPE^}" || exit 1
 adb install -r -t "app/build/outputs/apk/$TYPE/app-$TYPE.apk" >/dev/null || exit 1
 adb install -r -t -g "uitest/build/outputs/apk/$TYPE/uitest-$TYPE.apk" >/dev/null || exit 1
@@ -32,14 +39,13 @@ if [ "$(adb shell stat -c %s "$STAGED" 2>/dev/null | tr -d '\r')" != "$(stat -c 
   adb shell chmod 644 "$STAGED"
 fi
 
-ARGS=()
-if [ -n "${SCAN:-}" ]; then
-  adb emu virtualscene-image wall "$PWD/uitest/assets/barcode-016000119451.png" >/dev/null || exit 1
-  adb emu automation play "$(dirname "$(command -v emulator)")/resources/macros/Walk_to_image_room" >/dev/null || exit 1
-  ARGS+=(-e barcode 1)
-fi
 [ -n "${2:-}" ] && ARGS+=(-e class "org.fischman.m2fp.uitest.$2")
 [ -n "${SEED:-}" ] && ARGS+=(-e seed "$SEED")
+# The tests make the display tall and turn animations off; put both back even if the run is cut short.
+restore() {
+  adb shell 'wm size reset; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done' >/dev/null 2>&1
+}
+trap restore EXIT
 adb logcat -c
 adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.m2fp.uitest/androidx.test.runner.AndroidJUnitRunner |
 python3 -c '
@@ -65,5 +71,11 @@ for t, s in failures: print("FAILED", t, *s, sep="\n  ")
 sys.exit(1 if failures or not done else 0)
 '
 STATUS=$?
+# For a failure, keep the device log: it has the app's crash traces and the tests' step timings.
+[ $STATUS = 0 ] || { mkdir -p build; adb logcat -d -v time > "build/uitest-failure-$TYPE.log"; echo "Device log: build/uitest-failure-$TYPE.log"; }
+# A tap that had to be repeated, a swipe to find something, or an app start that had to be redone is a flake the
+# helpers absorbed: report it.
+RETRIES=$(adb logcat -d -s M2fpUiTest:W | grep -cE 'RETAP|SWIPE|STUCK|KILLED')
+[ "$RETRIES" = 0 ] || { echo "Absorbed retries: $RETRIES"; adb logcat -d -s M2fpUiTest:W | grep -E 'RETAP|SWIPE|STUCK|KILLED' | sed 's/^/  /'; }
 echo "== $TYPE UI tests: $(( $(date +%s) - START ))s wall"
 exit $STATUS

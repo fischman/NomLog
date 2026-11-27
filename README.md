@@ -13,18 +13,22 @@ git submodule update --init
 .headless/install-android-sdk.sh                  # once per machine
 .headless/build-and-deploy.sh --build-only         # debug APK: app/build/outputs/apk/debug/
 .headless/build-and-deploy.sh --release --build-only   # optimised APK: app/build/outputs/apk/debugRelease/
-./gradlew :app:testDebugUnitTest                   # unit, database and UI-flow tests (Robolectric, no device)
+./gradlew :app:testDebugUnitTest                   # unit tests (plain JVM, no device)
 ```
 
 Drop `--build-only` to install and launch on a phone reachable over adb.
 
-End-to-end tests on an attached device or emulator (they wipe m2fp's data there):
+Tests on a running emulator:
 
 ```sh
-.headless-local/ui-test.sh                # debug build
-.headless-local/ui-test.sh debugRelease   # minified build
+.headless-local/device-test.sh            # database and backup tests, inside the debug app; leave the app's data alone
+.headless-local/ui-test.sh                # end-to-end tests of the debug build; they wipe m2fp's data
+.headless-local/ui-test.sh debugRelease   # ... of the minified build (each test under 5 s; debug is slower)
 SCAN=1 .headless-local/ui-test.sh         # also the barcode test; emulator started with -camera-back virtualscene
 ```
+
+The end-to-end tests make the emulator's display 7200 px tall, so that nothing needs scrolling, and turn
+animations off; `ui-test.sh` puts both back when it ends. It also reports any tap the tests had to repeat.
 
 User data is kept three ways: in the app, in Android Auto Backup, and in `Documents/m2fp/m2fp-backup.json` on the
 phone (after "All files access" is granted in the app). The file is what survives an uninstall; Auto Backup also
@@ -36,7 +40,7 @@ All build types are signed with `keystore/m2fp.keystore` (git-ignored; created w
 installed app, and `build-and-deploy.sh` then uninstalls first, which deletes the diary. Export first
 (Settings > Export) if in doubt.
 
-`./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*'` renders the main screens to `app/build/screenshots/`.
+`./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*ScreenshotTest*'` renders the main screens to `app/build/screenshots/`.
 
 ## Food database
 

@@ -10,20 +10,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.time.LocalDate
 
-fun installFixtureFoodDb(app: App) {
-    val target = File(app.getExternalFilesDir(null), FoodDb.NAME)
-    DbTest::class.java.getResourceAsStream("/foods.sqlite")!!.use { input -> target.outputStream().use { input.copyTo(it) } }
-    app.foodDb.open()
-}
-
-@RunWith(RobolectricTestRunner::class)
+/**
+ * The user database and the food database (the fixture tools/fooddb/make_fixture.py writes). Runs on the emulator,
+ * inside the app (see .headless-local/device-test.sh); it uses its own database files, not the app's.
+ */
+@RunWith(AndroidJUnit4::class)
 class DbTest {
     private lateinit var app: App
     private lateinit var db: UserDb
+    private lateinit var foodFile: File
+    private lateinit var foodDb: FoodDb
     private val day = LocalDate.of(2026, 11, 26)
     private val oats = Food(name = "Oats", servingDesc = "1/2 cup (40 g)", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
 
@@ -31,7 +32,11 @@ class DbTest {
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
         db = UserDb(app, null)
-        installFixtureFoodDb(app)
+        foodFile = File(app.cacheDir, "fixture-foods.sqlite")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("foods.sqlite").use { input ->
+            foodFile.outputStream().use { input.copyTo(it) }
+        }
+        foodDb = FoodDb(app, foodFile)
     }
 
     @After
@@ -39,12 +44,12 @@ class DbTest {
 
     @Test
     fun fatKindsAndCholesterol() {
-        val cheerios = app.foodDb.search("cheerios").single()
+        val cheerios = foodDb.search("cheerios").single()
         // Fixture: per 100 g saturated 1.3, trans 0, poly 2.6, mono 2.1, cholesterol 10 mg; a serving is 39 g.
         assertEquals(1.3 * 0.39, cheerios.per.satFat, 1e-9)
         assertEquals(10 * 0.39, cheerios.per.cholesterol, 1e-9)
         // A food whose source gives none of them reads as 0.
-        assertFalse(app.foodDb.search("banana").single().per.hasFatDetail)
+        assertFalse(foodDb.search("banana").single().per.hasFatDetail)
         db.addEntry(day, 0, cheerios, 2.0, false)
         db.addEntry(day, 0, oats.copy(per = oats.per.copy(satFat = 0.5, transFat = 0.1, cholesterol = 4.0)), 1.0, false)
         val t = db.foodTotals(day, day).getValue(day)
@@ -61,7 +66,7 @@ class DbTest {
     @Test
     fun upgradesAVersion1Database() {
         // A database as version 1 created it: no fat kinds or cholesterol on foods, no limits for them on goals.
-        val cheerios = app.foodDb.search("cheerios").single()
+        val cheerios = foodDb.search("cheerios").single()
         val added = Regex(", (sat_fat_pct|cholesterol_mg|sat_fat|trans_fat|poly_fat|mono_fat|cholesterol) REAL NOT NULL DEFAULT \\d+")
         val file = app.getDatabasePath("v1.db").also { it.parentFile!!.mkdirs(); it.delete() }
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
@@ -81,50 +86,49 @@ class DbTest {
             assertEquals(listOf(7L, 7L), up.entries(day).map { it.food.id })
             assertEquals(1.3 * 0.39 * 2, up.foodTotals(day, day).getValue(day).satFat, 1e-9)
         }
+        app.deleteDatabase("v1.db")
     }
 
     @Test
     fun readsAFoodDatabaseWithoutFatKinds() {
-        val f = File(app.getExternalFilesDir(null), FoodDb.NAME)
-        app.foodDb.open()   // closes nothing we need; the file is rewritten below
-        android.database.sqlite.SQLiteDatabase.openDatabase(f.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { d ->
+        android.database.sqlite.SQLiteDatabase.openDatabase(foodFile.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { d ->
             for (c in listOf("sat_g", "trans_g", "poly_g", "mono_g", "chol_mg")) d.execSQL("ALTER TABLE foods DROP COLUMN $c")
         }
-        app.foodDb.open()
-        assertTrue(app.foodDb.error, app.foodDb.available)
-        assertFalse(app.foodDb.hasFatDetail)
-        val cheerios = app.foodDb.search("cheerios").single()
+        foodDb.open()
+        assertTrue(foodDb.error, foodDb.available)
+        assertFalse(foodDb.hasFatDetail)
+        val cheerios = foodDb.search("cheerios").single()
         assertEquals(359 * 0.39, cheerios.per.kcal, 1e-9)
         assertFalse(cheerios.per.hasFatDetail)
     }
 
     @Test
     fun foodDbSearchAndBarcode() {
-        assertTrue(app.foodDb.error, app.foodDb.available)
-        assertEquals(5, app.foodDb.count)
-        val yog = app.foodDb.search("chob yog").single()
+        assertTrue(foodDb.error, foodDb.available)
+        assertEquals(5, foodDb.count)
+        val yog = foodDb.search("chob yog").single()
         assertEquals("Greek Yogurt", yog.name)
         assertEquals("Chobani", yog.brand)
         assertEquals("1 container (150 g)", yog.servingDesc)
         assertEquals(110.0, yog.per.kcal, 0.5)
         // A number matches the kcal figure shown; foods with a serving rank before per-100 ones.
-        assertEquals(listOf("Yogurt, strawberry"), app.foodDb.search("yoplait 80").map { it.name })
-        assertEquals("170 g", app.foodDb.search("yoplait").single().servingDesc)
-        val banana = app.foodDb.search("banana").single()
+        assertEquals(listOf("Yogurt, strawberry"), foodDb.search("yoplait 80").map { it.name })
+        assertEquals("170 g", foodDb.search("yoplait").single().servingDesc)
+        val banana = foodDb.search("banana").single()
         assertTrue(banana.per100)
         assertEquals(89.0, banana.per.kcal, 1e-9)
-        assertEquals(emptyList<Food>(), app.foodDb.search("zzz"))
-        assertEquals(emptyList<Food>(), app.foodDb.search(" "))
-        assertEquals("Cheerios Cereal", app.foodDb.byBarcode(barcodeNumber("016000275287")!!)?.name)
-        assertEquals("ml", app.foodDb.byBarcode(49000028911L)?.servingUnit)
-        assertNull(app.foodDb.byBarcode(1234567L))
+        assertEquals(emptyList<Food>(), foodDb.search("zzz"))
+        assertEquals(emptyList<Food>(), foodDb.search(" "))
+        assertEquals("Cheerios Cereal", foodDb.byBarcode(barcodeNumber("016000275287")!!)?.name)
+        assertEquals("ml", foodDb.byBarcode(49000028911L)?.servingUnit)
+        assertNull(foodDb.byBarcode(1234567L))
     }
 
     @Test
     fun diaryAndCopy() {
         db.addEntry(day, 0, oats, 1.5, false)
         db.addEntry(day, 0, oats, 0.5, true)
-        db.addEntry(day, 2, app.foodDb.search("cheerios").single(), 2.0, false)
+        db.addEntry(day, 2, foodDb.search("cheerios").single(), 2.0, false)
         val entries = db.entries(day)
         assertEquals(3, entries.size)
         assertEquals(225.0, entries[0].nutrients.kcal, 1e-9)
@@ -157,7 +161,7 @@ class DbTest {
         db.saveCustomFood(db.food(id)!!.copy(name = "Rolled oats", barcode = 99999999L))
         assertEquals("Rolled oats", db.foodByBarcode(99999999L)?.name)
         db.addEntry(day, 1, db.food(id)!!, 1.0, false)
-        db.addEntry(day, 1, app.foodDb.search("banana").single(), 1.2, true)
+        db.addEntry(day, 1, foodDb.search("banana").single(), 1.2, true)
         db.saveMealAs("Porridge", day, 1)
         val meal = db.savedMeals("porr").single()
         assertEquals(2, meal.items.size)

@@ -21,6 +21,7 @@ import java.time.LocalDate
 
 /**
  * Renders the main screens, light and dark, to app/build/screenshots/, for looking at layouts without a device. Pixel 8-like size.
+ * A tool more than a test, and slow to start (Robolectric): it runs only with `./gradlew :app:testDebugUnitTest -Pscreenshots`.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -50,7 +51,10 @@ class ScreenshotTest {
     }
 
     private fun screens() {
-        installFixtureFoodDb(app)
+        File(app.getExternalFilesDir(null), FoodDb.NAME).outputStream().use { out ->
+            javaClass.getResourceAsStream("/foods.sqlite")!!.use { it.copyTo(out) }
+        }
+        app.foodDb.open()
         val today = LocalDate.now()
         val db = app.userDb
         fun food(q: String) = app.foodDb.search(q).first()

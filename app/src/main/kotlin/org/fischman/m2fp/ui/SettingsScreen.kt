@@ -81,7 +81,7 @@ fun SettingsScreen(app: App, nav: Nav) {
         }
     }
     val grant = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
-        scope.launch { app.health.sync() }
+        app.scope.launch { app.health.sync() }
     }
 
     importUri?.let { uri ->
@@ -121,7 +121,7 @@ fun SettingsScreen(app: App, nav: Nav) {
             Text(app.syncState, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(enabled = app.health.available(), onClick = { grant.launch(app.health.permissions) }) { Text("Grant access") }
-                OutlinedButton(onClick = { scope.launch { app.health.sync() } }) { Text("Sync now") }
+                OutlinedButton(onClick = { app.scope.launch { app.health.sync() } }) { Text("Sync now") }
             }
             ListRow("Exercise multipliers", "Scale burned calories by activity name, source or type", "›") { nav.push(Screen.Multipliers) }
             HorizontalDivider()
