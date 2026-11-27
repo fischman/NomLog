@@ -7,6 +7,8 @@
 #   debug (default)   test the debug build
 #   debugRelease      test the minified build
 # With SEED=N in the environment the tests run in an order shuffled by N.
+# With SCAN=1 the barcode test runs too. It needs an emulator started with `-camera-back virtualscene`: the script
+# hangs the test barcode on the virtual room's wall and walks the camera up to it.
 #
 # The tests wipe m2fp's data on the device. They need the food database: this script stages
 # tools/fooddb/out/foods.sqlite on the device (in /data/local/tmp) if it is not there yet or has changed.
@@ -31,7 +33,12 @@ if [ "$(adb shell stat -c %s "$STAGED" 2>/dev/null | tr -d '\r')" != "$(stat -c 
 fi
 
 ARGS=()
-[ -n "${2:-}" ] && ARGS=(-e class "org.fischman.m2fp.uitest.$2")
+if [ -n "${SCAN:-}" ]; then
+  adb emu virtualscene-image wall "$PWD/uitest/assets/barcode-016000119451.png" >/dev/null || exit 1
+  adb emu automation play "$(dirname "$(command -v emulator)")/resources/macros/Walk_to_image_room" >/dev/null || exit 1
+  ARGS+=(-e barcode 1)
+fi
+[ -n "${2:-}" ] && ARGS+=(-e class "org.fischman.m2fp.uitest.$2")
 [ -n "${SEED:-}" ] && ARGS+=(-e seed "$SEED")
 adb logcat -c
 adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.m2fp.uitest/androidx.test.runner.AndroidJUnitRunner |

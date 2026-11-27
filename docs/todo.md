@@ -9,14 +9,24 @@ Android 17 (API 37) Google APIs emulator, 2026-11-27, debug and minified builds,
 (`.headless-local/ui-test.sh`): food database pushed over adb and read by the app, FTS4 search on Android's SQLite
 (results about 220 ms after typing, including the 100 ms debounce), logging and editing foods, custom foods, saved
 meals, copying, manual exercise, goals, weekly view, Health Connect sync (permission grant, first sync, changes,
-calories, multiplier, edit conflict, deletion), and export/import through the system file picker.
+calories, multiplier, edit conflict, deletion), export/import through the system file picker, the backup file
+(offer, write on leaving the app, restore after `pm clear`), and barcode scanning through the emulator's virtual
+camera (`SCAN=1`).
+
+By hand on the same emulator:
+
+- Backup file through a real `adb uninstall` + install: restored once "All files access" was granted again.
+- Auto Backup (B2) with the local transport (`bmgr backupnow`): data restored on reinstall of a build signed with
+  the same key, whether debug or release type; restore refused for the same package signed with another key
+  ("Restore manifest signatures do not match installed application").
 
 Still unverified:
 
-- TODO: everything on the real phone, including search speed there.
+- TODO: everything on the real phone, including search speed and barcode focus distance there.
 - TODO: which calorie record Strava writes. Sync sums the session app's active-calorie records over the session's
   time span, and falls back to its total-calorie records if there are none.
-@@UNVERIFIED@@
+- TODO: Auto Backup against Google's servers, and device transfer.
+
 ## Decisions
 
 - **Search index: FTS4, not FTS5.** Android's platform SQLite is built with FTS3/4 only (checked in AOSP's

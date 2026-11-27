@@ -23,7 +23,12 @@ End-to-end tests on an attached device or emulator (they wipe m2fp's data there)
 ```sh
 .headless-local/ui-test.sh                # debug build
 .headless-local/ui-test.sh debugRelease   # minified build
+SCAN=1 .headless-local/ui-test.sh         # also the barcode test; emulator started with -camera-back virtualscene
 ```
+
+User data is kept three ways: in the app, in Android Auto Backup, and in `Documents/m2fp/m2fp-backup.json` on the
+phone (after "All files access" is granted in the app). The file is what survives an uninstall; Auto Backup also
+needs the same signing key to restore.
 
 All build types are signed with `keystore/m2fp.keystore` (git-ignored; created with
 `keytool -genkeypair -keystore keystore/m2fp.keystore -storepass android -keypass android -alias m2fp -keyalg RSA

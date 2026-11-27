@@ -304,6 +304,25 @@ class M2fpUiTest {
         assertNull(find(By.text(Pattern.compile("Food database not found.*"))))
     }
 
+    /**
+     * The camera reads a product barcode and the food it belongs to is logged. Runs only on an emulator whose
+     * virtual camera has been pointed at the test barcode: SCAN=1 .headless-local/ui-test.sh does that.
+     */
+    @Test
+    fun scansABarcode() {
+        assumeTrue("No barcode in front of the camera", InstrumentationRegistry.getArguments().getString("barcode") == "1")
+        shell("pm grant $APP android.permission.CAMERA")
+        addFoodTo("Breakfast")
+        click(By.text("Scan barcode"))
+        waitFor(By.text("Point the camera at the barcode."))
+        // The barcode on uitest/assets/barcode-016000119451.png.
+        waitFor(By.text("Add to Breakfast"), 60_000)
+        waitFor(By.text("Cheerios Cereal Singlepak"))
+        click(By.text("Save"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text("Cheerios Cereal Singlepak"))
+    }
+
     /** The backup file is offered, written when the app is left, and brought back after the app's data is lost. */
     @Test
     fun backupFileBringsDataBack() {
