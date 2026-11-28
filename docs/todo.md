@@ -117,7 +117,7 @@ Still unverified:
   the clipboard.
 - **Permissions** (checked in the built APK, 2026-11-28): Health Connect read of exercise, active calories and
   total calories (total is the fallback when a source writes no active calories); camera (barcode scan). No
-  storage permission, no network permission. Libraries add only an app-private permission of AndroidX.
+  storage permission, no network permission. AndroidX core's app-private permission (for Android before 13) is removed in the manifest.
 - **Android backup status**: Android offers an app no query for its last backup. `AutoBackupAgent` (the default
   Auto Backup behaviour plus notes) records when Android collected the data (with database size and quota), a
   failed collection, quota exceeded, and a restore. Whether the upload succeeded is not visible to the app.
