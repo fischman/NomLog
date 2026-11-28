@@ -69,6 +69,7 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
             Text("${fmt0(n.kcal)} kcal", style = MaterialTheme.typography.headlineSmall)
             Text(macroLine(n))
             if (food.per.hasFatDetail) Text(fatLine(n))
+            if (n.more.isNotEmpty()) Text(moreLine(n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(enabled = result != null, onClick = {
                 if (s.entryId == null) app.userDb.addEntry(s.date, s.meal, food, result!!, units)
                 else app.userDb.updateEntry(s.entryId, result!!, units)

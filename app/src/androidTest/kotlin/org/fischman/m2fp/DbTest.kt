@@ -48,6 +48,12 @@ class DbTest {
         // Fixture: per 100 g saturated 1.3, trans 0, poly 2.6, mono 2.1, cholesterol 10 mg; a serving is 39 g.
         assertEquals(1.3 * 0.39, cheerios.per.satFat, 1e-9)
         assertEquals(10 * 0.39, cheerios.per.cholesterol, 1e-9)
+        // The other nutrients the fixture gives it, per 100 g: sugars 3.6 g, fiber 10.3 g, iron 28.9 mg, vitamin D
+        // 3.6 µg, vitamin B12 4.82 µg.
+        assertEquals(setOf(Nutrient.SUGARS, Nutrient.FIBER, Nutrient.IRON, Nutrient.VITAMIN_D, Nutrient.VITAMIN_B12), cheerios.per.more.keys)
+        assertEquals(3.6 * 0.39, cheerios.per.more.getValue(Nutrient.SUGARS), 1e-9)
+        assertEquals(4.82 * 0.39, cheerios.per.more.getValue(Nutrient.VITAMIN_B12), 1e-9)
+        assertTrue(foodDb.search("banana").single().per.more.isEmpty())
         // A food whose source gives none of them reads as 0.
         assertFalse(foodDb.search("banana").single().per.hasFatDetail)
         db.addEntry(day, 0, cheerios, 2.0, false)
@@ -58,7 +64,11 @@ class DbTest {
         assertEquals(2.6 * 0.78, t.polyFat, 1e-9)
         assertEquals(2.1 * 0.78, t.monoFat, 1e-9)
         assertEquals(10 * 0.78 + 4, t.cholesterol, 1e-9)
-        assertEquals(t, db.entries(day).fold(Nutrients()) { a, e -> a + e.nutrients })
+        // The week totals come from SQL and leave the other nutrients out; the day's entries carry them.
+        val fromEntries = db.entries(day).fold(Nutrients()) { a, e -> a + e.nutrients }
+        assertEquals(t, fromEntries.copy(more = emptyMap()))
+        assertEquals(28.9 * 0.78, fromEntries.more.getValue(Nutrient.IRON), 1e-9)
+        assertEquals(5, fromEntries.more.size)
         db.setGoal(Goal(satFatPct = 7.0, cholesterolMg = 200.0), day)
         assertEquals(Goal(satFatPct = 7.0, cholesterolMg = 200.0), db.goalFor(day))
     }
@@ -67,7 +77,7 @@ class DbTest {
     fun upgradesAVersion1Database() {
         // A database as version 1 created it: no fat kinds or cholesterol on foods, no limits for them on goals.
         val cheerios = foodDb.search("cheerios").single()
-        val added = Regex(", (sat_fat_pct|cholesterol_mg|sat_fat|trans_fat|poly_fat|mono_fat|cholesterol) REAL NOT NULL DEFAULT \\d+")
+        val added = Regex(", (sat_fat_pct|cholesterol_mg|sat_fat|trans_fat|poly_fat|mono_fat|cholesterol) REAL NOT NULL DEFAULT \\d+|, more TEXT NOT NULL DEFAULT ''")
         val file = app.getDatabasePath("v1.db").also { it.parentFile!!.mkdirs(); it.delete() }
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             for (sql in UserDb.SCHEMA) old.execSQL(added.replace(sql, ""))
@@ -85,21 +95,20 @@ class DbTest {
             up.addEntry(day, 1, cheerios, 1.0, false)
             assertEquals(listOf(7L, 7L), up.entries(day).map { it.food.id })
             assertEquals(1.3 * 0.39 * 2, up.foodTotals(day, day).getValue(day).satFat, 1e-9)
+            assertEquals(3.6 * 0.39, up.entries(day).first().food.per.more.getValue(Nutrient.SUGARS), 1e-9)
         }
         app.deleteDatabase("v1.db")
     }
 
     @Test
-    fun readsAFoodDatabaseWithoutFatKinds() {
+    fun rejectsAFoodDatabaseOfAnOlderFormat() {
         android.database.sqlite.SQLiteDatabase.openDatabase(foodFile.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { d ->
-            for (c in listOf("sat_g", "trans_g", "poly_g", "mono_g", "chol_mg")) d.execSQL("ALTER TABLE foods DROP COLUMN $c")
+            d.execSQL("DROP TABLE nutrients")
         }
         foodDb.open()
-        assertTrue(foodDb.error, foodDb.available)
-        assertFalse(foodDb.hasFatDetail)
-        val cheerios = foodDb.search("cheerios").single()
-        assertEquals(359 * 0.39, cheerios.per.kcal, 1e-9)
-        assertFalse(cheerios.per.hasFatDetail)
+        assertFalse(foodDb.available)
+        assertTrue(foodDb.error, foodDb.error!!.contains("older tools/fooddb"))
+        assertEquals(emptyList<Food>(), foodDb.search("cheerios"))
     }
 
     @Test

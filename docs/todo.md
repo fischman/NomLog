@@ -58,7 +58,15 @@ Still unverified:
   grew from 104 MB to 109 MB; the app still reads a database built without the columns. User database is
   version 2 (export format version 2; version 1 exports still import). A food copied into the user database
   before this gets the values the next time it is logged from the food database.
-- **More nutrients: measured, not built** (2026-11-28; `tools/fooddb/survey_nutrients.py`, `nutrient_coverage.py`,
+- **43 nutrients carried** (2026-11-28): the food database stores each food's nutrients as one packed blob
+  (`pack()` in `tools/fooddb/build.py`: a bit mask of which are given, then a varint per given value), listed by
+  its `nutrients` table. 111.1 MB, 2.0 MB more than with ten nutrients as columns, since packing shrank those
+  too. Negative source values are dropped as not given. The app rejects a database of the older format. The 33
+  beyond the ten tracked ones are kept per food (user database version 3, column `more`; export version 3), shown
+  with a food's quantity and in Diary > All nutrients with how many of the day's entries list each. They have no
+  targets, are not in the week tables, and cannot be typed for a custom food. A food logged before this gets
+  them the next time it is logged from the food database.
+- **More nutrients: the measurements behind that** (2026-11-28; `tools/fooddb/survey_nutrients.py`, `nutrient_coverage.py`,
   `nutrient_sizes.py`). The sources give 12.4 million values for the 837,460 foods; 43 nutrients map between
   Open Food Facts columns (grams) and USDA nutrient ids (unit conversion only; medians agree across sources).
   Beyond today's 10, only these are given for more than a quarter of foods: sugars 92.5%, fiber 81.3%, iron

@@ -12,7 +12,7 @@ USDA zips expected in DIR (names matched by prefix, latest wins):
 Nutrients are stored per 100 g (or per 100 ml for liquids, as labelled) because all
 four sources publish them on that basis; per-serving = value * serving_qty / 100.
 """
-import argparse, collections, csv, glob, gzip, io, json, os, re, sqlite3, sys, time, zipfile
+import argparse, array, collections, csv, glob, gzip, io, json, os, re, sqlite3, sys, time, zipfile
 
 csv.field_size_limit(1 << 30)
 
@@ -22,8 +22,66 @@ N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ = 1008, 2048, 2047, 1062
 N_PROT, N_FAT, N_CARB, N_NA = 1003, 1004, 1005, 1093
 N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL = 1258, 1257, 1292, 1293, 1253
 N_MONO_NLEA, N_POLY_NLEA = 1327, 1328  # what some Foundation foods carry instead of 1292/1293
+
+# Every nutrient the app database carries, in the order of their ids there (most often given first, which keeps the
+# packed form small; see pack()). Per nutrient: key (the app matches on it), display name, unit, scale (the stored
+# integer is value * scale), the Open Food Facts column (without "_100g") and the factor from its grams to the
+# unit, and the USDA nutrient ids with their factors to the unit, the preferred one first. The first ten are also
+# row fields (kcal, carb, ...), filled by the loaders; the rest are collected into a row's 'more'.
+NUTRIENTS = [
+    ('kcal', 'Calories', 'kcal', 10, None, 1, []),
+    ('protein', 'Protein', 'g', 10, None, 1, []),
+    ('carb', 'Carbohydrate', 'g', 10, None, 1, []),
+    ('fat', 'Fat', 'g', 10, None, 1, []),
+    ('sodium', 'Sodium', 'mg', 1, None, 1, []),
+    ('sugars', 'Sugars', 'g', 10, 'sugars', 1, [(2000, 1), (1063, 1)]),
+    ('sat_fat', 'Saturated fat', 'g', 10, None, 1, []),
+    ('fiber', 'Fiber', 'g', 10, 'fiber', 1, [(1079, 1)]),
+    ('cholesterol', 'Cholesterol', 'mg', 1, None, 1, []),
+    ('iron', 'Iron', 'mg', 100, 'iron', 1e3, [(1089, 1)]),
+    ('calcium', 'Calcium', 'mg', 1, 'calcium', 1e3, [(1087, 1)]),
+    ('trans_fat', 'Trans fat', 'g', 10, None, 1, []),
+    ('potassium', 'Potassium', 'mg', 1, 'potassium', 1e3, [(1092, 1)]),
+    ('added_sugars', 'Added sugars', 'g', 10, 'added-sugars', 1, [(1235, 1)]),
+    ('vitamin_d', 'Vitamin D', 'µg', 100, 'vitamin-d', 1e6, [(1114, 1), (1110, 0.025)]),  # 1 IU = 0.025 µg
+    ('vitamin_c', 'Vitamin C', 'mg', 10, 'vitamin-c', 1e3, [(1162, 1)]),
+    ('mono_fat', 'Monounsaturated fat', 'g', 10, None, 1, []),
+    ('poly_fat', 'Polyunsaturated fat', 'g', 10, None, 1, []),
+    # USDA Branded mostly gives vitamin A in IU, which has no fixed conversion to µg RAE; those are left out.
+    ('vitamin_a', 'Vitamin A', 'µg', 1, 'vitamin-a', 1e6, [(1106, 1)]),
+    ('thiamin', 'Thiamin (B1)', 'mg', 100, 'vitamin-b1', 1e3, [(1165, 1)]),
+    ('riboflavin', 'Riboflavin (B2)', 'mg', 100, 'vitamin-b2', 1e3, [(1166, 1)]),
+    ('magnesium', 'Magnesium', 'mg', 1, 'magnesium', 1e3, [(1090, 1)]),
+    ('phosphorus', 'Phosphorus', 'mg', 1, 'phosphorus', 1e3, [(1091, 1)]),
+    ('zinc', 'Zinc', 'mg', 100, 'zinc', 1e3, [(1095, 1)]),
+    ('niacin', 'Niacin (B3)', 'mg', 100, 'vitamin-pp', 1e3, [(1167, 1)]),
+    ('vitamin_b6', 'Vitamin B6', 'mg', 100, 'vitamin-b6', 1e3, [(1175, 1)]),
+    ('folate', 'Folate', 'µg', 1, 'vitamin-b9', 1e6, [(1177, 1)]),
+    ('vitamin_b12', 'Vitamin B12', 'µg', 100, 'vitamin-b12', 1e6, [(1178, 1)]),
+    ('copper', 'Copper', 'mg', 1000, 'copper', 1e3, [(1098, 1)]),
+    ('selenium', 'Selenium', 'µg', 10, 'selenium', 1e6, [(1103, 1)]),
+    ('vitamin_e', 'Vitamin E', 'mg', 100, 'vitamin-e', 1e3, [(1109, 1), (2068, 1)]),
+    ('manganese', 'Manganese', 'mg', 1000, 'manganese', 1e3, [(1101, 1)]),
+    ('choline', 'Choline', 'mg', 10, 'choline', 1e3, [(1180, 1)]),
+    ('vitamin_k', 'Vitamin K', 'µg', 10, 'vitamin-k', 1e6, [(1185, 1)]),
+    ('caffeine', 'Caffeine', 'mg', 1, 'caffeine', 1e3, [(1057, 1)]),
+    ('starch', 'Starch', 'g', 10, 'starch', 1, [(1009, 1)]),
+    ('pantothenic_acid', 'Pantothenic acid', 'mg', 100, 'pantothenic-acid', 1e3, [(1170, 1)]),
+    ('water', 'Water', 'g', 10, 'water', 1, [(1051, 1)]),
+    ('sugar_alcohols', 'Sugar alcohols', 'g', 10, 'polyols', 1, [(1086, 1)]),
+    ('iodine', 'Iodine', 'µg', 1, 'iodine', 1e6, [(1100, 1)]),
+    ('soluble_fiber', 'Soluble fiber', 'g', 10, 'soluble-fiber', 1, [(1082, 1)]),
+    ('insoluble_fiber', 'Insoluble fiber', 'g', 10, 'insoluble-fiber', 1, [(1084, 1)]),
+    ('biotin', 'Biotin', 'µg', 10, 'biotin', 1e6, [(1176, 1)]),
+]
+# Row fields of the first ten, by key.
+FIELD = {'kcal': 'kcal', 'protein': 'protein', 'carb': 'carb', 'fat': 'fat', 'sodium': 'sodium_mg', 'sat_fat': 'sat',
+         'trans_fat': 'trans', 'mono_fat': 'mono', 'poly_fat': 'poly', 'cholesterol': 'chol_mg'}
+MORE = [n for n in NUTRIENTS if n[0] not in FIELD]
+# A value above this per 100 g/ml cannot be right.
+UNIT_MAX = {'g': 100, 'mg': 100000, 'µg': 100000000}
 WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA,
-        N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL, N_MONO_NLEA, N_POLY_NLEA}
+        N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL, N_MONO_NLEA, N_POLY_NLEA} | {i for n in MORE for i, _ in n[6]}
 KCAL_MAX = 1000.0  # per 100 g; pure fat is ~900
 
 stats = collections.OrderedDict()
@@ -105,18 +163,66 @@ def in_range(v, hi):
 
 
 def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na_mg, date,
-        sat=None, trans=None, poly=None, mono=None, chol_mg=None):
+        sat=None, trans=None, poly=None, mono=None, chol_mg=None, more=None):
     # Fat kinds in g and cholesterol in mg, per 100 g/ml; values that cannot be right are dropped.
     return dict(source=src, source_id=str(sid), barcode=barcode, name=name, brand=brand,
                 serving_qty=sq, serving_unit=su, serving_text=stext, kcal=kcal, carb=carb,
                 fat=fat, protein=prot, sodium_mg=na_mg, date=date,
                 sat=in_range(sat, 100), trans=in_range(trans, 100), poly=in_range(poly, 100),
-                mono=in_range(mono, 100), chol_mg=in_range(chol_mg, 5000))
+                mono=in_range(mono, 100), chol_mg=in_range(chol_mg, 5000),
+                more=more_array(more or {}))
+
+
+MORE_INDEX = {n[0]: i for i, n in enumerate(MORE)}
+MORE_MAX = [UNIT_MAX[n[2]] for n in MORE]
+NAN = float('nan')
+
+
+def more_array(more):
+    """The other nutrients (MORE) a source gives, from {key: value in the nutrient's unit}: one double per
+    nutrient of MORE, NaN where not given. (A dict per food would take tens of GB for the whole build.)"""
+    a = array.array('d', [NAN]) * len(MORE)
+    for k, v in more.items():
+        i = MORE_INDEX[k]
+        if 0 <= v <= MORE_MAX[i]:
+            a[i] = v
+    return a
 
 
 def usda_fats(n):
+    more = {}
+    for key, _, _, _, _, _, ids in MORE:
+        for nid, factor in ids:
+            if nid in n:
+                more[key] = n[nid] * factor
+                break
     return dict(sat=n.get(N_SAT), trans=n.get(N_TRANS), poly=n.get(N_POLY, n.get(N_POLY_NLEA)),
-                mono=n.get(N_MONO, n.get(N_MONO_NLEA)), chol_mg=n.get(N_CHOL))
+                mono=n.get(N_MONO, n.get(N_MONO_NLEA)), chol_mg=n.get(N_CHOL), more=more)
+
+
+def varint(v):
+    assert v >= 0
+    out = bytearray()
+    while True:
+        b = v & 0x7f
+        v >>= 7
+        out.append(b | (0x80 if v else 0))
+        if not v:
+            return bytes(out)
+
+
+def pack(r):
+    """A food's nutrients as the app database stores them: a varint whose bit i says nutrient i (its index in
+    NUTRIENTS) is given, then for each given one, in that order, a varint of round(value * scale)."""
+    mask = 0
+    values = bytearray()
+    for i, (key, _, _, scale, _, _, _) in enumerate(NUTRIENTS):
+        v = r[FIELD[key]] if key in FIELD else r['more'][MORE_INDEX[key]]
+        if v is None or v != v or v < 0:  # not given, or a negative amount, which cannot be right
+            continue
+        mask |= 1 << i
+        values += varint(int(round(v * scale)))
+    return varint(mask) + bytes(values)
 
 
 # ---------------------------------------------------------------- Open Food Facts
@@ -172,7 +278,8 @@ def load_off(path):
                      int(g(rec, 'last_modified_t') or 0),
                      sat=fnum(g(rec, 'saturated-fat_100g')), trans=fnum(g(rec, 'trans-fat_100g')),
                      poly=fnum(g(rec, 'polyunsaturated-fat_100g')), mono=fnum(g(rec, 'monounsaturated-fat_100g')),
-                     chol_mg=chol * 1000 if chol is not None else None)
+                     chol_mg=chol * 1000 if chol is not None else None,
+                     more={k: v * f for k, f, v in ((n[0], n[5], fnum(g(rec, n[4] + '_100g'))) for n in MORE) if v is not None})
             if bc is None:
                 nobarcode.append(rw)
                 continue
@@ -423,13 +530,11 @@ CREATE TABLE foods(
   serving_qty INTEGER,     -- tenths of serving_unit; NULL = no serving, values are per 100 g/ml only
   serving_unit INTEGER,    -- 0 = g, 1 = ml
   serving_text TEXT,       -- household serving, free text; NULL if it only repeats serving_qty
-  kcal INTEGER,            -- tenths, per 100 g/ml
-  carb_g INTEGER, fat_g INTEGER, protein_g INTEGER,   -- tenths, per 100 g/ml
-  sodium_mg INTEGER,       -- per 100 g/ml
-  source INTEGER NOT NULL REFERENCES sources(id),
-  sat_g INTEGER, trans_g INTEGER, poly_g INTEGER, mono_g INTEGER,   -- fat kinds: tenths, per 100 g/ml; NULL = not given
-  chol_mg INTEGER          -- cholesterol, per 100 g/ml; NULL = not given
+  nutrients BLOB NOT NULL, -- per 100 g/ml, packed: see pack()
+  source INTEGER NOT NULL REFERENCES sources(id)
 );
+-- The nutrients in a foods.nutrients blob: id is the bit and position there; a stored integer is value * scale.
+CREATE TABLE nutrients(id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, scale INTEGER NOT NULL);
 CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFERENCES foods(id));  -- GTIN as a number
 -- Android's SQLite has FTS3/4 but not FTS5. Contentless FTS4; kcal_label (3rd column) is the kcal figure shown:
 -- per serving if there is one, else per 100 g/ml. Food ids are assigned in display-rank order (see write_app_db),
@@ -459,19 +564,21 @@ def write_app_db(db, rows, bc_rows, prefix):
             if m and abs(float(m.group(1)) - sq) < 0.05:
                 st = None
         return (i, r['name'], brands.get(r['brand']), tenths(sq),
-                None if r['serving_unit'] is None else int(r['serving_unit'] == 'ml'), st, tenths(r['kcal']),
-                tenths(r['carb']), tenths(r['fat']), tenths(r['protein']),
-                None if r['sodium_mg'] is None else int(round(r['sodium_mg'])), r['source'],
-                tenths(r['sat']), tenths(r['trans']), tenths(r['poly']), tenths(r['mono']),
-                None if r['chol_mg'] is None else int(round(r['chol_mg'])))
+                None if r['serving_unit'] is None else int(r['serving_unit'] == 'ml'), st, pack(r), r['source'])
     ids = {}
     for i, r in enumerate(rows, 1):
         ids[id(r)] = i
-    db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
+    db.executemany('INSERT INTO nutrients VALUES(?,?,?,?,?)', ((i, n[0], n[1], n[2], n[3]) for i, n in enumerate(NUTRIENTS)))
+    db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
     db.executemany('INSERT INTO barcodes VALUES(?,?)', sorted((int(bc), ids[id(r)]) for bc, r in bc_rows))
-    db.execute("INSERT INTO foods_fts(docid, name, brand, kcal_label) SELECT f.id, f.name, "
-               "(SELECT name FROM brands WHERE id = f.brand_id), "
-               "(f.kcal * coalesce(f.serving_qty, 1000) + 5000) / 10000 FROM foods f")
+    # kcal_label: kcal per serving, or per 100 g/ml without one, rounded as the app shows it.
+    def label(r):
+        sq = r['serving_qty']
+        return (tenths(r['kcal']) * (1000 if sq is None else tenths(sq)) + 5000) // 10000
+    log('foods written')
+    db.executemany('INSERT INTO foods_fts(docid, name, brand, kcal_label) VALUES(?,?,?,?)',
+                   ((ids[id(r)], r['name'], r['brand'], label(r)) for r in rows))
+    log('fts written')
     db.execute("INSERT INTO foods_fts(foods_fts) VALUES('optimize')")
     db.commit()
     db.execute('VACUUM')
@@ -547,6 +654,9 @@ def main():
         for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg'):
             if r[k] is not None:
                 dq['has_' + k] += 1
+        for i, v in enumerate(r['more']):
+            if v == v:
+                dq['has_' + MORE[i][0]] += 1
         if r['sat'] is not None and f is not None and r['sat'] > f + 0.5:
             dq['sat_gt_fat'] += 1
         if r['name'] and (r['name'].isupper()):

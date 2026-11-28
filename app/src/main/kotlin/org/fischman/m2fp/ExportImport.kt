@@ -6,12 +6,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * JSON export and import of all user data: {"format": "m2fp", "version": 2, "tables": {table: [row objects]}}.
+ * JSON export and import of all user data: {"format": "m2fp", "version": 3, "tables": {table: [row objects]}}.
  * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed. Version 2 added
- * columns (fat kinds, cholesterol, their limits); a version 1 export imports with their defaults.
+ * columns (fat kinds, cholesterol, their limits) and version 3 one more (other nutrients); an older export
+ * imports with their defaults.
  */
 object ExportImport {
-    const val VERSION = 2
+    const val VERSION = 3
 
     fun export(db: UserDb): String {
         val tables = JSONObject()

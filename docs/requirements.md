@@ -13,6 +13,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - D2. A meal is a list of food entries.
 - D3. A food entry has a food, a quantity, and the resulting calories, carbs, fat, protein and sodium, plus the
   kinds of fat (saturated, trans, polyunsaturated, monounsaturated) and cholesterol where the food lists them.
+  Another 33 nutrients (sugars, fiber, minerals, vitamins, ...) are carried where the food's source lists them,
+  and totalled per day.
 - D7. Quantity is entered in the units the food's label lists: a number of servings, or an amount in the label's
   base unit (e.g. per 100 g).
 - D4. A food entry stores a copy of the food's name and nutrient values at logging time, so history is unaffected

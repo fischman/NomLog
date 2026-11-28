@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(context, name, null, 2) {
+class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(context, name, null, 3) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -18,6 +18,7 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) for (sql in V2) db.execSQL(sql)
+        if (oldVersion < 3) db.execSQL(V3)
     }
 
     // ---- settings
@@ -59,7 +60,8 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
         id = c.getLong(o), name = c.getString(o + 1), brand = c.getString(o + 2), servingDesc = c.getString(o + 3),
         servingAmount = if (c.isNull(o + 4)) null else c.getDouble(o + 4), servingUnit = c.getString(o + 5),
         per = Nutrients(c.getDouble(o + 6), c.getDouble(o + 7), c.getDouble(o + 8), c.getDouble(o + 9), c.getDouble(o + 10),
-            c.getDouble(o + 14), c.getDouble(o + 15), c.getDouble(o + 16), c.getDouble(o + 17), c.getDouble(o + 18)),
+            c.getDouble(o + 14), c.getDouble(o + 15), c.getDouble(o + 16), c.getDouble(o + 17), c.getDouble(o + 18),
+            parseMore(c.getString(o + 19))),
         custom = c.getInt(o + 11) != 0, barcode = if (c.isNull(o + 12)) null else c.getLong(o + 12), per100 = c.getInt(o + 13) != 0,
     )
 
@@ -69,7 +71,7 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
         put("kcal", f.per.kcal); put("carb", f.per.carb); put("fat", f.per.fat); put("protein", f.per.protein)
         put("sodium", f.per.sodium); put("custom", if (f.custom) 1 else 0); put("barcode", f.barcode)
         put("sat_fat", f.per.satFat); put("trans_fat", f.per.transFat); put("poly_fat", f.per.polyFat)
-        put("mono_fat", f.per.monoFat); put("cholesterol", f.per.cholesterol)
+        put("mono_fat", f.per.monoFat); put("cholesterol", f.per.cholesterol); put("more", f.per.moreText)
         put("per100", if (f.per100) 1 else 0); put("dedupe_key", f.key)
     }
 
@@ -88,6 +90,7 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
         if (f.per.hasFatDetail) db.execSQL("UPDATE food SET sat_fat = ?, trans_fat = ?, poly_fat = ?, mono_fat = ?, cholesterol = ? " +
             "WHERE id = ? AND custom = 0 AND sat_fat = 0 AND trans_fat = 0 AND poly_fat = 0 AND mono_fat = 0 AND cholesterol = 0",
             arrayOf<Any>(f.per.satFat, f.per.transFat, f.per.polyFat, f.per.monoFat, f.per.cholesterol, id))
+        if (f.per.more.isNotEmpty()) db.execSQL("UPDATE food SET more = ? WHERE id = ? AND custom = 0 AND more = ''", arrayOf<Any>(f.per.moreText, id))
         return id
     }
 
@@ -278,7 +281,7 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
 
     companion object {
         const val FOOD_COLS = "f.id, f.name, f.brand, f.serving_desc, f.serving_amount, f.serving_unit, f.kcal, f.carb, " +
-            "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol"
+            "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol, f.more"
         const val EXERCISE_COLS = "id, date, category, name, minutes, kcal, source, type, hc_id, start_ms, end_ms, edited, " +
             "deleted, pending, dup_ok"
 
@@ -299,7 +302,9 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
                 "last_used INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, dedupe_key TEXT NOT NULL, " +
                 // Parts of fat, in g, and cholesterol in mg; 0 also stands for "not given".
                 "sat_fat REAL NOT NULL DEFAULT 0, trans_fat REAL NOT NULL DEFAULT 0, poly_fat REAL NOT NULL DEFAULT 0, " +
-                "mono_fat REAL NOT NULL DEFAULT 0, cholesterol REAL NOT NULL DEFAULT 0)",
+                "mono_fat REAL NOT NULL DEFAULT 0, cholesterol REAL NOT NULL DEFAULT 0, " +
+                // The other nutrients the food's source lists, per serving: "key=value;key=value" (Nutrients.moreText).
+                "more TEXT NOT NULL DEFAULT '')",
             "CREATE INDEX food_key ON food(dedupe_key)",
             "CREATE INDEX food_barcode ON food(barcode)",
             // servings is always a number of servings; in_units records that it was typed as g/ml.
@@ -319,6 +324,9 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
             // kind: 'name', 'source' or 'type'.
             "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
         )
+
+        /** Version 2 to 3: the other nutrients a food's source lists. */
+        const val V3 = "ALTER TABLE food ADD COLUMN more TEXT NOT NULL DEFAULT ''"
 
         /** Version 1 to 2: fat kinds and cholesterol on foods, their limits on goals. */
         val V2 = listOf("sat_fat", "trans_fat", "poly_fat", "mono_fat", "cholesterol").map {

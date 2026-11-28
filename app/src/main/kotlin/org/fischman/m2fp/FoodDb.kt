@@ -22,9 +22,9 @@ class FoodDb(private val context: Context, /** For tests: the one file to use. *
 
     val available get() = db != null
 
-    /** False for a database built before fat kinds and cholesterol were added. */
-    var hasFatDetail = false
-        private set
+    /** The database's nutrients table, by id: the key of each nutrient in a food's packed nutrients, and its scale. */
+    private var keys = emptyList<String>()
+    private var scales = IntArray(0)
 
     val internalFile get() = File(context.noBackupFilesDir, NAME)
     val externalFile get() = context.getExternalFilesDir(null)?.let { File(it, NAME) }
@@ -49,8 +49,15 @@ class FoodDb(private val context: Context, /** For tests: the one file to use. *
             val d = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
             count = d.rawQuery("SELECT max(id) FROM foods", null).use { it.moveToFirst(); it.getLong(0) }
             d.rawQuery("SELECT docid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1", null).use { it.moveToFirst() }
-            hasFatDetail = d.rawQuery("PRAGMA table_info(foods)", null).use { c ->
-                generateSequence { if (c.moveToNext()) c.getString(1) else null }.any { it == "sat_g" }
+            val hasNutrients = d.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'nutrients'", null).use { it.moveToFirst() }
+            if (!hasNutrients) {
+                d.close()
+                error = "The food database at ${f.path} was built by an older tools/fooddb. Rebuild it and push it again."
+                return
+            }
+            d.rawQuery("SELECT key, scale FROM nutrients ORDER BY id", null).use { c ->
+                keys = List(c.count) { c.moveToPosition(it); c.getString(0) }
+                scales = IntArray(c.count) { c.moveToPosition(it); c.getInt(1) }
             }
             db = d
             error = null
@@ -62,9 +69,7 @@ class FoodDb(private val context: Context, /** For tests: the one file to use. *
     private fun food(c: Cursor): Food {
         val qty = if (c.isNull(2)) null else c.getDouble(2) / 10
         val unit = if (c.isNull(3) || c.getInt(3) == 0) "g" else "ml"
-        // Nutrients the source does not give are NULL, which reads as 0.
-        val per100 = Nutrients(c.getDouble(5) / 10, c.getDouble(6) / 10, c.getDouble(7) / 10, c.getDouble(8) / 10, c.getDouble(9),
-            c.getDouble(10) / 10, c.getDouble(11) / 10, c.getDouble(12) / 10, c.getDouble(13) / 10, c.getDouble(14))
+        val per100 = unpackNutrients(c.getBlob(5), keys, scales)
         return if (qty == null || qty <= 0) {
             Food(name = c.getString(0), brand = c.getString(1) ?: "", servingDesc = "100 g/ml", servingAmount = 100.0,
                 servingUnit = unit, per = per100, per100 = true)
@@ -80,24 +85,21 @@ class FoodDb(private val context: Context, /** For tests: the one file to use. *
         // Not there yet? It may have been pushed since the last look.
         val d = db ?: run { open(); db } ?: return emptyList()
         val fts = ftsQuery(query) ?: return emptyList()
-        return d.rawQuery("$select JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit",
+        return d.rawQuery("$SELECT JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit",
             arrayOf(fts)).use { c -> List(c.count) { c.moveToPosition(it); food(c) } }
     }
 
     @Synchronized
     fun byBarcode(barcode: Long): Food? {
         val d = db ?: run { open(); db } ?: return null
-        return d.rawQuery("$select JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?", arrayOf(barcode.toString())).use {
+        return d.rawQuery("$SELECT JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?", arrayOf(barcode.toString())).use {
             if (it.moveToFirst()) food(it).copy(barcode = barcode) else null
         }
     }
 
-    private val select
-        get() = "SELECT f.name, (SELECT name FROM brands WHERE id = f.brand_id), f.serving_qty, f.serving_unit, " +
-            "f.serving_text, f.kcal, f.carb_g, f.fat_g, f.protein_g, f.sodium_mg, " +
-            (if (hasFatDetail) "f.sat_g, f.trans_g, f.poly_g, f.mono_g, f.chol_mg" else "0, 0, 0, 0, 0") + " FROM foods f"
-
     companion object {
         const val NAME = "foods.sqlite"
+        private const val SELECT = "SELECT f.name, (SELECT name FROM brands WHERE id = f.brand_id), f.serving_qty, f.serving_unit, " +
+            "f.serving_text, f.nutrients FROM foods f"
     }
 }

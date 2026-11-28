@@ -114,7 +114,7 @@ fun DiaryScreen(app: App, nav: Nav) {
             app.backupNote?.let { note ->
                 item { Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall) }
             }
-            item { Summary(goal.kcal, burned, eaten, targets) }
+            item { Summary(goal.kcal, burned, eaten, targets) { nav.push(Screen.DayNutrients) } }
             MEALS.forEachIndexed { m, mealName ->
                 val list = entries.filter { it.meal == m }
                 item(key = "meal$m") {
@@ -178,7 +178,7 @@ fun DiaryScreen(app: App, nav: Nav) {
 }
 
 @Composable
-private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets: Nutrients) {
+private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets: Nutrients, onAll: () -> Unit) {
     Card(Modifier.fillMaxWidth().padding(12.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -196,6 +196,7 @@ private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets:
             Bar("Cholesterol", eaten.cholesterol, targets.cholesterol, " mg")
             Text("Trans ${fmt(eaten.transFat)} g · Polyunsaturated ${fmt(eaten.polyFat)} g · Monounsaturated ${fmt(eaten.monoFat)} g",
                 Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onAll, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("All nutrients") }
         }
     }
 }

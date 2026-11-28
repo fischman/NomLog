@@ -6,6 +6,51 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
+ * The nutrients carried besides calories, the macros, sodium, the fat kinds and cholesterol: whatever of these a
+ * food's source lists. [key] is their name in the food database (tools/fooddb/build.py, NUTRIENTS) and in stored
+ * data; the order here is the display order.
+ */
+enum class Nutrient(val key: String, val label: String, val unit: String) {
+    SUGARS("sugars", "Sugars", "g"),
+    FIBER("fiber", "Fiber", "g"),
+    IRON("iron", "Iron", "mg"),
+    CALCIUM("calcium", "Calcium", "mg"),
+    POTASSIUM("potassium", "Potassium", "mg"),
+    ADDED_SUGARS("added_sugars", "Added sugars", "g"),
+    VITAMIN_D("vitamin_d", "Vitamin D", "µg"),
+    VITAMIN_C("vitamin_c", "Vitamin C", "mg"),
+    VITAMIN_A("vitamin_a", "Vitamin A", "µg"),
+    THIAMIN("thiamin", "Thiamin (B1)", "mg"),
+    RIBOFLAVIN("riboflavin", "Riboflavin (B2)", "mg"),
+    MAGNESIUM("magnesium", "Magnesium", "mg"),
+    PHOSPHORUS("phosphorus", "Phosphorus", "mg"),
+    ZINC("zinc", "Zinc", "mg"),
+    NIACIN("niacin", "Niacin (B3)", "mg"),
+    VITAMIN_B6("vitamin_b6", "Vitamin B6", "mg"),
+    FOLATE("folate", "Folate", "µg"),
+    VITAMIN_B12("vitamin_b12", "Vitamin B12", "µg"),
+    COPPER("copper", "Copper", "mg"),
+    SELENIUM("selenium", "Selenium", "µg"),
+    VITAMIN_E("vitamin_e", "Vitamin E", "mg"),
+    MANGANESE("manganese", "Manganese", "mg"),
+    CHOLINE("choline", "Choline", "mg"),
+    VITAMIN_K("vitamin_k", "Vitamin K", "µg"),
+    CAFFEINE("caffeine", "Caffeine", "mg"),
+    STARCH("starch", "Starch", "g"),
+    PANTOTHENIC_ACID("pantothenic_acid", "Pantothenic acid", "mg"),
+    WATER("water", "Water", "g"),
+    SUGAR_ALCOHOLS("sugar_alcohols", "Sugar alcohols", "g"),
+    IODINE("iodine", "Iodine", "µg"),
+    SOLUBLE_FIBER("soluble_fiber", "Soluble fiber", "g"),
+    INSOLUBLE_FIBER("insoluble_fiber", "Insoluble fiber", "g"),
+    BIOTIN("biotin", "Biotin", "µg");
+
+    companion object {
+        val byKey = entries.associateBy { it.key }
+    }
+}
+
+/**
  * Calories and the tracked nutrients. Sodium and cholesterol are in mg, the rest in g. The fat kinds are parts of
  * [fat]; a food whose source does not give one has 0 there, so their totals can be undercounts.
  */
@@ -20,11 +65,17 @@ data class Nutrients(
     val polyFat: Double = 0.0,
     val monoFat: Double = 0.0,
     val cholesterol: Double = 0.0,
+    /** The other nutrients the food's source lists, in each one's unit. One that is absent is not known. */
+    val more: Map<Nutrient, Double> = emptyMap(),
 ) {
     operator fun plus(o: Nutrients) = Nutrients(kcal + o.kcal, carb + o.carb, fat + o.fat, protein + o.protein, sodium + o.sodium,
-        satFat + o.satFat, transFat + o.transFat, polyFat + o.polyFat, monoFat + o.monoFat, cholesterol + o.cholesterol)
+        satFat + o.satFat, transFat + o.transFat, polyFat + o.polyFat, monoFat + o.monoFat, cholesterol + o.cholesterol,
+        if (o.more.isEmpty()) more else if (more.isEmpty()) o.more else (more.keys + o.more.keys).associateWith { (more[it] ?: 0.0) + (o.more[it] ?: 0.0) })
     operator fun times(f: Double) = Nutrients(kcal * f, carb * f, fat * f, protein * f, sodium * f,
-        satFat * f, transFat * f, polyFat * f, monoFat * f, cholesterol * f)
+        satFat * f, transFat * f, polyFat * f, monoFat * f, cholesterol * f, more.mapValues { it.value * f })
+
+    /** [more] as stored in the user database and in exports: "key=value;key=value". */
+    val moreText get() = more.entries.sortedBy { it.key }.joinToString(";") { "${it.key.key}=${it.value}" }
 
     /** Whether any fat kind or cholesterol is given. */
     val hasFatDetail get() = satFat > 0 || transFat > 0 || polyFat > 0 || monoFat > 0 || cholesterol > 0
@@ -136,6 +187,45 @@ data class Goal(
     }
 }
 
+/** Reads [Nutrients.moreText]; nutrients this version does not know are skipped. */
+fun parseMore(text: String): Map<Nutrient, Double> = buildMap {
+    for (part in text.split(';')) {
+        val (k, v) = part.split('=').takeIf { it.size == 2 } ?: continue
+        put(Nutrient.byKey[k] ?: continue, v.toDoubleOrNull() ?: continue)
+    }
+}
+
+/**
+ * A food-database row's nutrients (per 100 g/ml), unpacked: a varint whose bit i says nutrient i is given, then
+ * for each given one, in that order, a varint of value * scale. [keys] and [scales] are the database's nutrients
+ * table, by id. A nutrient among the ten fields that is not given reads as 0.
+ */
+fun unpackNutrients(blob: ByteArray, keys: List<String>, scales: IntArray): Nutrients {
+    var at = 0
+    fun varint(): Long {
+        var v = 0L
+        var shift = 0
+        while (true) {
+            val b = blob[at++].toInt()
+            v = v or ((b and 0x7f).toLong() shl shift)
+            if (b and 0x80 == 0) return v
+            shift += 7
+        }
+    }
+    val mask = varint()
+    val field = HashMap<String, Double>()
+    val more = HashMap<Nutrient, Double>()
+    for (i in keys.indices) {
+        if (mask shr i and 1L == 0L) continue
+        val v = varint().toDouble() / scales[i]
+        val n = Nutrient.byKey[keys[i]]
+        if (n != null) more[n] = v else field[keys[i]] = v
+    }
+    fun f(key: String) = field[key] ?: 0.0
+    return Nutrients(f("kcal"), f("carb"), f("fat"), f("protein"), f("sodium"), f("sat_fat"), f("trans_fat"), f("poly_fat"),
+        f("mono_fat"), f("cholesterol"), more)
+}
+
 /** The 7-day week containing [d] that ends on [endDay]. */
 fun weekOf(d: LocalDate, endDay: DayOfWeek): List<LocalDate> {
     val end = d.plusDays(((endDay.value - d.dayOfWeek.value + 7) % 7).toLong())
@@ -184,5 +274,9 @@ fun fmt(v: Double): String {
 }
 
 fun fmt0(v: Double): String = v.roundToLong().toString()
+
+/** Number for display that keeps small amounts (0.58 µg) readable: two decimals under 10, else as [fmt]. */
+fun fmtSmall(v: Double): String =
+    if (abs(v) >= 10) fmt(v) else ((v * 100).roundToLong() / 100.0).let { if (it == it.roundToLong().toDouble()) it.roundToLong().toString() else it.toString() }
 
 fun String.toNumber(): Double? = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }

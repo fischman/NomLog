@@ -30,7 +30,7 @@ App-shaped DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with 
 
 ```sh
 python3 -I build.py --off data/off/en.openfoodfacts.org.products.csv.gz --usda-dir data/usda \
-  --out out/foods.sqlite --stats out/stats.json --prune --index      # ~3 min, 109 MB
+  --out out/foods.sqlite --stats out/stats.json --prune --index      # ~3.5 min, 111 MB
 python3 -I serve.py out/foods.sqlite 8000                             # http://localhost:8000
 ```
 
@@ -56,8 +56,9 @@ the lexically last zip per prefix in `--usda-dir`).
   (by `seq_num`) with a gram weight becomes the serving.
 - Nutrients stored per 100 g (per 100 ml for liquids where the label is per ml) — the
   native basis of every source; per serving = value × serving_qty / 100.
-- Saturated, trans, polyunsaturated and monounsaturated fat (g) and cholesterol (mg) are kept where the source
-  gives them, NULL otherwise; values outside 0–100 g (cholesterol 0–5,000 mg) per 100 g are dropped.
+- 43 nutrients (`NUTRIENTS` in build.py, with each one's Open Food Facts column and USDA ids) are kept where the
+  source gives them, packed into one blob per food (`pack()`); values that are negative or impossibly large per
+  100 g are dropped.
 - Drops rows with no name (no ASCII letter), no energy, or energy outside 0–1000 kcal/100 g.
   Energy fallback: kcal → Atwater specific/general (USDA Foundation) → kJ/4.184.
 - Barcodes normalised to GTIN-14 (digits only, zero-padded to 14). Codes with

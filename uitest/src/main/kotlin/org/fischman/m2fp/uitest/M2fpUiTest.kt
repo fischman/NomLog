@@ -123,6 +123,8 @@ class M2fpUiTest {
         val name = waitFor(cheerios).text
         tapTo(By.text(name), By.text("Add to Lunch"))
         val perServing = kcalShown()
+        // The other nutrients the food lists are shown with it.
+        waitFor(By.text(Pattern.compile(".*Sugars [0-9.]+ g.*", Pattern.DOTALL)))
         field(0).text = "2"
         waitUntil("kcal doubles") { kcalShown() in (perServing * 2 - 1)..(perServing * 2 + 1) }
         click(By.text("Save"))
@@ -132,6 +134,13 @@ class M2fpUiTest {
         waitFor(By.text(name))
         val eaten = perServing * 2
         waitFor(By.text(Pattern.compile("−${eaten - 1}|−$eaten|−${eaten + 1}")))
+
+        // The day's totals of every nutrient, with how many entries count towards each.
+        click(By.text("All nutrients"))
+        waitFor(By.text("Sugars"))
+        waitFor(By.text("from 1 of 1 entries"))
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
 
         // Edit: by weight when the food has a serving size; then delete.
         tapTo(By.text(name), By.text("Edit entry"))
