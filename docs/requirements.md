@@ -48,6 +48,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - X16. An entry stays in the diary until the user deletes it, also when its session is deleted in Health Connect.
 - X17. A debug screen shows the state of sync and of backups and a log of what sync did, and can sync the last N
   hours again (N configurable, default 24).
+- X18. Adding an exercise by hand lists the activities entered by hand before, as the food search lists recent
+  foods. Picking one, or typing its name, starts from its last minutes and calories. Calories follow edits of
+  minutes at the activity's calories per minute; editing calories changes that rate, which later entries of the
+  name start from.
 - X8. Each exercise category offers "copy from yesterday" and "copy to", as D5 and D6.
 
 ### Goals (G)

@@ -204,6 +204,19 @@ class DbTest {
     }
 
     @Test
+    fun recentActivitiesAreTheLatestManualEntryPerName() {
+        db.saveExercise(Exercise(date = day, name = "Volleyball", minutes = 90.0, kcal = 400.0))
+        db.saveExercise(Exercise(date = day.plusDays(1), name = "Walk", minutes = 30.0, kcal = 100.0))
+        db.saveExercise(Exercise(date = day.plusDays(2), name = "volleyball", minutes = 60.0, kcal = 300.0))
+        db.saveExercise(Exercise(date = day.plusDays(3), name = "Ride", kcal = 500.0, source = "com.strava", hcId = "r1"))
+        db.saveExercise(Exercise(date = day.plusDays(3), name = "Squats", category = WEIGHTS, kcal = 50.0))
+        val recent = db.recentActivities(CARDIO)
+        assertEquals(listOf("volleyball", "Walk"), recent.map { it.name })
+        assertEquals(300.0, recent[0].kcal, 0.0)
+        assertEquals(listOf("Squats"), db.recentActivities(WEIGHTS).map { it.name })
+    }
+
+    @Test
     fun exportImport() {
         db.setGoal(Goal(kcal = 1900.0), day)
         db.addEntry(day, 0, oats, 1.0, false)

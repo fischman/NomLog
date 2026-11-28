@@ -119,6 +119,9 @@ class M2fpUiTest {
         poll { trailingNumbers().takeIf { it.isNotEmpty() && it.all { n -> n == "140" } } }
             ?: throw AssertionError("Expected only 140 kcal results, got ${trailingNumbers()}\n" + screenText().joinToString("\n"))
 
+        // The circled × empties the search box.
+        click(By.desc("Clear"))
+        waitGone(By.text("140"))
         field(0).text = "cheerios"
         val name = waitFor(cheerios).text
         tapTo(By.text(name), By.text("Add to Lunch"))
@@ -228,6 +231,51 @@ class M2fpUiTest {
         tapTo(By.text("Test soup"), By.text("180 kcal"))
         click(By.text("Save"))
         waitFor(By.text("Remaining"))
+    }
+
+    /**
+     * An activity entered by hand is offered for the next entry with its minutes and calories; calories follow
+     * minutes at its rate, and typing calories changes the rate, which the entry after that starts from.
+     */
+    @Test
+    fun learnsCardioActivities() {
+        fun addExercise() {
+            tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
+            waitUntil("exercise form") { fields().size == 3 }
+        }
+        fun shows(minutes: String, kcal: String) = waitUntil("$minutes min, $kcal kcal in the form") { field(1).text == minutes && field(2).text == kcal }
+        start()
+        addExercise()
+        assertNull(find(By.text("Recent")))
+        field(0).text = "Volleyball"
+        field(1).text = "90"
+        field(2).text = "400"
+        click(By.text("Save"))
+        scrollTo(By.text("Volleyball"))
+
+        addExercise()
+        waitFor(By.text("Recent"))
+        click(By.text("90 min · 400 kcal"))
+        shows("90", "400")
+        field(1).text = "45"
+        shows("45", "200")
+        field(2).text = "250"
+        field(1).text = "90"
+        shows("90", "500")
+        // The circled × empties the name.
+        click(By.desc("Clear"))
+        waitUntil("name cleared") { field(0).text.isNullOrEmpty() || field(0).text == "Name" }
+        field(0).text = "Volleyball"
+        click(By.text("Save"))
+        scrollToTop()
+        waitFor(By.text("+900"))
+
+        // Typing the name is enough to start from the latest entry.
+        addExercise()
+        field(0).text = "volleyball"
+        shows("90", "500")
+        field(1).text = "30"
+        shows("30", "167")
     }
 
     /** Manual exercise extends the budget; a goal change shows in the diary; the weekly view totals the week. */

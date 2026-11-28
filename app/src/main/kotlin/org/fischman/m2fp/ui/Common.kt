@@ -19,6 +19,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -86,6 +88,14 @@ fun TabBar(nav: Nav) {
 fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
         suffix = suffix?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+}
+
+/** For a text box's trailing icon: a circled × that empties the box, shown while there is text. */
+@Composable
+fun ClearButton(text: String, onClear: () -> Unit) {
+    if (text.isNotEmpty()) TextButton(onClick = onClear, modifier = Modifier.semantics { contentDescription = "Clear" }) {
+        Text("ⓧ", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** A two-line list row with a trailing value. */

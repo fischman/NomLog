@@ -48,6 +48,14 @@ Still unverified:
 - **8-digit barcodes are looked up two ways** (2026-11-28): the same bars can be an EAN-8 or a UPC-E, and the
   Play services scanner reported a Trader Joe's UPC-E (00757492) as EAN-8. A code read as EAN-8 is looked up as
   it is and then as the UPC-A it expands to as UPC-E (here 007574000092, which the database has).
+- **Learned activities** (X18; user, 2026-11-28): nothing extra is stored. An activity's minutes and calories
+  (and so its kcal per minute) are those of the latest hand-entered entry of that name (by date, then by entry;
+  names compared without regard to case) in the same category. Consequences: editing the calories of an older
+  entry does not change what the next entry starts from, and deleting the only entry forgets the activity.
+  Synced entries are not offered and do not rescale calories when their minutes are edited; copies made with
+  "Copy to" are hand entries and are offered. Auto-set calories are rounded to whole numbers.
+- **Clear button**: the food search box and the name box of a new exercise (it filters the recent activities)
+  have a circled × while they hold text. No other box filters a list.
 - **Backup file** (B4): `Backup.kt`. The user picks a folder (suggested: `Documents/m2fp`) in the system folder
   picker, once per install; the diary shows a card until then. The app holds access to that folder only and
   needs no storage permission (user, 2026-11-28; before that it used "All files access", which found the file

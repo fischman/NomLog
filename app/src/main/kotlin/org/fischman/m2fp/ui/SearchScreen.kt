@@ -105,6 +105,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
             OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                 placeholder = { Text("Search foods") },
+                trailingIcon = { ClearButton(query) { query = ""; focus.requestFocus() } },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus))
             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { scan() }) { Text("Scan barcode") }

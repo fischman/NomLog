@@ -234,6 +234,16 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun exercises(from: LocalDate, to: LocalDate): List<Exercise> =
         exercises("date BETWEEN ? AND ? AND deleted = 0", arrayOf(from.toString(), to.toString()))
 
+    /**
+     * The activities the user entered by hand in a category, one per name (compared without regard to case), each
+     * as its latest entry, latest first. That entry's minutes and calories are what a new entry of the name starts
+     * from.
+     */
+    fun recentActivities(category: Int, limit: Int = 50): List<Exercise> =
+        exercises("source = 'manual' AND deleted = 0 AND category = ?", arrayOf(category.toString()))
+            .sortedWith(compareByDescending<Exercise> { it.date }.thenByDescending { it.id })
+            .distinctBy { it.name.lowercase() }.take(limit)
+
     /** Every entry that came from Health Connect, tombstones included. */
     fun syncedExercises(): List<Exercise> = exercises("hc_id IS NOT NULL", arrayOf())
 

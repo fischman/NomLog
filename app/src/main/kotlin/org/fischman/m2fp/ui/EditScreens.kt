@@ -13,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -82,7 +83,14 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
     }
 }
 
-/** Adds or edits an exercise, and resolves sync conflicts and likely duplicates for it. */
+/**
+ * Adds or edits an exercise, and resolves sync conflicts and likely duplicates for it.
+ *
+ * For an exercise entered by hand, calories follow minutes: once both are known the entry has a rate (kcal per
+ * minute), editing minutes sets calories by it, and editing calories sets the rate. A new entry lists the
+ * activities entered before; picking one, or typing its name, starts from its latest entry's minutes and calories,
+ * and so from its rate.
+ */
 @Composable
 fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     val db = app.userDb
@@ -91,6 +99,35 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     var name by remember { mutableStateOf(e.name) }
     var minutes by remember { mutableStateOf(if (e.minutes > 0) fmt(e.minutes) else "") }
     var kcal by remember { mutableStateOf(if (e.id != 0L) fmt(e.kcal) else "") }
+    val manual = e.hcId == null
+    var rate by remember { mutableStateOf(if (manual && e.id != 0L && e.minutes > 0) e.kcal / e.minutes else null) }
+    val known = remember { if (e.id == 0L) db.recentActivities(e.category) else emptyList() }
+    // Whether the user typed minutes or calories themselves; values taken from an earlier entry may be replaced.
+    var typed by remember { mutableStateOf(false) }
+    fun startFrom(a: Exercise) {
+        minutes = if (a.minutes > 0) fmt(a.minutes) else ""
+        kcal = fmt(a.kcal)
+        rate = if (a.minutes > 0) a.kcal / a.minutes else null
+        typed = false
+    }
+    fun onName(v: String) {
+        name = v
+        if (!typed) known.firstOrNull { it.name.equals(v.trim(), ignoreCase = true) }?.let { startFrom(it) }
+    }
+    fun onMinutes(v: String) {
+        minutes = v
+        typed = true
+        val m = v.toNumber()
+        val r = rate
+        if (manual && r != null && m != null && m > 0) kcal = fmt0(m * r)
+    }
+    fun onKcal(v: String) {
+        kcal = v
+        typed = true
+        val m = minutes.toNumber()
+        val c = v.toNumber()
+        if (manual && m != null && m > 0 && c != null && c >= 0) rate = c / m
+    }
     val pending = e.offered
     val k = kcal.toNumber()
     fun done(change: () -> Unit) { change(); app.changed(); nav.pop() }
@@ -102,10 +139,11 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name, ::onName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                trailingIcon = if (e.id == 0L) ({ ClearButton(name) { onName("") } }) else null)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField("Minutes", minutes, { minutes = it }, Modifier.weight(1f))
-                NumberField("Calories", kcal, { kcal = it }, Modifier.weight(1f))
+                NumberField("Minutes", minutes, ::onMinutes, Modifier.weight(1f))
+                NumberField("Calories", kcal, ::onKcal, Modifier.weight(1f))
             }
             val f = multiplierFor(e, rules)
             if (f != 1.0) Text("Counted × ${fmt(f)} (Settings → Exercise multipliers)", style = MaterialTheme.typography.bodySmall)
@@ -136,6 +174,15 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                 val updated = e.copy(name = name.trim(), minutes = minutes.toNumber() ?: 0.0, kcal = k!!)
                 done { db.saveExercise(if (e.hcId != null && updated != e) updated.copy(edited = true) else updated) }
             }) { Text("Save") }
+            val matches = known.filter { it.name.contains(name.trim(), ignoreCase = true) }
+            if (matches.isNotEmpty()) {
+                Text("Recent", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                for (a in matches) Row(Modifier.fillMaxWidth().clickable { name = a.name; startFrom(a) }.padding(vertical = 8.dp)) {
+                    Text(a.name, Modifier.weight(1f))
+                    Text(listOfNotNull(if (a.minutes > 0) "${fmt0(a.minutes)} min" else null, "${fmt0(a.kcal)} kcal").joinToString(" · "),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
