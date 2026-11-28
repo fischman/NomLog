@@ -58,6 +58,17 @@ Still unverified:
   grew from 104 MB to 109 MB; the app still reads a database built without the columns. User database is
   version 2 (export format version 2; version 1 exports still import). A food copied into the user database
   before this gets the values the next time it is logged from the food database.
+- **More nutrients: measured, not built** (2026-11-28; `tools/fooddb/survey_nutrients.py`, `nutrient_coverage.py`,
+  `nutrient_sizes.py`). The sources give 12.4 million values for the 837,460 foods; 43 nutrients map between
+  Open Food Facts columns (grams) and USDA nutrient ids (unit conversion only; medians agree across sources).
+  Beyond today's 10, only these are given for more than a quarter of foods: sugars 92.5%, fiber 81.3%, iron
+  60.3%, calcium 59.9%, potassium 42.2%, added sugars 34.2%, vitamin D 34.0%, vitamin C 28.6%. Everything else
+  is under 10% overall (under 6% of branded foods) and comes almost only from USDA's 13,500 generic foods.
+  Vitamin A in USDA Branded is mostly in IU (40% of foods), which cannot be converted to µg RAE without knowing
+  the form, so only 5.8% is usable. Added size on the 109 MB database, each measured as a separate table (in
+  the foods row it would be about 4 MB less): those 8 as columns 17 MB; all 33 mapped ones as columns 39 MB, as
+  one row per value 53 MB, as one packed blob per food 18 MB; every value either source gives (330 nutrients,
+  5.3 million values) as rows 67 MB, as blobs 27 MB.
 - **Quantity model** (D7, Q8): a food has one serving (description, optional size in g/ml) and nutrients per
   serving. Quantity is typed as servings or, when the size is known, as g/ml. Database foods with no serving are
   treated as "100 g/ml" and entered by amount; whether such a food is g or ml is not known.
