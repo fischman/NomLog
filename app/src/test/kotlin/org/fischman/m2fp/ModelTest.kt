@@ -28,6 +28,11 @@ class ModelTest {
         assertEquals(16000275287L, barcodeNumber("0016000275287"))
         assertEquals(42100005264L, barcodeNumber("04252614", upcE = true))
         assertNull(barcodeNumber("123"))
+        // Eight digits read as EAN-8 may be a UPC-E: 00757492 is UPC-A 007574000092.
+        assertEquals(listOf(757492L, 7574000092L), barcodeNumbers("00757492"))
+        assertEquals(listOf(7574000092L), barcodeNumbers("00757492", upcE = true))
+        assertEquals(listOf(16000275287L), barcodeNumbers("016000275287"))
+        assertEquals(emptyList<Long>(), barcodeNumbers("123"))
     }
 
     @Test

@@ -268,6 +268,16 @@ fun barcodeNumber(raw: String, upcE: Boolean = false): Long? {
     return if (full.length in 7..14) full.toLongOrNull() else null
 }
 
+/**
+ * The numbers to look a scanned barcode up by, in order. An 8-digit code is ambiguous: the same bars can be an
+ * EAN-8 or a UPC-E, and a scanner may report either, so a code read as EAN-8 is also tried as the UPC-A that it
+ * expands to as UPC-E.
+ */
+fun barcodeNumbers(raw: String, upcE: Boolean = false): List<Long> {
+    val digits = raw.filter { it.isDigit() }
+    return listOfNotNull(barcodeNumber(raw, upcE), if (!upcE && digits.length == 8) barcodeNumber(raw, upcE = true) else null).distinct()
+}
+
 /** Search words: letters and digits only, lower-cased (so FTS operators such as OR cannot be typed). */
 fun searchWords(query: String): List<String> =
     Regex("[\\p{L}\\p{N}]+").findAll(query.lowercase()).map { it.value }.toList()

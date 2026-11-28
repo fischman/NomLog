@@ -33,7 +33,7 @@ import org.fischman.m2fp.MEALS
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Screen
 import org.fischman.m2fp.fmt0
-import org.fischman.m2fp.barcodeNumber
+import org.fischman.m2fp.barcodeNumbers
 import org.fischman.m2fp.searchWords
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -67,8 +67,9 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
             .setBarcodeFormats(Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8).build()
         GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { b ->
-                val n = barcodeNumber(b.rawValue ?: "", upcE = b.format == Barcode.FORMAT_UPC_E)
-                val food = n?.let { db.foodByBarcode(it) ?: app.foodDb.byBarcode(it) }
+                val numbers = barcodeNumbers(b.rawValue ?: "", upcE = b.format == Barcode.FORMAT_UPC_E)
+                val n = numbers.firstOrNull()
+                val food = numbers.firstNotNullOfOrNull { db.foodByBarcode(it) ?: app.foodDb.byBarcode(it) }
                 when {
                     n == null -> message = "Could not read a product barcode (${b.rawValue})"
                     food != null -> choose(food)

@@ -45,6 +45,9 @@ Still unverified:
   button reaches Play services. From 2026-11-27 until this change the app used ZXing with its own Camera2
   screen (CAMERA permission, no Play services); that code and its emulator test (virtual camera) are in git
   history before this change.
+- **8-digit barcodes are looked up two ways** (2026-11-28): the same bars can be an EAN-8 or a UPC-E, and the
+  Play services scanner reported a Trader Joe's UPC-E (00757492) as EAN-8. A code read as EAN-8 is looked up as
+  it is and then as the UPC-A it expands to as UPC-E (here 007574000092, which the database has).
 - **Backup file** (B4): `Backup.kt`. The user picks a folder (suggested: `Documents/m2fp`) in the system folder
   picker, once per install; the diary shows a card until then. The app holds access to that folder only and
   needs no storage permission (user, 2026-11-28; before that it used "All files access", which found the file
