@@ -75,9 +75,5 @@ sys.exit(1 if failures or not done else 0)
 STATUS=$?
 # For a failure, keep the device log: it has the app's crash traces and the tests' step timings.
 [ $STATUS = 0 ] || { mkdir -p build; adb logcat -d -v time > "build/uitest-failure-$TYPE.log"; echo "Device log: build/uitest-failure-$TYPE.log"; }
-# A tap that had to be repeated, a swipe to find something, or an app start that had to be redone is a flake the
-# helpers absorbed: report it.
-RETRIES=$(adb logcat -d -s M2fpUiTest:W | grep -cE 'RETAP|SWIPE|STUCK|KILLED')
-[ "$RETRIES" = 0 ] || { echo "Absorbed retries: $RETRIES"; adb logcat -d -s M2fpUiTest:W | grep -E 'RETAP|SWIPE|STUCK|KILLED' | sed 's/^/  /'; }
 echo "== $TYPE UI tests: $(( $(date +%s) - START ))s wall"
 exit $STATUS

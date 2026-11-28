@@ -49,8 +49,37 @@ class M2fpUiTest {
     private val device = UiDevice.getInstance(instrumentation)
     private val today = LocalDate.now()
 
+    /**
+     * What the helpers had to do a second time during this test: a tap repeated, a swipe to find something, the app
+     * started again. They go on so that the test shows whether a retry was all it took, but a test that needed
+     * one fails: see [failOnRetry].
+     */
+    private val retries = mutableListOf<String>()
+
+    private fun retried(what: String) {
+        Log.w(TAG, "RETRY: $what")
+        retries += what
+    }
+
+    /** Fails a test that passed only with retries, and names the retries of one that failed anyway. */
+    @get:Rule(order = 1)
+    val failOnRetry = org.junit.rules.TestRule { base, _ ->
+        object : org.junit.runners.model.Statement() {
+            override fun evaluate() {
+                retries.clear()
+                try {
+                    base.evaluate()
+                } catch (e: Throwable) {
+                    if (retries.isNotEmpty()) throw AssertionError("Failed after retries (${retries.joinToString("; ")}): $e", e)
+                    throw e
+                }
+                if (retries.isNotEmpty()) throw AssertionError("Passed, but only with retries: " + retries.joinToString("; "))
+            }
+        }
+    }
+
     /** On failure, logs what was on screen; Gradle keeps each test's logcat. */
-    @get:Rule
+    @get:Rule(order = 0)
     val dumpOnFailure = object : TestWatcher() {
         override fun failed(e: Throwable, description: Description) {
             Log.e(TAG, "Screen at failure of ${description.methodName}:")
@@ -456,7 +485,7 @@ class M2fpUiTest {
                 else null
             } ?: throw AssertionError("m2fp did not start\n" + screenText().joinToString("\n"))
             if (!up) {
-                Log.w(TAG, "KILLED at start by the system's clean-up of the old task; starting m2fp again")
+                retried("m2fp was killed as it started, by the system's clean-up of its old task; started it again")
                 return@repeat
             }
             // Now and then (seen once in about 40 runs) the system never marks the splash screen's exit animation
@@ -465,7 +494,7 @@ class M2fpUiTest {
             val t = System.nanoTime()
             press(android.view.KeyEvent.KEYCODE_F12)
             if (System.nanoTime() - t < 2_000_000_000) return
-            Log.w(TAG, "STUCK start animation; starting m2fp again")
+            retried("m2fp's start animation never finished; started it again")
             shell("am force-stop $APP")
         }
         throw AssertionError("m2fp could not be started")
@@ -481,7 +510,7 @@ class M2fpUiTest {
         }
         add.tap()
         if (poll(2_500) { device.findObject(By.text(Pattern.compile("Add to $meal, .*"))) } == null) {
-            Log.w(TAG, "RETAP Add food under $meal")
+            retried("tapped Add food under $meal again")
             // The tap was lost to a list still laying out; the button has not moved.
             add.tap()
             waitFor(By.text(Pattern.compile("Add to $meal, .*")))
@@ -558,7 +587,8 @@ class M2fpUiTest {
 
     /** Scrolls to [sel] and taps it until another app's screen (a system picker) covers m2fp. */
     private fun tapOut(sel: BySelector) {
-        repeat(3) {
+        repeat(3) { n ->
+            if (n > 0) retried("tapped $sel again, waiting to leave m2fp")
             scrollTo(sel).tap()
             if (poll(3_000) { if (device.findObject(By.pkg(APP)) == null) Unit else null } != null) return
         }
@@ -572,7 +602,7 @@ class M2fpUiTest {
     private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 = timed("tapTo $sel -> $expect") { tapTo0(sel, expect, scroll) }
     private fun tapTo0(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 {
         repeat(4) { n ->
-            if (n > 0) Log.w(TAG, "RETAP $sel")
+            if (n > 0) retried("tapped $sel again, waiting for $expect")
             // Wait for the thing to tap; it may be on a screen that is only now appearing.
             (if (scroll) scrollTo(sel) else waitFor(sel)).let { try { it.tap() } catch (e: StaleObjectException) { } }
             poll(2_500) { device.findObject(expect) }?.let { return it }
@@ -580,10 +610,10 @@ class M2fpUiTest {
         throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
     }
 
-    /** Presses a dialog button until the dialog is gone (a tap during its entry animation can be lost). */
-    private fun dismiss(button: String) = waitUntil("dialog closed by $button") {
-        device.findObject(By.text(button))?.tap()
-        device.findObject(By.text(button)) == null
+    /** Presses a dialog button and waits for the dialog to go. */
+    private fun dismiss(button: String) {
+        click(By.text(button))
+        waitGone(By.text(button))
     }
 
     /** Scrolls the screen's list down until [sel] is on screen, clear of the bottom bar, and has stopped moving. */
@@ -601,7 +631,7 @@ class M2fpUiTest {
         }
         repeat(12) {
             settled()?.takeIf { it.visibleBounds.bottom < h * 0.85 && it.visibleBounds.height() > 0 }?.let { return it }
-            Log.w(TAG, "SWIPE for $sel")
+            retried("swiped to find $sel")
             device.swipe(w / 2, (h * 0.7).toInt(), w / 2, (h * 0.4).toInt(), 12)
         }
         throw AssertionError("Not found by scrolling: $sel\n" + screenText().joinToString("\n"))

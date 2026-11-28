@@ -28,7 +28,8 @@ SCAN=1 .headless-local/ui-test.sh         # also the barcode test; emulator star
 ```
 
 The end-to-end tests make the emulator's display 7200 px tall, so that nothing needs scrolling, and turn
-animations off; `ui-test.sh` puts both back when it ends. It also reports any tap the tests had to repeat.
+animations off; `ui-test.sh` puts both back when it ends. A test whose helpers had to retry anything (repeat a tap,
+start the app again) fails, saying what was retried.
 
 User data is kept three ways: in the app, in Android Auto Backup, and in `Documents/m2fp/m2fp-backup.json` on the
 phone (after "All files access" is granted in the app). The file is what survives an uninstall; Auto Backup also
