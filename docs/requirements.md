@@ -86,8 +86,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F12. The app handles a missing or incompatible food database: diary display still works (D4); search and
   barcode lookup report that the database must be pushed.
 - F6. Excluded from Android Auto Backup (see B2).
-- F7. Barcode scan finds a food; the user then enters only the quantity. Scanning works offline and without Google
-  Play services.
+- F7. Barcode scan finds a food; the user then enters only the quantity. Scanning uses the scanner in Google Play
+  services, so that the app needs neither the camera nor the internet permission.
 - F8. Text search finds a food. The search screen has a search box on top and a result list below it; the box
   filters the list as the user types.
 - F9. Search draws from the full database (plus custom foods and saved meals), case-insensitive, using SQLite
@@ -182,7 +182,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   - USDA wins on barcode overlap; 10.7% of overlaps differ by more than 10% in calories;
   - handling of foods with no serving amount (Q8);
   - search ranking is by name length (see todo.md).
-- Q4. **Barcode library.** Decided: ZXing (open source, no Google dependency), see F7.
+- Q4. **Barcode library.** Decided: the Google code scanner in Google Play services, see F7 (ZXing before
+  2026-11-28).
 - Q6. **Strava → Health Connect.** Whether Strava activities reach Health Connect on the user's phone. User to
   check in Health Connect settings.
 - Q7. **Weightlifting scope** (L1). What an entry records; whether it carries calories.

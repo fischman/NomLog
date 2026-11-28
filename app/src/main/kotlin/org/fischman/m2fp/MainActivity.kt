@@ -38,7 +38,6 @@ import org.fischman.m2fp.ui.FoodEditScreen
 import org.fischman.m2fp.ui.MultipliersScreen
 import org.fischman.m2fp.ui.QuantityScreen
 import org.fischman.m2fp.ui.SavedMealsScreen
-import org.fischman.m2fp.ui.ScanScreen
 import org.fischman.m2fp.ui.SearchScreen
 import org.fischman.m2fp.ui.SettingsScreen
 import org.fischman.m2fp.ui.WeekScreen
@@ -56,7 +55,6 @@ sealed interface Screen {
     /** Every nutrient's total for the diary's day. */
     data object DayNutrients : Screen
     data class Search(val date: LocalDate, val meal: Int) : Screen
-    data class Scan(val date: LocalDate, val meal: Int) : Screen
     data class FoodEdit(val food: Food?, val barcode: Long? = null) : Screen
     /** Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. */
     data class Quantity(val food: Food, val servings: Double, val inUnits: Boolean, val entryId: Long?, val date: LocalDate, val meal: Int) : Screen
@@ -144,7 +142,6 @@ private fun Screens(app: App, nav: Nav) {
         Screen.DebugSync -> DebugSyncScreen(app, nav)
         Screen.DayNutrients -> DayNutrientsScreen(app, nav)
         is Screen.Search -> SearchScreen(app, nav, s.date, s.meal)
-        is Screen.Scan -> ScanScreen(app, nav, s.date, s.meal)
         is Screen.FoodEdit -> FoodEditScreen(app, nav, s.food, s.barcode)
         is Screen.Quantity -> QuantityScreen(app, nav, s)
         is Screen.ExerciseEdit -> ExerciseScreen(app, nav, s.exercise)

@@ -479,24 +479,17 @@ class M2fpUiTest {
     }
 
     /**
-     * The camera reads a product barcode and the food it belongs to is logged. Runs only on an emulator whose
-     * virtual camera has been pointed at the test barcode: SCAN=1 .headless-local/ui-test.sh does that.
+     * "Scan barcode" hands over to Google Play services. On the emulator Play services never gets its scanner
+     * module, so the scan itself cannot be tested here; what shows is either its scan screen or its refusal.
      */
     @Test
-    fun scansABarcode() {
-        assumeTrue("No barcode in front of the camera", InstrumentationRegistry.getArguments().getString("barcode") == "1")
-        shell("pm grant $APP android.permission.CAMERA")
-        start(withFoodDb = true)
+    fun scanButtonReachesPlayServices() {
+        start()
         addFoodTo("Breakfast")
         click(By.text("Scan barcode"))
-        waitFor(By.text("Point the camera at the barcode."))
-        // The barcode on uitest/assets/barcode-016000119451.png. Anything else the scanner says is a failure.
-        waitFor(By.text(Pattern.compile("Add to Breakfast|Camera.*|The camera.*|No food with barcode.*|Scanning needs.*")), 20_000)
-        waitFor(By.text("Add to Breakfast"), 1_000)
-        waitFor(By.text("Cheerios Cereal Singlepak"))
-        click(By.text("Save"))
-        waitFor(By.text("Remaining"))
-        waitFor(By.text("Cheerios Cereal Singlepak"))
+        waitUntil("Play services' answer") {
+            find(By.text(Pattern.compile("Scan failed: .*module.*"))) != null || find(By.pkg("com.google.android.gms")) != null
+        }
     }
 
     /**

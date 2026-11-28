@@ -7,8 +7,6 @@
 #   debug (default)   test the debug build
 #   debugRelease      test the minified build
 # With SEED=N in the environment the tests run in an order shuffled by N.
-# With SCAN=1 the barcode test runs too. It needs an emulator started with `-camera-back virtualscene`: the script
-# hangs the test barcode on the virtual room's wall and walks the camera up to it (in half a second).
 #
 # The tests wipe m2fp's data on the device. They need the food database: this script stages
 # tools/fooddb/out/foods.sqlite on the device (in /data/local/tmp) if it is not there yet or has changed.
@@ -33,14 +31,6 @@ install() {  # install APK PACKAGE [flag]
 
 START=$(date +%s)
 ARGS=()
-if [ -n "${SCAN:-}" ]; then
-  # The emulator's recorded walk to the wall with the poster takes 14.6 s; play a copy 30 times as fast.
-  adb emu virtualscene-image wall "$PWD/uitest/assets/barcode-016000119451.png" >/dev/null || exit 1
-  mkdir -p build
-  python3 .headless-local/fast-walk.py "$(dirname "$(command -v emulator)")/resources/macros/Walk_to_image_room" build/walk-to-barcode 30 || exit 1
-  adb emu automation play "$PWD/build/walk-to-barcode" >/dev/null || exit 1
-  ARGS+=(-e barcode 1)
-fi
 ./gradlew -q --console=plain ":app:assemble${TYPE^}" ":uitest:assemble${TYPE^}" || exit 1
 install "app/build/outputs/apk/$TYPE/app-$TYPE.apk" org.fischman.m2fp || exit 1
 install "uitest/build/outputs/apk/$TYPE/uitest-$TYPE.apk" org.fischman.m2fp.uitest -g || exit 1

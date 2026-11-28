@@ -6,9 +6,10 @@
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
 
-    <!-- Barcode scanning. -->
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- The barcode scanner library pulls in Google's telemetry upload libraries, which ask for these. Scanning
+         works without them (tried on a phone, 2026-11-28): the scan itself runs inside Google Play services. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- AndroidX core declares this for Android versions before 13, which this app does not run on. -->
     <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove" />
@@ -23,6 +24,9 @@
         android:icon="@drawable/ic_launcher"
         android:label="m2fp"
         android:theme="@style/AppTheme">
+
+        <!-- Asks Google Play services to fetch its barcode scanner module when the app is installed. -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
 
         <activity
             android:name=".MainActivity"

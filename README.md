@@ -24,7 +24,6 @@ Tests on a running emulator:
 .headless-local/device-test.sh            # database and backup tests, inside the debug app; leave the app's data alone
 .headless-local/ui-test.sh                # end-to-end tests of the debug build; they wipe m2fp's data
 .headless-local/ui-test.sh debugRelease   # ... of the minified build (3 to 7 s a test; debug is slower)
-SCAN=1 .headless-local/ui-test.sh         # also the barcode test; emulator started with -camera-back virtualscene
 ```
 
 The end-to-end tests make the emulator's display 7200 px tall, so that nothing needs scrolling, and turn

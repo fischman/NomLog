@@ -339,8 +339,8 @@ fun AboutScreen(nav: Nav) {
             Text("Trans, polyunsaturated and monounsaturated fat are shown without a target. Many foods do not list " +
                 "them, or cholesterol, so those totals can be undercounts.")
             Text("Software", style = MaterialTheme.typography.titleMedium)
-            Text("Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode reading by ZXing " +
-                "(Apache License 2.0).")
+            Text("Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode scanning by the " +
+                "Google code scanner in Google Play services.")
         }
     }
 }

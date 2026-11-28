@@ -11,8 +11,7 @@ end-to-end tests (`.headless-local/ui-test.sh`): food database pushed over adb a
 meals, copying, manual exercise, goals, weekly view, Health Connect sync (permission grant, first sync, changes,
 calories, multiplier, edit conflict with both answers, forced sync, deletion at the source), Android backup and
 restore of the app through the emulator's local test transport (backup by a test, restore by hand), export/import through the system file picker, the backup file
-(offer, write on leaving the app, restore after `pm clear`), barcode scanning through the emulator's virtual
-camera (`SCAN=1`), and the day's totals of all nutrients.
+(offer, write on leaving the app, restore after `pm clear`), and the day's totals of all nutrients.
 
 By hand on the same emulator:
 
@@ -35,14 +34,17 @@ Still unverified:
   `external/sqlite/dist/Android.bp`). FTS4 has no bm25 ranking, so `build.py` assigns food ids in display order
   (foods with a serving first, then shorter name + brand) and queries return matches in id order. No sorting, so
   short queries are fast. TODO: ranking by something better than name length.
-- **Barcode scanner: ZXing core + the app's own Camera2 screen** (Q4, F7). Nothing leaves the device and Google Play
-  services is not involved; the APK no longer asks for the INTERNET permission. ZXing is the only added dependency
-  (no CameraX). The QR quick-settings tile is no alternative: SystemUI starts the activity named by
-  `config_defaultQrCodeComponent`, on the Google emulator image
-  `com.google.android.gms/.mlkit.barcode.ui.PlatformBarcodeScanningActivityProxy`, without asking for a result. The
-  Play services activity that does return a result (`com.google.android.gms.mlkit.ACTION_SCAN_BARCODE`) is what the
-  play-services-code-scanner library wraps, i.e. what the app used before. Both need a Play services module that is
-  downloaded on demand.
+- **Barcode scanner: Google code scanner in Google Play services** (Q4, F7; user, 2026-11-28).
+  `play-services-code-scanner`; the scan screen runs inside Play services, so the app has no camera code and no
+  camera permission. The library pulls in Google's telemetry upload libraries (`com.google.android.datatransport`),
+  which ask for INTERNET and ACCESS_NETWORK_STATE; both are removed in the manifest. A toy app built the same
+  way (`/work/0-Bridge/scantoy`, no permissions, minified) scanned UPC-A and EAN-8 on the user's phone,
+  2026-11-28. R8 needs a keep rule for ML Kit's component registrars (`app/proguard-rules.pro`), or the first
+  scan crashes. Play services fetches its scanner module on demand; the manifest asks for it at install. The
+  emulator never gets the module, so a scan cannot be tested there: the end-to-end test only checks that the
+  button reaches Play services. From 2026-11-27 until this change the app used ZXing with its own Camera2
+  screen (CAMERA permission, no Play services); that code and its emulator test (virtual camera) are in git
+  history before this change.
 - **Backup file** (B4): `Backup.kt`. The user picks a folder (suggested: `Documents/m2fp`) in the system folder
   picker, once per install; the diary shows a card until then. The app holds access to that folder only and
   needs no storage permission (user, 2026-11-28; before that it used "All files access", which found the file
@@ -94,7 +96,7 @@ Still unverified:
 - **Undo** for deleting a diary entry, exercise, custom food, saved meal or multiplier: a bar with "Undo" for about
   10 seconds; only the latest deletion can be undone. Import > Replace has no undo.
 - **About page** (T13): Settings > About. Open Food Facts is credited in the notice form the ODbL suggests (4.3),
-  USDA in its suggested citation form, ZXing and AndroidX by licence. Not checked against the providers' current
+  USDA in its suggested citation form, AndroidX by licence; the Google code scanner is named. Not checked against the providers' current
   attribution pages.
 - **Saved meals** (C2, Q17) are created from a diary meal (⋮ > Save as meal). They can be renamed and deleted.
   TODO: editing a saved meal's items.
@@ -116,8 +118,8 @@ Still unverified:
   reads every session in that window again and leaves the ordinary sync's token alone. "Copy all" puts it all on
   the clipboard.
 - **Permissions** (checked in the built APK, 2026-11-28): Health Connect read of exercise, active calories and
-  total calories (total is the fallback when a source writes no active calories); camera (barcode scan). No
-  storage permission, no network permission. AndroidX core's app-private permission (for Android before 13) is removed in the manifest.
+  total calories (total is the fallback when a source writes no active calories); nothing else: no camera, storage
+  or network permission. AndroidX core's app-private permission (for Android before 13) is removed in the manifest.
 - **Android backup status**: Android offers an app no query for its last backup. `AutoBackupAgent` (the default
   Auto Backup behaviour plus notes) records when Android collected the data (with database size and quota), a
   failed collection, quota exceeded, and a restore. Whether the upload succeeded is not visible to the app.
@@ -157,8 +159,6 @@ Still unverified:
   wait for animations (10 s per click then), so taps are injected without that wait, each after a wait for the
   thing tapped, and each step into or out of another app's screen waits for that screen to appear or go.
   Last check (2026-11-28): 25 runs in shuffled orders (17 minified, 8 debug), no failure.
-- **Scanner crash fixed** (2026-11-27): closing the scan screen closed the image reader under the camera thread
-  (NullPointerException after a successful scan); the reader is now closed on that thread.
 - **Sync** (2026-11-27): "Sync now" keeps running if Settings is left (it was cancelled, and the cancelled
   calorie read was stored as 0 kcal). A failed calorie read now fails the sync, to be retried, instead of
   recording 0. TODO: a fitness app that writes a session before its calorie records can still leave a 0 kcal

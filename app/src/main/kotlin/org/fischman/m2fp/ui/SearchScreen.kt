@@ -33,7 +33,14 @@ import org.fischman.m2fp.MEALS
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Screen
 import org.fischman.m2fp.fmt0
+import org.fischman.m2fp.barcodeNumber
 import org.fischman.m2fp.searchWords
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.LocalDate
 
 /**
@@ -50,6 +57,38 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     val meals = remember(query, version) { db.savedMeals(query) }
     val focus = remember { FocusRequester() }
     fun choose(f: Food) = nav.push(Screen.Quantity(f, 1.0, false, null, date, meal))
+    val context = LocalContext.current
+    var message by remember { mutableStateOf<String?>(null) }
+    var missingBarcode by remember { mutableStateOf<Long?>(null) }
+
+    /** Opens Google Play services' scan screen and goes on with the food the barcode belongs to. */
+    fun scan() {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8).build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { b ->
+                val n = barcodeNumber(b.rawValue ?: "", upcE = b.format == Barcode.FORMAT_UPC_E)
+                val food = n?.let { db.foodByBarcode(it) ?: app.foodDb.byBarcode(it) }
+                when {
+                    n == null -> message = "Could not read a product barcode (${b.rawValue})"
+                    food != null -> choose(food)
+                    else -> missingBarcode = n
+                }
+            }
+            // Play services fetches its scanner module on first use if it is not there yet, and says so here.
+            .addOnFailureListener { message = "Scan failed: ${it.message}" }
+    }
+
+    message?.let { m ->
+        AlertDialog(onDismissRequest = { message = null }, text = { Text(m) },
+            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } })
+    }
+    missingBarcode?.let { b ->
+        AlertDialog(onDismissRequest = { missingBarcode = null },
+            text = { Text("No food with barcode $b." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}") },
+            confirmButton = { TextButton(onClick = { missingBarcode = null; nav.push(Screen.FoodEdit(null, b)) }) { Text("Create food") } },
+            dismissButton = { TextButton(onClick = { missingBarcode = null; scan() }) { Text("Scan again") } })
+    }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(query) {
@@ -67,7 +106,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                 placeholder = { Text("Search foods") },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus))
             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { nav.push(Screen.Scan(date, meal)) }) { Text("Scan barcode") }
+                OutlinedButton(onClick = { scan() }) { Text("Scan barcode") }
                 OutlinedButton(onClick = { nav.push(Screen.FoodEdit(null)) }) { Text("New food") }
             }
             val known = recents.map { it.key }.toSet()

@@ -34,7 +34,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         // Release code signed with the local key; what .headless/build-and-deploy.sh --release builds.
         create("debugRelease") {
@@ -68,8 +68,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
-    // Barcode decoding, on the device; the camera code is the app's own (ui/ScanScreen.kt).
-    implementation("com.google.zxing:core:3.5.3")
+    // Barcode scanning. The scan screen runs inside Google Play services, so the app has no camera code and needs
+    // no camera permission.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     testImplementation("junit:junit:4.13.2")
     // Robolectric renders the screenshots (ScreenshotTest); the tests proper do not use it.
