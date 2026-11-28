@@ -108,6 +108,7 @@ fun SettingsScreen(app: App, nav: Nav) {
     }
 
     var menu by remember { mutableStateOf(false) }
+    val pickBackupFolder = backupFolderPicker(app)
     Scaffold(topBar = {
         TopBar("Settings", actions = {
             Box {
@@ -151,14 +152,15 @@ fun SettingsScreen(app: App, nav: Nav) {
                 OutlinedButton(onClick = { export.launch("m2fp-${LocalDate.now()}.json") }) { Text("Export") }
                 OutlinedButton(onClick = { pickImport.launch(arrayOf("application/json", "*/*")) }) { Text("Import") }
             }
-            Text(if (app.backupAllowed) "Backup file: ${app.backup.file.path}, written when the app is left. It survives an uninstall " +
-                    "and is restored when it is newer than the data here."
-                else "Backup file: off. With \"All files access\" a copy of all data is kept in ${app.backup.dir.path}, where it " +
+            Text(app.backupFolderName?.let { "Backup folder: $it. A copy of all data (${org.fischman.m2fp.Backup.NAME}) is written there when the app " +
+                    "is left; it survives an uninstall and is restored when it is newer than the data here. After a reinstall, " +
+                    "choose the same folder again." }
+                ?: "Backup folder: none. A copy of all data can be kept in a folder you choose, such as Documents/m2fp, where it " +
                     "survives an uninstall.",
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
             app.backupNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall) }
-            if (!app.backupAllowed) OutlinedButton(onClick = { askForFileAccess(context) }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text("Allow backup file")
+            OutlinedButton(onClick = pickBackupFolder, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text(if (app.backupFolderName == null) "Choose backup folder" else "Change backup folder")
             }
             HorizontalDivider()
             ListRow("About", "Credits and licences", "›") { nav.push(Screen.About) }

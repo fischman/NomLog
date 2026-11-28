@@ -29,11 +29,11 @@ class App : Application() {
     /** Health Connect sync status line. */
     var syncState: String by mutableStateOf("")
 
-    /** Whether the backup file can be written ("All files access" granted), and the last backup error or restore. */
     /** The last deletion, while its undo is on offer. */
     var undo: Undo? by mutableStateOf(null)
 
-    var backupAllowed: Boolean by mutableStateOf(false)
+    /** The name of the folder the backup file goes to, or null while none is chosen; the last backup error or restore. */
+    var backupFolderName: String? by mutableStateOf(null)
     var backupNote: String? by mutableStateOf(null)
 
     override fun onCreate() {
@@ -42,7 +42,7 @@ class App : Application() {
         foodDb = FoodDb(this)
         syncLog = SyncLog(java.io.File(noBackupFilesDir, "sync-log.txt"))
         health = HealthSync(this)
-        backup = Backup(userDb)
+        backup = Backup(userDb, ::backupFolder)
         checkBackup()
     }
 
@@ -60,8 +60,22 @@ class App : Application() {
 
     /** Picks up a backup file that is newer than the data here; see [Backup]. */
     fun checkBackup() {
-        backupAllowed = backup.allowed()
+        backupFolderName = backupFolder()?.label
         backup.restoreIfNewer()?.let { backupNote = it; dataVersion.intValue++ }
+    }
+
+    /** The folder the user picked for the backup file: the one folder this app holds a lasting grant for. */
+    private fun backupFolder(): BackupFolder? =
+        contentResolver.persistedUriPermissions.firstOrNull { it.isReadPermission && it.isWritePermission }?.let { TreeFolder(this, it.uri) }
+
+    /** Takes the folder the user just picked: restores from it if it holds newer data, else writes the data to it. */
+    fun useBackupFolder(tree: android.net.Uri) {
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        for (p in contentResolver.persistedUriPermissions) if (p.uri != tree) contentResolver.releasePersistableUriPermission(p.uri, flags)
+        contentResolver.takePersistableUriPermission(tree, flags)
+        backupNote = null
+        checkBackup()
+        Thread { writeBackup() }.start()
     }
 
     fun writeBackup() {

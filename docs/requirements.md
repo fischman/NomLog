@@ -123,10 +123,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - B2. User data is backed up by Android Auto Backup, so device transfer works. Auto Backup caps at 25 MB per app,
   which is why the food database is excluded (F6).
 - B3. Single user, phone only.
-- B4. No data loss through uninstall and reinstall. A copy of all data (the export JSON) is kept in shared storage
-  (`Documents/m2fp/m2fp-backup.json`), rewritten whenever the app is left after a change, with the last copy of each
+- B4. No data loss through uninstall and reinstall. A copy of all data (the export JSON) is kept in a folder in shared
+  storage that the user picks (`m2fp-backup.json`, suggested folder `Documents/m2fp`), rewritten whenever the app is left after a change, with the last copy of each
   of the 7 previous days it was written on. On start, a backup file newer than the app's data replaces it; that
-  covers a fresh install and an install Android restored an older Auto Backup into.
+  covers a fresh install and an install Android restored an older Auto Backup into. After a reinstall the user
+  picks the folder again; the app asks for no storage permission.
 
 ### Build and technology (T)
 

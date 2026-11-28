@@ -16,7 +16,8 @@ camera (`SCAN=1`), and the day's totals of all nutrients.
 
 By hand on the same emulator:
 
-- Backup file through a real `adb uninstall` + install: restored once "All files access" was granted again.
+- Backup file through a real `adb uninstall` + install: restored once "All files access" was granted again (before the
+  change to a picked folder; not repeated since).
 - Auto Backup (B2) with the local transport (`bmgr backupnow`): data restored on reinstall of a build signed with
   the same key, whether debug or release type; restore refused for the same package signed with another key
   ("Restore manifest signatures do not match installed application").
@@ -42,9 +43,11 @@ Still unverified:
   Play services activity that does return a result (`com.google.android.gms.mlkit.ACTION_SCAN_BARCODE`) is what the
   play-services-code-scanner library wraps, i.e. what the app used before. Both need a Play services module that is
   downloaded on demand.
-- **Backup file** (B4): `Backup.kt`. Needs "All files access" (MANAGE_EXTERNAL_STORAGE), granted in system settings
-  after each install; the diary shows a card until it is. An app cannot read back a file it wrote before a
-  reinstall with any lesser permission, short of asking the user to pick it. Auto Backup stays on, but it cannot
+- **Backup file** (B4): `Backup.kt`. The user picks a folder (suggested: `Documents/m2fp`) in the system folder
+  picker, once per install; the diary shows a card until then. The app holds access to that folder only and
+  needs no storage permission (user, 2026-11-28; before that it used "All files access", which found the file
+  again after a reinstall without a step by the user). Picking a folder that holds newer data restores it;
+  otherwise the data is written there at once. Auto Backup stays on, but it cannot
   meet B4 alone: it runs about daily when idle, charging and on Wi-Fi, the app cannot trigger a restore (Android
   restores once, at install), and Android refuses to restore into an install signed with a different key.
 - **Macro targets follow the exercise-extended budget** (G2, confirmed): carbs/fat/protein targets are
@@ -113,9 +116,8 @@ Still unverified:
   reads every session in that window again and leaves the ordinary sync's token alone. "Copy all" puts it all on
   the clipboard.
 - **Permissions** (checked in the built APK, 2026-11-28): Health Connect read of exercise, active calories and
-  total calories (total is the fallback when a source writes no active calories); camera (barcode scan); "All
-  files access" (the backup file must be readable after a reinstall, which no narrower storage access allows).
-  No network permission. Libraries add only an app-private permission of AndroidX.
+  total calories (total is the fallback when a source writes no active calories); camera (barcode scan). No
+  storage permission, no network permission. Libraries add only an app-private permission of AndroidX.
 - **Android backup status**: Android offers an app no query for its last backup. `AutoBackupAgent` (the default
   Auto Backup behaviour plus notes) records when Android collected the data (with database size and quota), a
   failed collection, quota exceeded, and a restore. Whether the upload succeeded is not visible to the app.
@@ -144,9 +146,9 @@ Still unverified:
   fixture. End to end (`:uitest`, UiAutomator, own APK, `.headless-local/ui-test.sh [debug|debugRelease]`, wipes
   the app's data): every flow through the UI. The database tests left the JVM because Robolectric takes about
   10 s to start; the Robolectric Compose flow tests were dropped, the end-to-end tests cover the same flows.
-- **End-to-end test speed**: a 7200 px tall display instead of scrolling, animations off, one app start per test,
-  data seeded through the backup file where the UI steps are not the point. All waits poll for a condition.
-  Each test takes under 5 s on the minified build and 4 to 8 s on the debug build, which starts and renders
+- **End-to-end test speed**: a 7200 px tall display instead of scrolling, animations off, one app start per test.
+  All waits poll for a condition.
+  Each test takes 2 to 8 s on the minified build and 4 to 10 s on the debug build, which starts and renders
   more slowly.
   A test whose helpers had to retry anything (repeat a tap, start the app again) fails, naming the retry.
   Two emulator quirks are designed around rather than retried. After `pm clear` the app's old task lingers for a

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.fischman.m2fp.App
 import org.fischman.m2fp.AutoBackupStatus
+import org.fischman.m2fp.Backup
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.UserDb
 import java.time.Instant
@@ -60,16 +61,20 @@ private fun androidBackupFacts(app: App): Facts {
 }
 
 private fun backupFileFacts(app: App): Facts {
-    val b = app.backup
-    val out = mutableListOf<Pair<String, String>>()
-    out += "\"All files access\"" to if (b.allowed()) "granted" else "not granted"
-    out += "File" to b.file.path
-    if (b.file.isFile) {
-        out += "Written" to "${time(b.file.lastModified())}; ${size(b.file.length())}"
-        out += "Holds data as of" to (b.fileModified()?.let { time(it) } ?: "unreadable")
-    } else out += "Written" to "no file"
-    val older = b.dir.listFiles { f -> f.name.startsWith("m2fp-backup-") }?.map { it.name.removePrefix("m2fp-backup-").removeSuffix(".json") }?.sorted()
-    out += "Earlier days kept" to (older?.takeIf { it.isNotEmpty() }?.joinToString() ?: "none")
+    val folder = app.backup.folder() ?: return listOf("Folder" to "none chosen")
+    val out = mutableListOf("Folder" to folder.label)
+    try {
+        val files = folder.list()
+        val file = files.firstOrNull { it.name == Backup.NAME }
+        if (file != null) {
+            out += "File" to "${Backup.NAME}, written ${time(file.modified)}; ${size(file.size)}"
+            out += "Holds data as of" to (app.backup.fileModified(folder)?.let { time(it) } ?: "unreadable")
+        } else out += "File" to "none yet"
+        out += "Earlier days kept" to (files.map { it.name }.filter { Backup.DATED.matches(it) }.sorted()
+            .joinToString { it.removePrefix("m2fp-backup-").removeSuffix(".json") }.ifEmpty { "none" })
+    } catch (e: Exception) {
+        out += "Folder cannot be read" to e.toString()
+    }
     app.backupNote?.let { out += "Note" to it }
     return out
 }

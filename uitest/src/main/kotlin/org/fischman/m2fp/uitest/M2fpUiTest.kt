@@ -186,12 +186,8 @@ class M2fpUiTest {
     /** A meal is copied to another day and meal, and copied from the day before. */
     @Test
     fun copiesMealsBetweenDays() {
-        // One custom food, logged for today's breakfast.
-        seed(""""food": [{"id": 1, "name": "Test soup", "serving_desc": "1 bowl", "kcal": 180, "carb": 20, "fat": 0, "protein": 0,
-            "sodium": 600, "custom": 1, "dedupe_key": "soup"}],
-            "entry": [{"date": "$today", "meal": 0, "food_id": 1, "servings": 1}]""")
         start()
-        waitFor(By.text("Test soup"))
+        logTestSoup()
         menu("Breakfast", "Copy to…")
         waitFor(By.text("Copy"))
         // The dialog's own "next day" arrow is the lower of the two on screen.
@@ -503,16 +499,15 @@ class M2fpUiTest {
         waitFor(By.text("Cheerios Cereal Singlepak"))
     }
 
-    /** The backup file is offered, written when the app is left, and brought back after the app's data is lost. */
+    /**
+     * The user picks a backup folder; the backup file is written there when the app is left, brought back after the
+     * app's data is lost once the folder is picked again, and replaced by the next backup.
+     */
     @Test
     fun backupFileBringsDataBack() {
-        start(fileAccess = false)
-        val settings = tapTo(By.text("Allow backup file"), By.text(Pattern.compile("(?i).*all files.*"))).applicationPackage
-        allowFileAccess(true)
-        press(android.view.KeyEvent.KEYCODE_BACK)
-        waitGone(By.pkg(settings))
-        waitFor(By.text("Remaining"))
-        waitGone(By.text("Allow backup file"))
+        shell("mkdir -p $BACKUP_DIR")
+        start()
+        chooseBackupFolder()
 
         tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
         waitUntil("exercise form") { fields().size == 3 }
@@ -528,34 +523,38 @@ class M2fpUiTest {
         // What a reinstall leaves: no app data, and the file.
         stopAndClear()
         start()
-        waitFor(By.text(Pattern.compile("Restored data from .*")))
+        chooseBackupFolder()
+        waitFor(By.text("Restored data from Documents/m2fp/m2fp-backup.json"))
         scrollTo(By.text(name))
+
+        // A second backup replaces the first and leaves nothing else behind.
+        tapTo(By.text(name), By.text("Edit exercise"))
+        field(2).text = "456"
+        click(By.text("Save"))
+        waitFor(By.text("456"))
+        press(android.view.KeyEvent.KEYCODE_HOME)
+        waitUntil("backup file replaced") {
+            shell("cat $BACKUP_DIR/m2fp-backup.json").contains("456") && shell("ls $BACKUP_DIR").trim() == "m2fp-backup.json"
+        }
     }
 
     // ---- driving the app
 
-    /**
-     * Gives m2fp data to start with, as the tables of an export (ExportImport.kt): written as its backup file, which
-     * the app restores when it starts without data.
-     */
-    private fun seed(tables: String) {
-        shell("mkdir -p $BACKUP_DIR")
-        writeFile("$BACKUP_DIR/m2fp-backup.json", """{"format": "m2fp", "version": 2, "modified": 1, "tables": {$tables}}""")
-    }
-
-    /** Starts m2fp on the data it has (none, at the start of a test). */
-    private fun start(withFoodDb: Boolean = false, fileAccess: Boolean = true) {
-        allowFileAccess(fileAccess)
+    private fun start(withFoodDb: Boolean = false) {
         if (withFoodDb) stageFoodDb()
         launch()
     }
 
-    /** "All files access", which the user would grant in system settings. */
-    private fun allowFileAccess(allow: Boolean) {
-        shell("appops set $APP MANAGE_EXTERNAL_STORAGE ${if (allow) "allow" else "default"}")
+    /** Picks Documents/m2fp in the system's folder picker, as the user does once per install. */
+    private fun chooseBackupFolder() {
+        val picker = tapTo(By.text("Choose backup folder"), By.text("m2fp")).applicationPackage
+        tapTo(By.text("m2fp"), By.text(Pattern.compile("(?i)use this folder"))).tap()
+        click(By.text(Pattern.compile("(?i)allow")))
+        waitGone(By.pkg(picker))
+        waitFor(By.text("Remaining"))
+        waitGone(By.text("Choose backup folder"))
     }
 
-    /** Puts the food database where tools/push-fooddb.sh would; `pm clear` removes it with the rest of the app's files. */
     private fun stageFoodDb() {
         shell("mkdir -p /sdcard/Android/data/$APP/files")
         shell("cp $STAGED_DB /sdcard/Android/data/$APP/files/foods.sqlite")
@@ -821,13 +820,6 @@ class M2fpUiTest {
         private fun shell(cmd: String): String = timed("shell $cmd") {
             val fd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)
             android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { it.readBytes().decodeToString() }
-        }
-
-        /** Writes a file as the shell user. (tee, because there is no shell to redirect output.) */
-        private fun writeFile(path: String, text: String) {
-            val (out, input) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommandRw("tee $path")
-            android.os.ParcelFileDescriptor.AutoCloseOutputStream(input).use { it.write(text.toByteArray()) }
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() }
         }
 
         private val downloads get() = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI

@@ -103,10 +103,12 @@ fun ListRow(title: String, subtitle: String, trailing: String = "", warning: Str
     }
 }
 
-/** Opens the system screen where the user grants "All files access", which the backup file needs. */
-fun askForFileAccess(context: android.content.Context) {
-    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-        android.net.Uri.parse("package:${context.packageName}")))
+/** Returns a function that opens the system's folder picker, at Documents, for the backup folder. */
+@Composable
+fun backupFolderPicker(app: org.fischman.m2fp.App): () -> Unit {
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) app.useBackupFolder(uri) }
+    return { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")) }
 }
 
 @Composable

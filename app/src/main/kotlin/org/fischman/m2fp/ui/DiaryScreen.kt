@@ -68,7 +68,7 @@ fun DiaryScreen(app: App, nav: Nav) {
     var saveMeal by remember { mutableStateOf<Int?>(null) }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val pickBackupFolder = backupFolderPicker(app)
     // A new message replaces the one showing, rather than waiting for it to time out.
     fun say(msg: String) { snack.currentSnackbarData?.dismiss(); scope.launch { snack.showSnackbar(msg) } }
 
@@ -104,11 +104,12 @@ fun DiaryScreen(app: App, nav: Nav) {
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
-            if (!app.backupAllowed) item {
+            if (app.backupFolderName == null) item {
                 Card(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
                     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-                        Text("No backup file. Without it, uninstalling the app can lose data.", style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { askForFileAccess(context) }) { Text("Allow backup file") }
+                        Text("No backup folder. Without one, uninstalling the app can lose data. After a reinstall, choose the " +
+                            "folder used before to get the data back.", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = pickBackupFolder) { Text("Choose backup folder") }
                     }
                 }
             }

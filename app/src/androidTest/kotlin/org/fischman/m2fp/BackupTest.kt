@@ -35,10 +35,10 @@ class BackupTest {
     @Test
     fun writesAndRestores() {
         val db = newDb()
-        val backup = Backup(db, dir) { true }
+        val backup = Backup(db) { FileFolder(dir) }
         // Nothing changed yet: nothing to write.
         assertNull(backup.write())
-        assertFalse(backup.file.exists())
+        assertFalse(File(dir, Backup.NAME).exists())
         db.addEntry(day, 0, oats, 2.0, false)
         db.setSetting("hc_token", "t")
         db.modified = 1000
@@ -48,31 +48,31 @@ class BackupTest {
 
         // A reinstall: an empty database takes the backup, minus the Health Connect token.
         val fresh = newDb()
-        assertTrue(Backup(fresh, dir) { true }.restoreIfNewer()!!.startsWith("Restored"))
+        assertTrue(Backup(fresh) { FileFolder(dir) }.restoreIfNewer()!!.startsWith("Restored"))
         assertEquals(listOf("Oats"), fresh.entries(day).map { it.food.name })
         assertEquals(1000L, fresh.modified)
         assertNull(fresh.setting("hc_token"))
 
         // Data older than the backup (an Auto Backup restore) is replaced; newer data is kept and written out.
         val older = newDb().apply { modified = 500 }
-        assertTrue(Backup(older, dir) { true }.restoreIfNewer() != null)
+        assertTrue(Backup(older) { FileFolder(dir) }.restoreIfNewer() != null)
         assertEquals(1, older.entries(day).size)
         val newer = newDb().apply { modified = 2000 }
-        assertNull(Backup(newer, dir) { true }.restoreIfNewer())
+        assertNull(Backup(newer) { FileFolder(dir) }.restoreIfNewer())
         assertEquals(0, newer.entries(day).size)
-        assertNull(Backup(newer, dir) { true }.write())
+        assertNull(Backup(newer) { FileFolder(dir) }.write())
         assertEquals(2000L, backup.fileModified())
     }
 
     @Test
     fun keepsEarlierDays() {
         val db = newDb()
-        val backup = Backup(db, dir) { true }
+        val backup = Backup(db) { FileFolder(dir) }
         for (i in 1..10) {
             db.modified = i.toLong()
             assertNull(backup.write())
             // Pretend each backup was written on an earlier day than the next.
-            backup.file.setLastModified(System.currentTimeMillis() - (11 - i) * 86_400_000L)
+            File(dir, Backup.NAME).setLastModified(System.currentTimeMillis() - (11 - i) * 86_400_000L)
         }
         val names = dir.list()!!.sorted()
         assertEquals(Backup.KEEP + 1, names.size)
@@ -81,9 +81,10 @@ class BackupTest {
     }
 
     @Test
-    fun doesNothingWithoutFileAccess() {
+    fun doesNothingWithoutAFolder() {
         val db = newDb().apply { modified = 5 }
-        assertNull(Backup(db, dir) { false }.write())
+        assertNull(Backup(db) { null }.write())
+        assertNull(Backup(db) { null }.restoreIfNewer())
         assertEquals(emptyList<String>(), dir.list()!!.toList())
     }
 }

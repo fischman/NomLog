@@ -31,8 +31,8 @@ The end-to-end tests make the emulator's display 7200 px tall, so that nothing n
 animations off; `ui-test.sh` puts both back when it ends. A test whose helpers had to retry anything (repeat a tap,
 start the app again) fails, saying what was retried.
 
-User data is kept three ways: in the app, in Android Auto Backup, and in `Documents/m2fp/m2fp-backup.json` on the
-phone (after "All files access" is granted in the app). The file is what survives an uninstall; Auto Backup also
+User data is kept three ways: in the app, in Android Auto Backup, and in `m2fp-backup.json` in a folder on the
+phone that is picked in the app (again after a reinstall). The file is what survives an uninstall; Auto Backup also
 needs the same signing key to restore.
 
 All build types are signed with `keystore/m2fp.keystore` (git-ignored; created with
