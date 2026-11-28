@@ -146,7 +146,10 @@ data class Exercise(
     val edited: Boolean = false,
     /** Tombstone of a synced entry the user deleted, so sync does not bring it back. */
     val deleted: Boolean = false,
-    /** Values from a later sync that differ from the user's edit, awaiting the user's choice: "name\u0001minutes\u0001kcal". */
+    /**
+     * Values from a later sync that differ from the user's edit, awaiting the user's choice: "name\u0001minutes\u0001kcal".
+     * Prefixed with [DECLINED] once the user chose to keep their own, so that the same values are not offered again.
+     */
     val pending: String? = null,
     /** The user confirmed this entry is not a duplicate. */
     val dupOk: Boolean = false,
@@ -161,6 +164,12 @@ fun multiplierFor(e: Exercise, rules: List<Multiplier>): Double {
     }
     return 1.0
 }
+
+const val DECLINED = "\u0002"
+
+/** The synced values (name, minutes, kcal) the user has yet to choose about, if any. */
+val Exercise.offered: List<String>?
+    get() = pending?.takeUnless { it.startsWith(DECLINED) }?.split("\u0001")?.takeIf { it.size == 3 }
 
 /** Entries from different sources whose times overlap are likely the same activity recorded twice. */
 fun likelyDuplicates(a: Exercise, b: Exercise): Boolean =

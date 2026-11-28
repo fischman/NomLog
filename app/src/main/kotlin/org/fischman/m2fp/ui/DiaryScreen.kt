@@ -45,6 +45,7 @@ import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.likelyDuplicates
 import org.fischman.m2fp.multiplierFor
+import org.fischman.m2fp.offered
 
 private val CATEGORY_NAMES = mapOf(CARDIO to "Cardio", WEIGHTS to "Weightlifting")
 
@@ -152,7 +153,7 @@ fun DiaryScreen(app: App, nav: Nav) {
                 items(list, key = { "x${it.id}" }) { e ->
                     val f = multiplierFor(e, rules)
                     val warning = when {
-                        e.pending != null -> "Health Connect has different values. Tap to choose."
+                        e.offered != null -> "Health Connect has different values. Tap to choose."
                         exercises.any { likelyDuplicates(e, it) } -> "Possible duplicate. Tap to choose."
                         else -> null
                     }

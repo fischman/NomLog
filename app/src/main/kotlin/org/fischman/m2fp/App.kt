@@ -15,6 +15,7 @@ class App : Application() {
     lateinit var foodDb: FoodDb
     lateinit var health: HealthSync
     lateinit var backup: Backup
+    lateinit var syncLog: SyncLog
 
     /** For work that must finish even if the screen that started it is left, such as a sync. */
     val scope = kotlinx.coroutines.MainScope()
@@ -39,6 +40,7 @@ class App : Application() {
         super.onCreate()
         userDb = UserDb(this)
         foodDb = FoodDb(this)
+        syncLog = SyncLog(java.io.File(noBackupFilesDir, "sync-log.txt"))
         health = HealthSync(this)
         backup = Backup(userDb)
         checkBackup()

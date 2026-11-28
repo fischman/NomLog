@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.fischman.m2fp.App
+import org.fischman.m2fp.DECLINED
 import org.fischman.m2fp.Exercise
 import org.fischman.m2fp.MEALS
 import org.fischman.m2fp.Nav
@@ -33,6 +34,7 @@ import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.likelyDuplicates
 import org.fischman.m2fp.multiplierFor
+import org.fischman.m2fp.offered
 import org.fischman.m2fp.toNumber
 
 /**
@@ -89,7 +91,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     var name by remember { mutableStateOf(e.name) }
     var minutes by remember { mutableStateOf(if (e.minutes > 0) fmt(e.minutes) else "") }
     var kcal by remember { mutableStateOf(if (e.id != 0L) fmt(e.kcal) else "") }
-    val pending = e.pending?.split("\u0001")?.takeIf { it.size == 3 }
+    val pending = e.offered
     val k = kcal.toNumber()
     fun done(change: () -> Unit) { change(); app.changed(); nav.pop() }
 
@@ -115,7 +117,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                     OutlinedButton(onClick = {
                         done { db.saveExercise(e.copy(name = pending[0], minutes = pending[1].toDouble(), kcal = pending[2].toDouble(), edited = false, pending = null)) }
                     }) { Text("Use synced") }
-                    OutlinedButton(onClick = { done { db.saveExercise(e.copy(pending = null)) } }) { Text("Keep mine") }
+                    OutlinedButton(onClick = { done { db.saveExercise(e.copy(pending = DECLINED + e.pending)) } }) { Text("Keep mine") }
                 }
             }
             if (dupes.isNotEmpty()) {

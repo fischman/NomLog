@@ -266,35 +266,62 @@ class M2fpUiTest {
         waitFor(By.text("Remaining"))
     }
 
-    /**
-     * A session another app wrote to Health Connect appears in the diary with its calories; a multiplier scales it;
-     * a later change at the source to an entry the user edited asks which to keep; deleting it at the source removes it.
-     */
-    @Test
-    fun syncsExerciseFromHealthConnect() {
-        for (p in listOf("READ_EXERCISE", "READ_ACTIVE_CALORIES_BURNED", "READ_TOTAL_CALORIES_BURNED")) {
-            shell("pm grant $APP android.permission.health.$p")
-        }
-        val end = Instant.now().minus(Duration.ofMinutes(5))
-        val start = end.minus(Duration.ofMinutes(30))
-        // Just after midnight the session belongs to yesterday's diary.
-        val yesterday = start.atZone(ZoneId.systemDefault()).toLocalDate() != today
-        fun relaunchOnSessionDay() {
-            shell("am force-stop $APP")
+    /** A running session of half an hour, written to Health Connect as a fitness app would, and m2fp showing it. */
+    private inner class SyncedRun(kcal: Double) {
+        private val end = Instant.now().minus(Duration.ofMinutes(5))
+        private val start = end.minus(Duration.ofMinutes(30))
+        val date: LocalDate = start.atZone(ZoneId.systemDefault()).toLocalDate()
+        private val id: String
+
+        init {
+            for (p in listOf("READ_EXERCISE", "READ_ACTIVE_CALORIES_BURNED", "READ_TOTAL_CALORIES_BURNED")) {
+                shell("pm grant $APP android.permission.health.$p")
+            }
+            deleteOwnHealthRecords() // what an earlier, failed run may have left
+            id = writeSession("Uitest run", start, end, kcal)
+            // The first sync is the one the app does when it opens.
             start()
-            if (yesterday) tapTo(By.text("‹"), By.text("Yesterday"))
+            // Just after midnight the session belongs to yesterday's diary.
+            if (date != today) tapTo(By.text("‹"), By.text("Yesterday"))
+            scrollTo(By.text("Uitest run"))
         }
-        // The first sync is the one the app does when it opens; the later ones are asked for in Settings.
+
+        /** The source app corrects the session's calories. */
+        fun change(kcal: Double) { writeSession("Uitest run", start, end, kcal, id) }
+
         fun syncNow() {
             click(By.text("Settings"))
             click(By.text("Sync now"))
-            click(By.text("Diary"))
-            waitFor(By.text("Remaining"))
         }
-        deleteOwnHealthRecords() // what an earlier, failed run may have left
-        val id = writeSession("Uitest run", start, end, 321.0)
-        relaunchOnSessionDay()
-        scrollTo(By.text("Uitest run"))
+
+        fun edit(kcal: String) {
+            tapTo(By.text("Uitest run"), By.text("Edit exercise"), scroll = true)
+            field(2).text = kcal
+            click(By.text("Save"))
+            scrollTo(By.text("Uitest run"))
+        }
+
+        fun debugSync() {
+            click(By.text("Settings"))
+            tapTo(By.text("⋮"), By.text("Debug sync")).tap()
+            waitFor(By.text("Sync log (newest sync first)"))
+        }
+
+        fun logged(what: String) = waitFor(By.text(Pattern.compile(".*" + Pattern.quote(what) + ".*", Pattern.DOTALL)))
+
+        fun diary() {
+            click(By.text("Diary"))
+            scrollTo(By.text("Uitest run"))
+        }
+    }
+
+    /**
+     * A session another app wrote to Health Connect appears in the diary with its calories; a multiplier scales it;
+     * deleting the session at the source leaves the entry.
+     */
+    @Test
+    fun syncsExerciseFromHealthConnect() {
+        val run = SyncedRun(321.0)
         waitFor(By.text("321"))
         waitFor(By.text(Pattern.compile("30 min · ${Pattern.quote(instrumentation.context.packageName)}")))
 
@@ -307,30 +334,84 @@ class M2fpUiTest {
         click(By.text("Add"))
         waitFor(By.text("type: Running"))
         press(android.view.KeyEvent.KEYCODE_BACK)
-        click(By.text("Diary"))
-        scrollTo(By.text("Uitest run"))
+        run.diary()
         waitFor(By.text("161")) // 321 × 0.5, rounded
         scrollToTop()
         waitFor(By.text("+161"))
 
-        // The user corrects the entry; then the source changes it too.
-        tapTo(By.text("Uitest run"), By.text("Edit exercise"), scroll = true)
-        field(2).text = "300"
-        click(By.text("Save"))
-        scrollTo(By.text("Uitest run"))
-        waitFor(By.text("150"))
-        writeSession("Uitest run", start, end, 500.0, id)
-        syncNow()
-        tapTo(By.text("Health Connect has different values. Tap to choose."),
-            By.text(Pattern.compile("Health Connect now reports: Uitest run, .* min, 500 kcal")), scroll = true)
-        click(By.text("Use synced"))
+        // Deleted at the source: the entry stays. The log tells when the sync has seen the deletion.
+        deleteOwnHealthRecords()
+        run.syncNow()
+        run.debugSync()
+        run.logged("its entry \"Uitest run\" on ${run.date} is kept")
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        run.diary()
+        waitFor(By.text("161"))
+    }
+
+    /**
+     * The source changes a synced entry that the user edited: the entry asks which values to keep. "Keep mine"
+     * holds, also when the session is read again; a further change asks again, and "Use synced" takes it.
+     */
+    @Test
+    fun syncConflictKeepsMineOrUsesSynced() {
+        val run = SyncedRun(300.0)
+        val differs = By.text("Health Connect has different values. Tap to choose.")
+        run.edit("250")
+        waitFor(By.text("250"))
+        run.change(500.0)
+        run.syncNow()
+        click(By.text("Diary"))
+        tapTo(differs, By.text(Pattern.compile("Health Connect now reports: Uitest run, .* min, 500 kcal")), scroll = true)
+        click(By.text("Keep mine"))
         scrollTo(By.text("Uitest run"))
         waitFor(By.text("250"))
+        waitGone(differs)
 
-        deleteOwnHealthRecords()
-        syncNow()
-        waitGone(By.text("Uitest run"))
-        waitFor(By.text("+0"))
+        // Reading the same session again does not bring the question back.
+        run.debugSync()
+        waitFor(By.text("Permission READ_EXERCISE"))
+        click(By.text("Sync last 24 hours"))
+        run.logged("\"Keep mine\" was chosen for these values")
+        run.logged("1 sessions, 0 changed in the diary")
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        run.diary()
+        waitFor(By.text("250"))
+        assertNull(find(differs))
+
+        run.change(700.0)
+        run.syncNow()
+        click(By.text("Diary"))
+        tapTo(differs, By.text(Pattern.compile("Health Connect now reports: Uitest run, .* min, 700 kcal")), scroll = true)
+        click(By.text("Use synced"))
+        scrollTo(By.text("Uitest run"))
+        waitFor(By.text("700"))
+        assertNull(find(differs))
+    }
+
+    /** Android backs the app up (to the emulator's local test transport); the Debug sync screen says when. */
+    @Test
+    fun debugScreenShowsAndroidBackup() {
+        start()
+        val before = LocalDate.now()
+        val done = "Backup finished with result: Success"
+        var result = shell("bmgr backupnow $APP") // Android stops the app for this
+        if (!result.contains(done)) {
+            // The emulator was not set up for it yet. (Not done up front: bmgr takes a second per call.)
+            shell("bmgr enable true")
+            shell("bmgr transport com.android.localtransport/.LocalTransport")
+            result = shell("bmgr backupnow $APP")
+        }
+        assertTrue(result, result.contains(done))
+        launch()
+        click(By.text("Settings"))
+        tapTo(By.text("⋮"), By.text("Debug sync")).tap()
+        waitFor(By.text("Data last collected by Android"))
+        // The date is the one before or after the backup, should midnight fall in between.
+        waitFor(By.text(Pattern.compile("($before|${LocalDate.now()}) \\d\\d:\\d\\d:\\d\\d \\(backup\\); database \\d+\\.\\d kB; quota 25\\.0 MB")))
+        waitFor(By.text("none since this install"))
+        waitFor(By.text("Health Connect"))
+        waitFor(By.text("Sync last 24 hours"))
     }
 
     /** The pages under Settings open, and the week tables cover the kinds of fat. */

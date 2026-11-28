@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(context, name, null, 3) {
+class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 3) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -234,6 +234,9 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
     fun exercises(from: LocalDate, to: LocalDate): List<Exercise> =
         exercises("date BETWEEN ? AND ? AND deleted = 0", arrayOf(from.toString(), to.toString()))
 
+    /** Every entry that came from Health Connect, tombstones included. */
+    fun syncedExercises(): List<Exercise> = exercises("hc_id IS NOT NULL", arrayOf())
+
     fun exerciseByHcId(hcId: String): Exercise? = exercises("hc_id = ?", arrayOf(hcId)).firstOrNull()
 
     fun saveExercise(e: Exercise): Long {
@@ -280,6 +283,7 @@ class UserDb(context: Context, name: String? = "m2fp.db") : SQLiteOpenHelper(con
     val raw: SQLiteDatabase get() = db
 
     companion object {
+        const val NAME = "m2fp.db"
         const val FOOD_COLS = "f.id, f.name, f.brand, f.serving_desc, f.serving_amount, f.serving_unit, f.kcal, f.carb, " +
             "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol, f.more"
         const val EXERCISE_COLS = "id, date, category, name, minutes, kcal, source, type, hc_id, start_ms, end_ms, edited, " +

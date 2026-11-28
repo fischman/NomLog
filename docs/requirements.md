@@ -45,6 +45,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - X14. The app shows sync state (in progress, done, failed) on open.
 - X13. If a sync would change an entry the user edited or deleted, the user is asked, with all reasonable
   resolutions offered.
+- X16. An entry stays in the diary until the user deletes it, also when its session is deleted in Health Connect.
+- X17. A debug screen shows the state of sync and of backups and a log of what sync did, and can sync the last N
+  hours again (N configurable, default 24).
 - X8. Each exercise category offers "copy from yesterday" and "copy to", as D5 and D6.
 
 ### Goals (G)

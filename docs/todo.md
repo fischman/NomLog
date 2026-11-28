@@ -9,7 +9,8 @@ Android 17 (API 37) Google APIs emulator, last run 2026-11-28, debug and minifie
 end-to-end tests (`.headless-local/ui-test.sh`): food database pushed over adb and read by the app, FTS4 search on Android's SQLite
 (results about 220 ms after typing, including the 100 ms debounce), logging and editing foods, custom foods, saved
 meals, copying, manual exercise, goals, weekly view, Health Connect sync (permission grant, first sync, changes,
-calories, multiplier, edit conflict, deletion), export/import through the system file picker, the backup file
+calories, multiplier, edit conflict with both answers, forced sync, deletion at the source), Android backup and
+restore of the app through the emulator's local test transport (backup by a test, restore by hand), export/import through the system file picker, the backup file
 (offer, write on leaving the app, restore after `pm clear`), barcode scanning through the emulator's virtual
 camera (`SCAN=1`), and the day's totals of all nutrients.
 
@@ -99,8 +100,25 @@ Still unverified:
 - **Exercise multipliers** (X6, Q13): rules keyed by activity name, source (app package) or type; name beats
   source beats type; they apply to manual entries too (source `manual`). Default × 1.
 - **Sync conflicts** (X13): if Health Connect changes a session the user edited, the entry shows a warning and
-  offers "Use synced" / "Keep mine". A synced entry the user deleted stays deleted. A session deleted in Health
-  Connect is removed from the diary.
+  offers "Use synced" / "Keep mine". "Keep mine" is remembered for those values, so reading the session again
+  (forced sync, expired token) does not ask again; different values do. A synced entry the user deleted stays
+  deleted.
+- **Entries outlive their source** (user, 2026-11-28): a session deleted in Health Connect keeps its diary entry,
+  edited or not. Consequence: a source app that replaces a session by deleting it and writing a new one leaves two
+  entries (same source, so not flagged as duplicates); the user deletes one.
+- **Debug sync screen** (user, 2026-11-28): Settings → ⋮ → Debug sync. Shows Health Connect availability,
+  permissions, last result, last successful sync, token, counts of synced entries; Android backup; the backup
+  file; a log of what each sync saw (sessions with ids, calorie records read, what was done; deletions; errors),
+  400 lines, in no-backup storage; syncs that found nothing are not logged. "Sync last N hours" (default 24)
+  reads every session in that window again and leaves the ordinary sync's token alone. "Copy all" puts it all on
+  the clipboard.
+- **Permissions** (checked in the built APK, 2026-11-28): Health Connect read of exercise, active calories and
+  total calories (total is the fallback when a source writes no active calories); camera (barcode scan); "All
+  files access" (the backup file must be readable after a reinstall, which no narrower storage access allows).
+  No network permission. Libraries add only an app-private permission of AndroidX.
+- **Android backup status**: Android offers an app no query for its last backup. `AutoBackupAgent` (the default
+  Auto Backup behaviour plus notes) records when Android collected the data (with database size and quota), a
+  failed collection, quota exceeded, and a restore. Whether the upload succeeded is not visible to the app.
 - **Duplicates** (X11): two entries from different sources with overlapping times are flagged; the user picks
   "Keep both" or "Keep only this".
 - **Weightlifting** (X2, L1): the data model has a category for it and synced strength sessions show in their

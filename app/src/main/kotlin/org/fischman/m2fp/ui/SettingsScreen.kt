@@ -107,7 +107,17 @@ fun SettingsScreen(app: App, nav: Nav) {
             confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } })
     }
 
-    Scaffold(topBar = { TopBar("Settings") }, bottomBar = { TabBar(nav) }) { pad ->
+    var menu by remember { mutableStateOf(false) }
+    Scaffold(topBar = {
+        TopBar("Settings", actions = {
+            Box {
+                TextButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Debug sync") }, onClick = { menu = false; nav.push(Screen.DebugSync) })
+                }
+            }
+        })
+    }, bottomBar = { TabBar(nav) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
             SectionTitle("Goals")
             GoalEditor(app, version)

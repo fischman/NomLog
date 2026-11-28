@@ -23,7 +23,7 @@ Tests on a running emulator:
 ```sh
 .headless-local/device-test.sh            # database and backup tests, inside the debug app; leave the app's data alone
 .headless-local/ui-test.sh                # end-to-end tests of the debug build; they wipe m2fp's data
-.headless-local/ui-test.sh debugRelease   # ... of the minified build (each test under 5 s; debug is slower)
+.headless-local/ui-test.sh debugRelease   # ... of the minified build (3 to 7 s a test; debug is slower)
 SCAN=1 .headless-local/ui-test.sh         # also the barcode test; emulator started with -camera-back virtualscene
 ```
 
