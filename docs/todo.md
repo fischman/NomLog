@@ -5,13 +5,13 @@ them freely. Requirement ids refer to [requirements.md](requirements.md).
 
 ## Verified on an emulator, not on a phone
 
-Android 17 (API 37) Google APIs emulator, 2026-11-27, debug and minified builds, by the `:uitest` end-to-end tests
-(`.headless-local/ui-test.sh`): food database pushed over adb and read by the app, FTS4 search on Android's SQLite
+Android 17 (API 37) Google APIs emulator, last run 2026-11-28, debug and minified builds, by the `:uitest`
+end-to-end tests (`.headless-local/ui-test.sh`): food database pushed over adb and read by the app, FTS4 search on Android's SQLite
 (results about 220 ms after typing, including the 100 ms debounce), logging and editing foods, custom foods, saved
 meals, copying, manual exercise, goals, weekly view, Health Connect sync (permission grant, first sync, changes,
 calories, multiplier, edit conflict, deletion), export/import through the system file picker, the backup file
-(offer, write on leaving the app, restore after `pm clear`), and barcode scanning through the emulator's virtual
-camera (`SCAN=1`).
+(offer, write on leaving the app, restore after `pm clear`), barcode scanning through the emulator's virtual
+camera (`SCAN=1`), and the day's totals of all nutrients.
 
 By hand on the same emulator:
 
@@ -32,7 +32,7 @@ Still unverified:
 - **Search index: FTS4, not FTS5.** Android's platform SQLite is built with FTS3/4 only (checked in AOSP's
   `external/sqlite/dist/Android.bp`). FTS4 has no bm25 ranking, so `build.py` assigns food ids in display order
   (foods with a serving first, then shorter name + brand) and queries return matches in id order. No sorting, so
-  short queries are fast. Database: 103.7 MB. TODO: ranking by something better than name length.
+  short queries are fast. TODO: ranking by something better than name length.
 - **Barcode scanner: ZXing core + the app's own Camera2 screen** (Q4, F7). Nothing leaves the device and Google Play
   services is not involved; the APK no longer asks for the INTERNET permission. ZXing is the only added dependency
   (no CameraX). The QR quick-settings tile is no alternative: SystemUI starts the activity named by
@@ -54,18 +54,17 @@ Still unverified:
   fat and cholesterol are stored per food and totalled per day and week. Limits for saturated fat (% of
   calories, follows the exercise-extended budget) and cholesterol; none for the others. Share of the 837,460
   database foods that give each: saturated 87.8%, trans 58.3%, polyunsaturated 9.1%, monounsaturated 9.2%,
-  cholesterol 65.1%; a food that does not give one counts as 0, so totals can be undercounts. Food database
-  grew from 104 MB to 109 MB; the app still reads a database built without the columns. User database is
-  version 2 (export format version 2; version 1 exports still import). A food copied into the user database
-  before this gets the values the next time it is logged from the food database.
+  cholesterol 65.1%; a food that does not give one counts as 0, so totals can be undercounts. They came with
+  user database version 2 and export format version 2. A food copied into the user database before this gets
+  the values the next time it is logged from the food database.
 - **43 nutrients carried** (2026-11-28): the food database stores each food's nutrients as one packed blob
   (`pack()` in `tools/fooddb/build.py`: a bit mask of which are given, then a varint per given value), listed by
-  its `nutrients` table. 111.1 MB, 2.0 MB more than with ten nutrients as columns, since packing shrank those
-  too. Negative source values are dropped as not given. The app rejects a database of the older format. The 33
+  its `nutrients` table. The database is 111.1 MB: 2.0 MB more than with ten nutrients as columns (109.0 MB),
+  since packing shrank those too. Negative source values are dropped as not given. The app rejects a database of the older format. The 33
   beyond the ten tracked ones are kept per food (user database version 3, column `more`; export version 3), shown
   with a food's quantity and in Diary > All nutrients with how many of the day's entries list each. They have no
   targets, are not in the week tables, and cannot be typed for a custom food. A food logged before this gets
-  them the next time it is logged from the food database.
+  them the next time it is logged from the food database. Older exports (versions 1 and 2) still import.
 - **More nutrients: the measurements behind that** (2026-11-28; `tools/fooddb/survey_nutrients.py`, `nutrient_coverage.py`,
   `nutrient_sizes.py`). The sources give 12.4 million values for the 837,460 foods; 43 nutrients map between
   Open Food Facts columns (grams) and USDA nutrient ids (unit conversion only; medians agree across sources).
@@ -73,14 +72,17 @@ Still unverified:
   60.3%, calcium 59.9%, potassium 42.2%, added sugars 34.2%, vitamin D 34.0%, vitamin C 28.6%. Everything else
   is under 10% overall (under 6% of branded foods) and comes almost only from USDA's 13,500 generic foods.
   Vitamin A in USDA Branded is mostly in IU (40% of foods), which cannot be converted to µg RAE without knowing
-  the form, so only 5.8% is usable. Added size on the 109 MB database, each measured as a separate table (in
-  the foods row it would be about 4 MB less): those 8 as columns 17 MB; all 33 mapped ones as columns 39 MB, as
+  the form, so only 5.8% is usable. Estimates made before building, of the size added to the then 109 MB
+  database, each measured as a separate table beside the ten nutrient columns: those 8 as columns 17 MB; all 33 mapped ones as columns 39 MB, as
   one row per value 53 MB, as one packed blob per food 18 MB; every value either source gives (330 nutrients,
-  5.3 million values) as rows 67 MB, as blobs 27 MB.
+  5.3 million values) as rows 67 MB, as blobs 27 MB. What was built (previous entry) packs the ten columns into
+  the blob as well, which is why it cost 2 MB and not 18.
 - **Quantity model** (D7, Q8): a food has one serving (description, optional size in g/ml) and nutrients per
   serving. Quantity is typed as servings or, when the size is known, as g/ml. Database foods with no serving are
   treated as "100 g/ml" and entered by amount; whether such a food is g or ml is not known.
-- **Missing nutrient values** in the food database are treated as 0. TODO: show "unknown" instead.
+- **Missing nutrient values**: for calories, the macros, sodium, the fat kinds and cholesterol, a value the food
+  database does not give is treated as 0. TODO: show "unknown" instead. The 33 other nutrients are simply absent
+  from a food that does not give them, and All nutrients says how many entries count towards each total.
 - **Logged foods are copied into the user database** (D4), which also provides recents (F10) and what saved
   meals point at. Food-database ids are never stored.
 - **Editing a custom food changes past diary entries that use it.** Deleting one hides it; the diary keeps it.
@@ -111,8 +113,9 @@ Still unverified:
   Sunday by default.
 - **Import merge rules** (E3, Q9): foods match by content; diary entries, exercises and saved meals that already
   exist are skipped; existing goals, settings and multipliers win.
-- **Quantity and exercise editors are full screens, not dialogs.** A dialog containing a text field never goes
-  idle under Robolectric, which made the main flow untestable.
+- **Quantity and exercise editors are full screens, not dialogs.** Chosen when the UI flows were tested under
+  Robolectric, where a dialog containing a text field never went idle. Those tests are gone (see the test
+  tiers below), so this is now only a layout choice.
 - **minSdk 37, compile SDK 37.1** (T11). `.headless` installs platform 37.1 (local commit, not pushed).
 - **Calories for a synced session are summed from the source app's records**, not taken from Health Connect's
   aggregation: that only counts apps in its data-source priority list, and otherwise returned a resting-burn
@@ -148,10 +151,11 @@ Still unverified:
 
 - TODO (reconsider later): **bundle SQLite to get FTS5.** `androidx.sqlite:sqlite-bundled` 2.7.1 ships an arm64
   library (1.3 MB) compiled with FTS5 (checked with `strings`: `ENABLE_FTS5`). Gain: the food database shrinks
-  from about 104 MB to about 84 MB (8 MB FTS5 index with `detail=none, columnsize=0` instead of the 28 MB FTS4
-  one), and bm25 ranking becomes available. No speed gain: results already come in precomputed id order. Cost:
-  one dependency, `FoodDb.kt` moves to the androidx.sqlite driver API, and the Robolectric tests need the JVM
-  build of the library. Left on FTS4 for now (decided 2026-11-26).
+  by about 20 MB, from 111 MB (an 8 MB FTS5 index with `detail=none, columnsize=0` instead of the 28 MB FTS4
+  one, both measured 2026-11-26), and bm25 ranking becomes available. No speed gain: results already come in
+  precomputed id order. Cost: one dependency, `FoodDb.kt` moves to the androidx.sqlite driver API, and the
+  screenshot renderer (Robolectric) needs the JVM build of the library. Left on FTS4 for now (decided
+  2026-11-26).
 
 - TODO: MyFitnessPal history import (L3): offline converter to the export JSON format (`ExportImport.kt`).
 - TODO: weight tracking from Health Connect (L2).
