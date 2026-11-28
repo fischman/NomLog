@@ -108,10 +108,13 @@ Still unverified:
   data seeded through the backup file where the UI steps are not the point. All waits poll for a condition.
   Each test takes under 5 s on the minified build and 4 to 8 s on the debug build, which starts and renders
   more slowly.
-  Two emulator quirks are detected at app start and answered by starting the app again; the test then goes on but is failed, like any test whose helpers had to
-  retry something, so that a retry cannot go unnoticed: the system's clean-up after `pm clear` killing the freshly started app, and a splash
-  animation the system never marks as finished (injected taps then wait 5 s each). Last check: 25 runs in
-  shuffled orders (15 minified, 10 debug), no failure, neither quirk.
+  A test whose helpers had to retry anything (repeat a tap, start the app again) fails, naming the retry.
+  Two emulator quirks are designed around rather than retried. After `pm clear` the app's old task lingers for a
+  moment and its removal kills any process of the app then alive, so a start waits for the old task to be gone.
+  About 1 app start in 40 the system never marks the splash animation as finished, and UiAutomator's clicks
+  wait for animations (10 s per click then), so taps are injected without that wait, each after a wait for the
+  thing tapped, and each step into or out of another app's screen waits for that screen to appear or go.
+  Last check (2026-11-28): 25 runs in shuffled orders (17 minified, 8 debug), no failure.
 - **Scanner crash fixed** (2026-11-27): closing the scan screen closed the image reader under the camera thread
   (NullPointerException after a successful scan); the reader is now closed on that thread.
 - **Sync** (2026-11-27): "Sync now" keeps running if Settings is left (it was cancelled, and the cancelled
