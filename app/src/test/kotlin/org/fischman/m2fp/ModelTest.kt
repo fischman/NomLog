@@ -124,4 +124,18 @@ class ModelTest {
         assertEquals("3", fmtSmall(3.0))
         assertEquals("12.3", fmtSmall(12.34))
     }
+
+    @Test
+    fun namesInCapitalsBecomeTitleCase() {
+        assertEquals("Tuna Salad, Tuna", properCase("TUNA SALAD, TUNA"))
+        assertEquals("Trader Joe's", properCase("TRADER JOE'S"))
+        assertEquals("100% Real Ice Cream, Strawberry", properCase("100% REAL ICE CREAM, STRAWBERRY"))
+        assertEquals("Chopped in Natural Juices Pork and Pork Skin", properCase("CHOPPED IN NATURAL JUICES PORK AND PORK SKIN"))
+        assertEquals("The Bar 12oz (Mint/Lime)", properCase("THE BAR 12OZ (MINT/LIME)"))
+        // Anything with a lower-case letter is left alone, as is text without letters.
+        assertEquals("Cheerios Cereal", properCase("Cheerios Cereal"))
+        assertEquals("iPhone CASE", properCase("iPhone CASE"))
+        assertEquals("100%", properCase("100%"))
+        assertEquals("", properCase(""))
+    }
 }

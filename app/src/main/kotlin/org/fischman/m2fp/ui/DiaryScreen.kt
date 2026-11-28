@@ -62,7 +62,6 @@ fun DiaryScreen(app: App, nav: Nav) {
     val burned = exercises.sumOf { it.kcal * multiplierFor(it, rules) }
     val targets = goal.targets(burned)
 
-    var picking by remember { mutableStateOf(false) }
     var copyMeal by remember { mutableStateOf<Int?>(null) }
     var copyCategory by remember { mutableStateOf<Int?>(null) }
     var saveMeal by remember { mutableStateOf<Int?>(null) }
@@ -72,7 +71,6 @@ fun DiaryScreen(app: App, nav: Nav) {
     // A new message replaces the one showing, rather than waiting for it to time out.
     fun say(msg: String) { snack.currentSnackbarData?.dismiss(); scope.launch { snack.showSnackbar(msg) } }
 
-    if (picking) DayPickerDialog(day, { picking = false }) { app.day = it }
     copyMeal?.let { m ->
         CopyToDialog("Copy ${MEALS[m]} to", withMeal = true, date = day, meal = m, onDismiss = { copyMeal = null }) { d, toMeal ->
             val n = db.copyMeal(day, m, d, toMeal); app.changed()
@@ -96,7 +94,7 @@ fun DiaryScreen(app: App, nav: Nav) {
         topBar = {
             TopBar(dayLabel(day), actions = {
                 TextButton(onClick = { app.day = day.minusDays(1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
-                TextButton(onClick = { picking = true }) { Text(day.format(DAY_FORMAT)) }
+                CalendarButton(day) { app.day = it }
                 TextButton(onClick = { app.day = day.plusDays(1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
             })
         },

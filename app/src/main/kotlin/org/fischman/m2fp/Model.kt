@@ -278,6 +278,28 @@ fun barcodeNumbers(raw: String, upcE: Boolean = false): List<Long> {
     return listOfNotNull(barcodeNumber(raw, upcE), if (!upcE && digits.length == 8) barcodeNumber(raw, upcE = true) else null).distinct()
 }
 
+private val SMALL_WORDS = setOf("a", "an", "and", "for", "in", "of", "or", "the", "to", "with")
+
+/**
+ * A food or brand name that came in capitals throughout (as most of USDA's do), in title case: "TUNA SALAD, TUNA"
+ * becomes "Tuna Salad, Tuna". Names with any lower-case letter are left as they are.
+ */
+fun properCase(s: String): String {
+    if (s.none { it.isLetter() } || s.any { it.isLowerCase() }) return s
+    val out = StringBuilder(s.length)
+    // A word is a run of letters, digits and apostrophes ("JOE'S", "12OZ"); its first character is capitalised.
+    var start = 0
+    while (start < s.length) {
+        var end = start
+        while (end < s.length && (s[end].isLetterOrDigit() || s[end] == '\'' || s[end] == '’')) end++
+        if (end == start) { out.append(s[start]); start++; continue }
+        val word = s.substring(start, end).lowercase()
+        out.append(if (start > 0 && word in SMALL_WORDS) word else word.replaceFirstChar { it.uppercase() })
+        start = end
+    }
+    return out.toString()
+}
+
 /** Search words: letters and digits only, lower-cased (so FTS operators such as OR cannot be typed). */
 fun searchWords(query: String): List<String> =
     Regex("[\\p{L}\\p{N}]+").findAll(query.lowercase()).map { it.value }.toList()

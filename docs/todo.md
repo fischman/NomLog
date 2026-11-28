@@ -54,6 +54,27 @@ Still unverified:
   entry does not change what the next entry starts from, and deleting the only entry forgets the activity.
   Synced entries are not offered and do not rescale calories when their minutes are edited; copies made with
   "Copy to" are hand entries and are offered. Auto-set calories are rounded to whole numbers.
+- **Calendar button** (user, 2026-11-28): the diary's top bar has a calendar icon between the arrows in place of
+  the date (the title names the day). The weekly view has the same icon in place of "This week": the day picked
+  becomes the last day of the week shown, and weeks stay aligned to that weekday until the app is restarted or
+  "Week ends on" is changed in Settings. The calendar opens on the last day of the week shown.
+- **Weekly view counts only days with food logged** (user, 2026-11-28): other days are grey, whatever exercise
+  they have, and are left out of the total and the average, as future days are. A future day is grey even if
+  food is logged on it. With no day counting, the average row is absent.
+- **Names in capitals** (user, 2026-11-28): 45% of food names and 32% of brands in the food database are in
+  capitals throughout (94% of USDA Branded names). The app title-cases such a name when it reads it
+  (`properCase`: small words stay lower-case; a name with any lower-case letter is left alone), so the database
+  file needs no rebuild or re-push. Abbreviations suffer ("BBQ" becomes "Bbq"). User DB version 4 renames foods
+  copied earlier the same way, so that logging one again does not make a second copy; custom foods are not
+  touched. An import or backup file written before the change keeps its capitals.
+- **How fast the sources change** (measured 2026-11-28 on the files of 2026-11-26): Open Food Facts gained 7,000
+  to 15,000 US products with a name and calories per month over the last year (1 to 2% of its 861,000) and
+  changed 10,000 to 26,000 per month. USDA Branded has 465,622 US barcodes, of which 250 to 2,700 per month
+  carry a date in the last year (under 0.6% a month). A product missing at a scan can be created on the spot.
+- **End-to-end tests wait out closing windows**: after the file or folder picker closes, its window can stay on
+  top for a moment after it has left the accessibility tree, and the system then drops a tap on the app under it
+  ("untrusted touch due to occlusion"; seen once in about 25 runs). `waitLeft` also waits until the other app's
+  windows have no surface.
 - **Clear button**: the food search box and the name box of a new exercise (it filters the recent activities)
   have a circled × while they hold text. No other box filters a list.
 - **Backup file** (B4): `Backup.kt`. The user picks a folder (suggested: `Documents/m2fp`) in the system folder

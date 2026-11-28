@@ -76,6 +76,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - W1. Shows target and actual net calories for the week.
 - W2. Shows macros against goals for the week.
 - W3. The day the week ends on is user-configurable.
+- W4. A day picked in the weekly view's calendar becomes the last day of the week shown; that alignment lasts
+  until the app is restarted.
+- W5. Days without food logged are greyed out and do not count in the week's total and average.
+- D7. The diary's top bar has previous/next arrows and a calendar icon that opens a month calendar to jump to a day.
 
 ### Food database (F)
 

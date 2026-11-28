@@ -86,6 +86,11 @@ class DbTest {
                 "VALUES(7, ?, ?, ?, 39, ?, ?, ?, ?, ?, ?)", arrayOf<Any>(cheerios.name, cheerios.brand, cheerios.servingDesc,
                 cheerios.per.kcal, cheerios.per.carb, cheerios.per.fat, cheerios.per.protein, cheerios.per.sodium, cheerios.key))
             old.execSQL("INSERT INTO entry(date, meal, food_id, servings) VALUES(?, 0, 7, 1)", arrayOf<Any>(day.toString()))
+            // A food copied while the food database still gave names in capitals, and a custom food typed that way.
+            val ale = Food(name = "GINGER ALE", brand = "BOOTS BEVERAGES", servingDesc = "1 can", per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0))
+            for ((id, custom) in listOf(8 to 0, 9 to 1)) old.execSQL("INSERT INTO food(id, name, brand, serving_desc, kcal, carb, fat, protein, " +
+                "sodium, custom, last_used, dedupe_key) VALUES(?, ?, ?, ?, 140, 35, 0, 0, 40, ?, ?, ?)",
+                arrayOf<Any>(id, ale.name, ale.brand, ale.servingDesc, custom, id, ale.key + if (custom == 1) "c" else ""))
             old.version = 1
         }
         UserDb(app, "v1.db").use { up ->
@@ -96,6 +101,10 @@ class DbTest {
             assertEquals(listOf(7L, 7L), up.entries(day).map { it.food.id })
             assertEquals(1.3 * 0.39 * 2, up.foodTotals(day, day).getValue(day).satFat, 1e-9)
             assertEquals(3.6 * 0.39, up.entries(day).first().food.per.more.getValue(Nutrient.SUGARS), 1e-9)
+            // The copied food has the name the food database gives now, and is found as that food; the custom one is untouched.
+            assertEquals(listOf("GINGER ALE" to "BOOTS BEVERAGES", "Ginger Ale" to "Boots Beverages"),
+                up.recentFoods("ginger").map { it.name to it.brand })
+            assertEquals(8L, up.internFood(Food(name = "Ginger Ale", brand = "Boots Beverages", servingDesc = "1 can", per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0))))
         }
         app.deleteDatabase("v1.db")
     }

@@ -18,6 +18,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +92,17 @@ fun TabBar(nav: Nav) {
 fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
         suffix = suffix?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+}
+
+/** A calendar icon that opens the month calendar to pick a day. */
+@Composable
+fun CalendarButton(day: LocalDate, onPick: (LocalDate) -> Unit) {
+    var picking by remember { mutableStateOf(false) }
+    if (picking) DayPickerDialog(day, { picking = false }, onPick)
+    IconButton(onClick = { picking = true }) {
+        Icon(Icons.Filled.DateRange, contentDescription = "Pick a date",
+            tint = MaterialTheme.colorScheme.primary)
+    }
 }
 
 /** For a text box's trailing icon: a circled × that empties the box, shown while there is text. */

@@ -82,9 +82,16 @@ class App : Application() {
         backup.write()?.let { backupNote = it }
     }
 
+    /**
+     * The day the weekly view's weeks end on when the user picked a week by its last day there. Not stored: the
+     * next start of the app goes back to [weekEndDay].
+     */
+    var pickedWeekEnd: DayOfWeek? by mutableStateOf(null)
+
     var weekEndDay: DayOfWeek
         get() = userDb.setting("week_end_day")?.toIntOrNull()?.let { DayOfWeek.of(it) } ?: DayOfWeek.SUNDAY
         set(v) {
+            pickedWeekEnd = null
             userDb.setSetting("week_end_day", v.value.toString())
             changed()
         }

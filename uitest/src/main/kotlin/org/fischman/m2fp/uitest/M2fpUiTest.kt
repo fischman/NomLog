@@ -184,6 +184,11 @@ class M2fpUiTest {
         waitFor(By.text("Remaining"))
         waitUntil("two entries") { device.findObjects(By.text("Test soup")).size == 2 }
         waitFor(By.text("−360"))
+
+        // The week: today is the only day with food, so the total and the average are today's.
+        click(By.text("Week"))
+        waitFor(By.text("Average"))
+        waitUntil("360 kcal for today, total and average") { device.findObjects(By.text("360")).size == 3 }
     }
 
     /** A meal is copied to another day and meal, and copied from the day before. */
@@ -303,9 +308,32 @@ class M2fpUiTest {
 
         click(By.text("Week"))
         waitFor(By.text("Total"))
-        waitFor(By.text("Average"))
-        // Net calories for today: no food, 400 burned.
+
+        // A day picked in the calendar (here the one it opens on, today) becomes the last day of the week shown,
+        // and the arrows keep that alignment.
+        val short = DateTimeFormatter.ofPattern("MMM d")
+        fun week(end: LocalDate) = By.text("${end.minusDays(6).format(short)} – ${end.format(short)}")
+        // The calendar opens on the month of the week's last day (weeks end on Sunday by default). Pick a day of
+        // that month that is still in today's week or just after it.
+        val sunday = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
+        val end = if (sunday.dayOfMonth > 1) sunday.minusDays(1) else sunday.plusDays(1)
+        tapTo(By.desc("Pick a date"), By.text("OK"))
+        click(By.text(Pattern.compile("(Today, )?" + Pattern.quote(end.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy"))))))
+        click(By.text("OK"))
+        waitFor(week(end))
+        click(By.text("‹"))
+        waitFor(week(end.minusDays(7)))
+        click(By.text("›"))
+        waitFor(week(end))
+        // The diary has the same calendar; the week keeps its alignment meanwhile.
+        click(By.text("Diary"))
+        tapTo(By.desc("Pick a date"), By.text("Cancel")).tap()
+        waitFor(By.text("Today"))
+        click(By.text("Week"))
+        waitFor(week(end))
+        // Net calories for today: no food, 400 burned. A day without food does not count, so there is no average.
         waitFor(By.text("-400"))
+        assertNull(find(By.text("Average")))
         click(By.text(today.format(DateTimeFormatter.ofPattern("EEE d"))))
         waitFor(By.text("Remaining"))
     }
@@ -591,7 +619,7 @@ class M2fpUiTest {
         val picker = tapTo(By.text("Choose backup folder"), By.text("m2fp")).applicationPackage
         tapTo(By.text("m2fp"), By.text(Pattern.compile("(?i)use this folder"))).tap()
         click(By.text(Pattern.compile("(?i)allow")))
-        waitGone(By.pkg(picker))
+        waitLeft(picker)
         waitFor(By.text("Remaining"))
         waitGone(By.text("Choose backup folder"))
     }
@@ -626,7 +654,7 @@ class M2fpUiTest {
             } ?: throw AssertionError("m2fp did not start\n" + screenText().joinToString("\n"))
             if (up) {
                 // The home screen may still be closing behind the app's first frame.
-                waitGone(By.pkg(device.launcherPackageName))
+                waitLeft(device.launcherPackageName)
                 return
             }
             retried("m2fp's process died as it started; started it again")
@@ -698,13 +726,25 @@ class M2fpUiTest {
     private fun click(o: UiObject2) = o.tap()
 
     /**
+     * Waits until another app's screen is gone: out of the accessibility tree, and its windows without a surface.
+     * A window that is closing stays on top for a moment after it has left the tree, and the system drops a
+     * touch on a window under it ("untrusted touch due to occlusion").
+     */
+    private fun waitLeft(pkg: String) {
+        waitGone(By.pkg(pkg))
+        waitUntil("$pkg's windows closed") {
+            shell("dumpsys window windows").split("\n  Window #").none { it.substringBefore('\n').contains("$pkg/") && it.contains("mHasSurface=true") }
+        }
+    }
+
+    /**
      * Taps something in another app's screen (the system file picker) that closes that screen, and waits until
      * the screen is gone: a tap meant for m2fp while it is still closing would go nowhere.
      */
     private fun tapAndLeave(o: UiObject2) {
         val other = o.applicationPackage
         o.tap()
-        waitGone(By.pkg(other))
+        waitLeft(other)
     }
 
     /**

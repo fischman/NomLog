@@ -70,11 +70,14 @@ class FoodDb(private val context: Context, /** For tests: the one file to use. *
         val qty = if (c.isNull(2)) null else c.getDouble(2) / 10
         val unit = if (c.isNull(3) || c.getInt(3) == 0) "g" else "ml"
         val per100 = unpackNutrients(c.getBlob(5), keys, scales)
+        // Much of the database is in capitals throughout.
+        val name = properCase(c.getString(0))
+        val brand = properCase(c.getString(1) ?: "")
         return if (qty == null || qty <= 0) {
-            Food(name = c.getString(0), brand = c.getString(1) ?: "", servingDesc = "100 g/ml", servingAmount = 100.0,
+            Food(name = name, brand = brand, servingDesc = "100 g/ml", servingAmount = 100.0,
                 servingUnit = unit, per = per100, per100 = true)
         } else {
-            Food(name = c.getString(0), brand = c.getString(1) ?: "", servingDesc = c.getString(4) ?: "${fmt(qty)} $unit",
+            Food(name = name, brand = brand, servingDesc = c.getString(4) ?: "${fmt(qty)} $unit",
                 servingAmount = qty, servingUnit = unit, per = per100 * (qty / 100))
         }
     }

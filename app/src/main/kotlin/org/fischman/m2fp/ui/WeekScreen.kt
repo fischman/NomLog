@@ -36,14 +36,17 @@ private val SHORT: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d")
 private val DOW: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d")
 
 /**
- * The week containing the diary's day. Per day: net calories (food minus exercise) against the calorie goal, and
- * macros against that day's targets. Days in the future are left out of the totals.
+ * The week containing the diary's day; weeks end on the day set in Settings, or on the weekday of a day picked in
+ * the calendar here. Per day: net calories (food minus exercise) against the calorie goal, and
+ * macros against that day's targets. Days in the future and days without food logged are grey and left out of the
+ * totals.
  */
 @Composable
 fun WeekScreen(app: App, nav: Nav) {
     val version = app.dataVersion.intValue
     val db = app.userDb
-    val days = remember(app.day, version) { weekOf(app.day, app.weekEndDay) }
+    val weekEnd = app.pickedWeekEnd ?: app.weekEndDay
+    val days = remember(app.day, weekEnd, version) { weekOf(app.day, weekEnd) }
     val food = remember(days, version) { db.foodTotals(days.first(), days.last()) }
     val rules = remember(version) { db.multipliers() }
     val burned = remember(days, version) {
@@ -55,7 +58,8 @@ fun WeekScreen(app: App, nav: Nav) {
         topBar = {
             TopBar("${days.first().format(SHORT)} – ${days.last().format(SHORT)}", actions = {
                 TextButton(onClick = { app.day = app.day.minusDays(7) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
-                TextButton(onClick = { app.day = today }) { Text("This week") }
+                // The week shown becomes the seven days ending on the picked day, and stays aligned so.
+                CalendarButton(days.last()) { app.pickedWeekEnd = it.dayOfWeek; app.day = it }
                 TextButton(onClick = { app.day = app.day.plusDays(7) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
             })
         },
@@ -70,7 +74,9 @@ fun WeekScreen(app: App, nav: Nav) {
                 val eaten = food[d] ?: Nutrients()
                 Triple(d, eaten.copy(kcal = eaten.kcal - ex), goal.targets(ex).copy(kcal = goal.kcal))
             }
-            val counted = rows.filter { it.first <= today }
+            // A day without food logged is taken as not tracked, whatever exercise it has.
+            fun counts(d: LocalDate) = d <= today && d in food
+            val counted = rows.filter { counts(it.first) }
             val actual = counted.fold(Nutrients()) { a, r -> a + r.second }
             val target = counted.fold(Nutrients()) { a, r -> a + r.third }
             for (columns in listOf(MACROS, FATS)) {
@@ -78,7 +84,7 @@ fun WeekScreen(app: App, nav: Nav) {
                 HorizontalDivider()
                 for ((d, net, t) in rows) {
                     Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.tab(Screen.Diary) }) {
-                        Cells(columns, d.format(DOW), net, t, dim = d > today, bold = d == app.day)
+                        Cells(columns, d.format(DOW), net, t, dim = !counts(d), bold = d == app.day)
                     }
                     HorizontalDivider()
                 }
@@ -87,7 +93,8 @@ fun WeekScreen(app: App, nav: Nav) {
                     val f = 1.0 / counted.size
                     Row(Modifier.fillMaxWidth()) { Cells(columns, "Average", actual * f, target * f) }
                 }
-                Text(if (columns === MACROS) "Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg."
+                Text(if (columns === MACROS) "Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg. " +
+                        "Days without food logged are grey and are left out of the total and the average."
                     else "Kinds of fat in g; cholesterol in mg. Trans, polyunsaturated and monounsaturated fat have no target. " +
                         "Foods that do not list a value count as 0.",
                     Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -123,15 +130,17 @@ private fun RowScope.Cells(columns: List<Col>, label: String, a: Nutrients, t: N
 
 @Composable
 private fun RowScope.Cell(top: String, bottom: String?, weight: Float, dim: Boolean = false, bold: Boolean = false, over: Boolean = false) {
+    // A dimmed row (a day that does not count) is grey throughout, at the strength of disabled text.
+    val grey = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     val color = when {
+        dim -> grey
         over -> MaterialTheme.colorScheme.error
-        dim -> MaterialTheme.colorScheme.onSurfaceVariant
         else -> Color.Unspecified
     }
     Column(Modifier.weight(weight).padding(horizontal = 4.dp, vertical = 6.dp)) {
         Text(top, Modifier.fillMaxWidth(), textAlign = if (bottom == null && weight > 1f) TextAlign.Start else TextAlign.End,
             style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else null, color = color, maxLines = 1)
         if (bottom != null) Text(bottom, Modifier.fillMaxWidth(), textAlign = TextAlign.End,
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            style = MaterialTheme.typography.labelSmall, color = if (dim) grey else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }

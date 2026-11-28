@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 3) {
+class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 4) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -19,6 +19,25 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) for (sql in V2) db.execSQL(sql)
         if (oldVersion < 3) db.execSQL(V3)
+        if (oldVersion < 4) properCaseFoods(db)
+    }
+
+    /**
+     * Version 4: foods copied from the food database while it still gave names in capitals get the names it gives
+     * now (see [properCase]), so that they look the same and are found as the same food when logged again.
+     */
+    private fun properCaseFoods(db: SQLiteDatabase) {
+        val rows = db.rawQuery("SELECT id, name, brand, dedupe_key FROM food WHERE custom = 0", null).use { c ->
+            List(c.count) { c.moveToPosition(it); listOf(c.getString(0), c.getString(1), c.getString(2), c.getString(3)) }
+        }
+        for ((id, name, brand, key) in rows) {
+            val newName = properCase(name)
+            val newBrand = properCase(brand)
+            if (newName == name && newBrand == brand) continue
+            // The key starts with the name and the brand (Food.key).
+            val newKey = if (key.startsWith("$name\u0001$brand\u0001")) "$newName\u0001$newBrand\u0001" + key.substring(name.length + brand.length + 2) else key
+            db.execSQL("UPDATE food SET name = ?, brand = ?, dedupe_key = ? WHERE id = ?", arrayOf<Any>(newName, newBrand, newKey, id))
+        }
     }
 
     // ---- settings
