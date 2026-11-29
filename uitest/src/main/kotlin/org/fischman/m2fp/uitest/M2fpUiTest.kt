@@ -232,8 +232,9 @@ class M2fpUiTest {
         assertEquals("150", field(4).text)
         waitFor(By.text("Also: Fiber 4 g"))
         click(By.text("Save"))
-        waitFor(By.text("Add to Breakfast, Today"))
-        tapTo(By.text("Label oats"), By.text("150 kcal"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text("Label oats"))
+        waitFor(By.text("−150"))
     }
 
     /** A food whose serving is "1.5 cups" takes an amount in cups, and the diary entry keeps it in cups. */
@@ -246,9 +247,12 @@ class M2fpUiTest {
         field(0).text = "Test cereal"
         field(2).text = "1.5 cups"
         field(4).text = "150"
+        // Saving a food made from a meal's search also logs one serving of it there.
         click(By.text("Save"))
-        waitFor(By.text("Add to Breakfast, Today"))
-        tapTo(By.text("Test cereal"), By.text("150 kcal"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text("−150"))
+        tapTo(By.text("Test cereal"), By.text("Edit entry"))
+        waitFor(By.text("150 kcal"))
 
         // Tapping into the amount selects it, so a typed digit replaces it.
         field(0).tap()
@@ -330,12 +334,10 @@ class M2fpUiTest {
         field(8).text = "600"
         field(9).text = "3"
         field(13).text = "15"
-        click(By.text("Save"))
-        // It is listed before anything is typed.
-        waitFor(By.text("Add to Breakfast, Today"))
-        tapTo(By.text("Test soup"), By.text("180 kcal"))
+        // Saving it also logs one serving.
         click(By.text("Save"))
         waitFor(By.text("Remaining"))
+        waitFor(By.text("Test soup"))
     }
 
     /**

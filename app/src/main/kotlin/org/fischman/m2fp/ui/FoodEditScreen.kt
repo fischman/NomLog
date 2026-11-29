@@ -30,6 +30,7 @@ import org.fischman.m2fp.App
 import org.fischman.m2fp.Food
 import org.fischman.m2fp.FoodJson
 import org.fischman.m2fp.Nav
+import org.fischman.m2fp.Screen
 import org.fischman.m2fp.Nutrients
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.toNumber
@@ -37,9 +38,12 @@ import org.fischman.m2fp.toNumber
 /**
  * Creates or edits a custom food. Values are per serving, as on a food label. A new food can be filled in from
  * photos of its package: the camera button sends them to Claude (see [LabelPhotos]), and its JSON answer is pasted.
+ * Opened from a meal's search, a new food is also logged to that meal, one serving, and the diary shown.
  */
 @Composable
-fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
+fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
+    val food = s.food
+    val barcode = s.barcode
     val context = LocalContext.current
     val photos = remember { LabelPhotos(context) }
     var pasteError by remember { mutableStateOf<String?>(null) }
@@ -124,15 +128,22 @@ fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
             if (more.isNotEmpty()) Text("Also: " + moreLine(Nutrients(more = more)), style = MaterialTheme.typography.bodySmall)
             code?.let { Text("Barcode $it") }
             Button(enabled = valid, onClick = {
-                app.userDb.saveCustomFood(Food(
+                val saved = Food(
                     id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),
                     servingAmount = amount.toNumber()?.takeIf { it > 0 }, servingUnit = unit,
                     per = Nutrients(k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0,
                         sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0, chol.toNumber() ?: 0.0,
                         more),
-                    custom = true, barcode = code))
-                app.changed()
-                nav.pop()
+                    custom = true, barcode = code)
+                val id = app.userDb.saveCustomFood(saved)
+                if (food == null && s.date != null && s.meal != null) {
+                    app.userDb.addEntry(s.date, s.meal, saved.copy(id = id), 1.0)
+                    app.changed()
+                    nav.home()
+                } else {
+                    app.changed()
+                    nav.pop()
+                }
             }) { Text("Save") }
         }
     }

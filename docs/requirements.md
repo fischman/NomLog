@@ -134,6 +134,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   for a JSON description (schema in FoodJson) to the Claude app, or through the share sheet if it is not
   installed. The prompt also goes to the clipboard. The user copies Claude's JSON, comes back, and pastes it:
   the form is filled in for review before saving, including other nutrients and a barcode Claude read.
+- C6. A new food made from a meal's search ("New food", or "Create food" for an unknown barcode) is also
+  logged to that meal, one serving, when saved, and the diary is shown. One made from Settings > My foods is not.
 - C2. The user can create saved meals: named combinations of foods and quantities.
 - C4. Logging a saved meal inserts its foods as separate entries.
 - C3. Custom foods and saved meals are user data (backed up, exported), not part of the food database file.

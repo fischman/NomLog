@@ -95,7 +95,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     missingBarcode?.let { b ->
         AlertDialog(onDismissRequest = { missingBarcode = null },
             text = { Text("No food with barcode $b." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}") },
-            confirmButton = { TextButton(onClick = { missingBarcode = null; nav.push(Screen.FoodEdit(null, b)) }) { Text("Create food") } },
+            confirmButton = { TextButton(onClick = { missingBarcode = null; nav.push(Screen.FoodEdit(null, b, date, meal)) }) { Text("Create food") } },
             dismissButton = { TextButton(onClick = { missingBarcode = null; scan() }) { Text("Scan again") } })
     }
 
@@ -117,7 +117,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus))
             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { scan() }) { Text("Scan barcode") }
-                OutlinedButton(onClick = { nav.push(Screen.FoodEdit(null)) }) { Text("New food") }
+                OutlinedButton(onClick = { nav.push(Screen.FoodEdit(null, date = date, meal = meal)) }) { Text("New food") }
             }
             val known = recents.map { it.key }.toSet()
             val fromDb = dbFoods.filter { it.key !in known }

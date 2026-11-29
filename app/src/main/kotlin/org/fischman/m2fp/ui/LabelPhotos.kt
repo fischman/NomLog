@@ -21,7 +21,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
@@ -99,8 +101,9 @@ fun LabelPhotoButton(photos: LabelPhotos) {
     }
     if (asking) AlertDialog(onDismissRequest = {}, title = { Text("${photos.photos.size} photo" + if (photos.photos.size == 1) "" else "s") },
         text = {
-            Text("Take another (the name and the nutrition label are often on different sides), or send them to Claude, " +
-                "with a request to describe the food as JSON. Then copy its JSON and come back here to paste it.")
+            Text("Take another (the name and the nutrition label are often on different sides), or send them to Claude. " +
+                "Sending also copies a request to describe the food as JSON: paste it into Claude's message. Then copy " +
+                "Claude's JSON and come back here to paste it.")
         },
         confirmButton = { TextButton(onClick = { asking = false; photos.send() }) { Text("Send") } },
         dismissButton = {
@@ -111,7 +114,8 @@ fun LabelPhotoButton(photos: LabelPhotos) {
 
 /** A camera: a body with a raised top and a lens. */
 private val CameraIcon: ImageVector = materialIcon(name = "m2fp.Camera") {
-    path(pathFillType = PathFillType.EvenOdd) {
+    // A path has no fill unless given one; the Icon tints this black.
+    path(fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd) {
         moveTo(9f, 3f); lineTo(15f, 3f); lineTo(17f, 5f); lineTo(20f, 5f)
         curveTo(21.1f, 5f, 22f, 5.9f, 22f, 7f); lineTo(22f, 19f)
         curveTo(22f, 20.1f, 21.1f, 21f, 20f, 21f); lineTo(4f, 21f)

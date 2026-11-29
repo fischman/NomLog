@@ -64,7 +64,8 @@ sealed interface Screen {
     /** Every nutrient's total for the diary's day. */
     data object DayNutrients : Screen
     data class Search(val date: LocalDate, val meal: Int) : Screen
-    data class FoodEdit(val food: Food?, val barcode: Long? = null) : Screen
+    /** A new food opened from a meal's search ([date], [meal]) is also logged there when saved. */
+    data class FoodEdit(val food: Food?, val barcode: Long? = null, val date: LocalDate? = null, val meal: Int? = null) : Screen
     /** Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. */
     data class Quantity(val food: Food, val servings: Double, val unit: Int, val entryId: Long?, val date: LocalDate, val meal: Int) : Screen
     data class ExerciseEdit(val exercise: Exercise) : Screen
@@ -177,7 +178,7 @@ private fun Screens(app: App, nav: Nav) {
         Screen.DebugSync -> DebugSyncScreen(app, nav)
         Screen.DayNutrients -> DayNutrientsScreen(app, nav)
         is Screen.Search -> SearchScreen(app, nav, s.date, s.meal)
-        is Screen.FoodEdit -> FoodEditScreen(app, nav, s.food, s.barcode)
+        is Screen.FoodEdit -> FoodEditScreen(app, nav, s)
         is Screen.Quantity -> QuantityScreen(app, nav, s)
         is Screen.ExerciseEdit -> ExerciseScreen(app, nav, s.exercise)
     }

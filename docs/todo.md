@@ -213,9 +213,10 @@ Still unverified:
   (Robolectric) cannot load native code, so it reads its fixture with androidx.sqlite's framework driver.
 - **Food from label photos** (C5, 2026-11-29). Verified on the emulator: the camera app's capture, two photos,
   the share sheet with both images and the prompt, and pasting a JSON answer. Not verified: the Claude app as
-  the target (not on the emulator; package `com.anthropic.claude` assumed), whether it takes the prompt text
-  along with the images, and whether a share can start an incognito chat (no known way; the user switches).
+  the target on the emulator (not installed there), and whether a share can start an incognito chat (no known way; the user switches).
   The photos and the screen's state are lost if Android kills the app while the camera or Claude is open.
+  On the phone (2026-11-29): two photos went straight to the Claude app and its JSON parsed; Claude dropped the
+  prompt text that came with the images, so the user pastes the prompt from the clipboard (the dialog says so).
 - **Test-only dependencies**: JUnit, AndroidX Test, and for the screenshot renderer Robolectric and Compose UI
   test. They are not in the APK.
 
