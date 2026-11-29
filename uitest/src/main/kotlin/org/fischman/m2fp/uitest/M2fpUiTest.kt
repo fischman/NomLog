@@ -219,6 +219,17 @@ class M2fpUiTest {
         assertEquals("0.85", field(0).text)
         waitFor(By.text("cups"))
         waitFor(By.text("85 kcal"))
+
+        // Among recent foods it is listed with that amount, and picking it starts from it.
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        addFoodTo("Lunch")
+        waitFor(By.text("Add to Lunch, Today"))
+        waitFor(By.text("85"))
+        tapTo(By.text("0.85 cups"), By.text("85 kcal"))
+        assertEquals("0.85", field(0).text)
+        click(By.text("Save"))
+        waitFor(By.text("−170"))
     }
 
     /** A meal is copied to another day and meal, and copied from the day before. */

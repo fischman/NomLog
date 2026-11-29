@@ -140,6 +140,12 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             words.map { "%$it%" }.toTypedArray()).use { c -> List(c.count) { c.moveToPosition(it); food(c) } }
     }
 
+    /** For each food ever logged and still in the diary, its latest entry's servings and unit code (see [Measure]). */
+    fun lastAmounts(): Map<Long, Pair<Double, Int>> =
+        db.rawQuery("SELECT food_id, servings, in_units FROM entry WHERE id IN (SELECT max(id) FROM entry GROUP BY food_id)", null).use { c ->
+            buildMap { while (c.moveToNext()) put(c.getLong(0), c.getDouble(1) to c.getInt(2)) }
+        }
+
     fun foodByBarcode(barcode: Long): Food? =
         db.rawQuery("SELECT $FOOD_COLS FROM food f WHERE f.barcode = ? AND f.hidden = 0 ORDER BY f.last_used DESC LIMIT 1",
             arrayOf(barcode.toString())).use { if (it.moveToFirst()) food(it) else null }

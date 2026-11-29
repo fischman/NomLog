@@ -110,6 +110,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   "serving" of exactly 100 g/ml with no household description counts as per-100, not as a serving.
 - F15. A number typed in the search box matches exactly (not as a prefix), and also matches the calorie figure shown for a food (per serving, or per
   100 g/ml when it has no serving size).
+- F16. A recent food is listed with the amount of its latest diary entry (and that amount's calories), and picking
+  it starts from that amount in the unit it was entered in. A food never logged starts from one serving.
 - F11. Before anything is typed, the list shows recent foods. With no history either, any set of foods will do.
 
 ### Custom foods and saved meals (C)

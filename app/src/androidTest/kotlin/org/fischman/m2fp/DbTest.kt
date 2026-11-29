@@ -167,6 +167,8 @@ class DbTest {
         db.deleteEntry(entries[1].id)
         assertEquals(300.0 + 280.0, db.foodTotals(day, day).getValue(day).kcal, 0.5)
         assertEquals(listOf("Cheerios Cereal", "Oats"), db.recentFoods("").map { it.name })
+        // Each food's latest entry gives the amount it is offered with next time.
+        assertEquals(listOf(2.0 to IN_SERVINGS, 0.5 to IN_WEIGHT), db.recentFoods("").map { db.lastAmounts()[it.id] })
         assertEquals(listOf("Oats"), db.recentFoods("oa 150").map { it.name })
     }
 

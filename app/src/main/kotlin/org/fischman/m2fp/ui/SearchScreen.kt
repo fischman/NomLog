@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.fischman.m2fp.App
+import org.fischman.m2fp.Entry
 import org.fischman.m2fp.Food
 import org.fischman.m2fp.IN_SERVINGS
 import org.fischman.m2fp.MEALS
@@ -45,7 +46,8 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.LocalDate
 
 /**
- * Picks a food for a meal. Before anything is typed the list shows saved meals and recently used foods; typing
+ * Picks a food for a meal. Before anything is typed the list shows saved meals and recently used foods, each with
+ * the amount of its latest diary entry, which is also what picking it starts from; typing
  * filters those and adds food-database matches below them.
  */
 @Composable
@@ -57,7 +59,10 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     val recents = remember(query, version) { db.recentFoods(query, 30) }
     val meals = remember(query, version) { db.savedMeals(query) }
     val focus = remember { FocusRequester() }
-    fun choose(f: Food) = nav.push(Screen.Quantity(f, 1.0, IN_SERVINGS, null, date, meal))
+    // A food logged before starts from the amount, and the unit, of its latest entry; any other from one serving.
+    val last = remember(version) { db.lastAmounts() }
+    fun amount(f: Food) = last[f.id] ?: (1.0 to IN_SERVINGS)
+    fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal)) }
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     var missingBarcode by remember { mutableStateOf<Long?>(null) }
@@ -122,7 +127,11 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                     }
                 }
                 if (recents.isNotEmpty()) item { SectionTitle(if (query.isBlank()) "Recent" else "Recent and my foods") }
-                items(recents, key = { "r${it.id}" }) { f -> FoodRow(f) { choose(f) } }
+                items(recents, key = { "r${it.id}" }) { f ->
+                    val e = amount(f).let { (servings, unit) -> Entry(date = date, meal = meal, food = f, servings = servings, unit = unit) }
+                    ListRow(f.name, listOf(f.brand, if (f.id in last) e.quantityText else f.servingDesc).filter { it.isNotEmpty() }.joinToString(" · "),
+                        fmt0(e.nutrients.kcal)) { choose(f) }
+                }
                 if (query.isNotBlank()) {
                     item { SectionTitle("Food database") }
                     if (!app.foodDb.available) item {
