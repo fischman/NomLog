@@ -1,6 +1,7 @@
 package org.fischman.m2fp.uitest
 
 import android.util.Log
+import android.view.KeyEvent
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -204,6 +205,15 @@ class M2fpUiTest {
         click(By.text("Save"))
         waitFor(By.text("Add to Breakfast, Today"))
         tapTo(By.text("Test cereal"), By.text("150 kcal"))
+
+        // Tapping into the amount selects it, so a typed digit replaces it.
+        field(0).tap()
+        device.waitForIdle()
+        device.pressKeyCode(KeyEvent.KEYCODE_2)
+        waitUntil("the typed digit alone") { field(0).text == "2" }
+        waitFor(By.text("300 kcal"))
+        field(0).text = "1"
+        waitFor(By.text("150 kcal"))
 
         // Picking the unit restates the amount in it: one serving is 1.5 cups.
         tapTo(By.text("servings"), By.text("cups")).tap()

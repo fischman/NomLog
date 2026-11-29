@@ -35,6 +35,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,9 +100,18 @@ fun Modifier.swipe(next: () -> Unit, previous: () -> Unit): Modifier = pointerIn
     detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = { if (dx <= -threshold) next() else if (dx >= threshold) previous() }) { _, d -> dx += d }
 }
 
+/** A box for a number. Tapping into it selects what it holds, so typing replaces it. */
 @Composable
 fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null) {
-    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, modifier = modifier,
+    var field by remember { mutableStateOf(TextFieldValue(value)) }
+    if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    var focused by remember { mutableStateOf(false) }
+    // The tap that gives focus also places the cursor, so select once that is done.
+    LaunchedEffect(focused) {
+        if (focused) { withFrameNanos {}; field = field.copy(selection = TextRange(0, field.text.length)) }
+    }
+    OutlinedTextField(value = field, onValueChange = { field = it; if (it.text != value) onChange(it.text) }, label = { Text(label) },
+        singleLine = true, modifier = modifier.onFocusChanged { focused = it.isFocused },
         suffix = suffix?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 }
 

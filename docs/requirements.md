@@ -19,6 +19,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   number of servings, grams or millilitres when the serving's size is known, or a unit the serving is described
   in (a serving of "1.5 cups (8 fl oz)" also takes cups or fl oz). A food without a serving size takes g/ml only.
   The diary shows the amount in the unit it was entered in.
+  Tapping into a number box selects what it holds, so typing replaces it.
 - D4. A food entry stores a copy of the food's name and nutrient values at logging time, so history is unaffected
   by food database updates (see F5).
 - D5. Each meal offers "copy from yesterday": copies yesterday's entries of the same meal into it.
