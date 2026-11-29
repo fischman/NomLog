@@ -36,7 +36,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "org.fischman.m2fp.EmulatorRunner"
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }

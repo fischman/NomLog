@@ -15,7 +15,7 @@ android {
     defaultConfig {
         minSdk = 37
         targetSdk = 37
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "org.fischman.m2fp.uitest.EmulatorRunner"
     }
 
     signingConfigs {

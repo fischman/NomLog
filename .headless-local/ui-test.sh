@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 #
-# Run the end-to-end UI tests (:uitest) on the attached device or emulator: builds with Gradle, installs the two
-# APKs, and runs the tests with `am instrument` directly.
+# Run the end-to-end UI tests (:uitest) on the running emulator (never on a phone): builds with Gradle, installs
+# the two APKs, and runs the tests with `am instrument` directly.
 #
 # Usage: .headless-local/ui-test.sh [debug|debugRelease] [Class#method,...]
 #   debug (default)   test the debug build
 #   debugRelease      test the minified build
 # With SEED=N in the environment the tests run in an order shuffled by N.
 #
-# The tests wipe m2fp's data on the device. The app's build needs the food database (tools/fooddb/README.md).
+# The tests wipe m2fp's data on the emulator. The app's build needs the food database (tools/fooddb/README.md).
 
 set -uo pipefail
+START=$(date +%s)
 cd "$(dirname "$0")/.."
 
 TYPE="${1:-debug}"
 case "$TYPE" in debug|debugRelease) ;; *) echo "Unknown build type $TYPE (debug|debugRelease)" >&2; exit 2 ;; esac
-adb devices | grep -q 'device$' || { echo "No device attached" >&2; exit 1; }
+. .headless-local/emulator.sh
 
 # Installs an APK unless the device already has exactly that file installed (about 0.8 s saved per APK).
 install() {  # install APK PACKAGE [flag]
@@ -25,7 +26,6 @@ install() {  # install APK PACKAGE [flag]
   adb install -r -t ${3:-} "$1" >/dev/null
 }
 
-START=$(date +%s)
 ARGS=()
 ./gradlew -q --console=plain ":app:assemble${TYPE^}" ":uitest:assemble${TYPE^}" || exit 1
 install "app/build/outputs/apk/$TYPE/app-$TYPE.apk" org.fischman.m2fp || exit 1
@@ -39,7 +39,7 @@ restore() {
 }
 trap restore EXIT
 adb logcat -c
-adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.m2fp.uitest/androidx.test.runner.AndroidJUnitRunner |
+adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.m2fp.uitest/org.fischman.m2fp.uitest.EmulatorRunner |
 python3 -c '
 import re, sys, time
 began = {}; done = []; test = None; failures = []; stack = []
