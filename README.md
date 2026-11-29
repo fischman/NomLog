@@ -45,10 +45,6 @@ installed app, and `build-and-deploy.sh` then uninstalls first, which deletes th
 
 ## Food database
 
-The app does not contain the food database. Build it (`tools/fooddb/README.md`), then:
-
-```sh
-tools/push-fooddb.sh
-```
-
-Without it the diary, custom foods and saved meals work; database search and barcode lookup say it is missing.
+The APK contains the food database, stored uncompressed and read in place (`FoodDb`, `ApkVfs`,
+`app/src/main/jni`). Building the app needs it: build it first (`tools/fooddb/README.md`); the build takes
+`tools/fooddb/out/foods.sqlite`.

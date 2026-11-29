@@ -21,7 +21,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -103,7 +102,7 @@ class M2fpUiTest {
     /** Typing a few letters finds foods in the database; one is logged, edited by weight, and deleted. */
     @Test
     fun searchesTheFoodDatabaseAndLogsAFood() {
-        start(withFoodDb = true)
+        start()
         addFoodTo("Lunch")
         // A result's name: not the search box (which also says "cheerios"), nor a "brand · serving" line.
         val cheerios = By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))
@@ -648,19 +647,6 @@ class M2fpUiTest {
         waitFor(By.text("+123"))
     }
 
-    /** Without the food database the diary still works and search says what to do; a pushed database is picked up. */
-    @Test
-    fun reportsAMissingFoodDatabaseAndPicksOneUp() {
-        start()
-        addFoodTo("Snacks")
-        field(0).text = "apple"
-        waitFor(By.text(Pattern.compile("Food database not found.*")))
-        stageFoodDb()
-        field(0).text = "apple juice"
-        waitFor(By.text(Pattern.compile("(?i).*apple.*juice.*")).clazz("android.widget.TextView"))
-        assertNull(find(By.text(Pattern.compile("Food database not found.*"))))
-    }
-
     /**
      * "Scan barcode" hands over to Google Play services. On the emulator Play services never gets its scanner
      * module, so the scan itself cannot be tested here; what shows is either its scan screen or its refusal.
@@ -716,10 +702,7 @@ class M2fpUiTest {
 
     // ---- driving the app
 
-    private fun start(withFoodDb: Boolean = false) {
-        if (withFoodDb) stageFoodDb()
-        launch()
-    }
+    private fun start() = launch()
 
     /** Picks Documents/m2fp in the system's folder picker, as the user does once per install. */
     private fun chooseBackupFolder() {
@@ -729,11 +712,6 @@ class M2fpUiTest {
         waitLeft(picker)
         waitFor(By.text("Remaining"))
         waitGone(By.text("Choose backup folder"))
-    }
-
-    private fun stageFoodDb() {
-        shell("mkdir -p /sdcard/Android/data/$APP/files")
-        shell("cp $STAGED_DB /sdcard/Android/data/$APP/files/foods.sqlite")
     }
 
     private var cleared = false
@@ -990,7 +968,6 @@ class M2fpUiTest {
         private const val TAG = "M2fpUiTest"
         private const val APP = "org.fischman.m2fp"
         private const val BACKUP_DIR = "/sdcard/Documents/m2fp"
-        private const val STAGED_DB = "/data/local/tmp/m2fp-foods.sqlite"
         private val INJECT = android.app.UiAutomation::class.java.getMethod("injectInputEvent",
             android.view.InputEvent::class.java, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
         private val OLD_TASK = Regex("Task\\{[^}]*:${Regex.escape(APP)}[ }]")
@@ -1038,7 +1015,6 @@ class M2fpUiTest {
         @BeforeClass
         @JvmStatic
         fun prepareDevice() {
-            assumeTrue("Food database not staged at $STAGED_DB; run .headless-local/ui-test.sh", shell("ls $STAGED_DB").trim() == STAGED_DB)
             val pkg = InstrumentationRegistry.getInstrumentation().context.packageName
             for (p in listOf("WRITE_EXERCISE", "WRITE_ACTIVE_CALORIES_BURNED")) shell("pm grant $pkg android.permission.health.$p")
             // The soft keyboard would cover the lower half of the screen; text is set without it.

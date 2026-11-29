@@ -98,11 +98,13 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F2. US products first. Other regions possible later (L4).
 - F3. Lookup works offline.
 - F4. Stored in a file separate from user data.
-- F5. Delivered by `adb push` from a script in this repo, separately from the APK, so it versions independently
-  of the app. Not hosted on the internet. Fallback if no push path works on the phone (Q27): bundled in the APK,
-  version tied to the app, at the cost of a second on-device copy.
-- F12. The app handles a missing or incompatible food database: diary display still works (D4); search and
-  barcode lookup report that the database must be pushed.
+- F5. Shipped inside the APK (decided 2026-11-29, so that a Play Store release needs nothing else), stored
+  uncompressed and read in place: no second copy on the device. Its version is the app's. Not hosted on the
+  internet. Reading it in place takes the app's own SQLite (androidx.sqlite's bundled SQLite) with a small native
+  VFS, since Android's SQLite opens only whole files; native code for arm64 (phones) and x86_64 (emulator).
+  The database copies that earlier versions pushed or loaded are deleted.
+- F12. The app handles a food database it cannot read: diary display still works (D4); search and barcode
+  lookup show the error.
 - F6. Excluded from Android Auto Backup (see B2).
 - F7. Barcode scan finds a food; the user then enters only the quantity. Scanning uses the scanner in Google Play
   services, so that the app needs neither the camera nor the internet permission.
@@ -215,9 +217,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - Q10. **Food database merge rules** (F1). Deduplication key (barcode) and which source wins on conflict;
   handling of products without barcodes; minimum data quality for inclusion (e.g. drop rows lacking calories).
 - Q11. **Food database update process** (F5). How often it is rebuilt.
-- Q27. **Food database push path** (F5). Untested. Candidates: `adb push` into the app's external files
-  directory (`/sdcard/Android/data/org.fischman.m2fp/files/`); or push to `/data/local/tmp` then `run-as` copy
-  into internal storage (debuggable builds only). Test on the phone.
+- Q27. **Food database push path** (F5). Moot: the database ships in the APK (2026-11-29).
 - Q13. **Multiplier matching** (X6). Deferred by the user. Precedence when name, source and type rules all match an activity; whether
   it also applies to manual entries.
 - Q14. **Manual cardio entry** (X3). Fields: name, duration, calories. Whether calories are always typed in or

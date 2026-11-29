@@ -100,12 +100,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // Pick up a food database pushed, or a backup file changed, while the app was in the background.
+        // Pick up a backup file changed while the app was in the background.
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                if (!app.foodDb.available) app.foodDb.open()
-                app.checkBackup()
-            }
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { app.checkBackup() }
         }
         setContent {
             val dark = isSystemInDarkTheme()

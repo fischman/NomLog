@@ -1,20 +1,27 @@
 package org.fischman.m2fp
 
 import android.content.Context
-import android.database.Cursor
-import android.database.sqlite.SQLiteDatabase
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.SQLiteStatement
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
+import androidx.sqlite.driver.bundled.SQLITE_OPEN_URI
 import java.io.File
 
 /**
- * The read-only food database built by tools/fooddb/build.py --index (schema: APP_SCHEMA there). It is not part
- * of the APK: tools/push-fooddb.sh pushes it to the app's external files directory, or the user loads it from a
- * file in Settings (copied to no-backup internal storage). Food ids change between builds, so nothing outside
- * this class holds on to them.
+ * The read-only food database built by tools/fooddb/build.py --index (schema: APP_SCHEMA there). It ships inside
+ * the APK, stored uncompressed (see app/build.gradle.kts), and is read in place with androidx.sqlite's bundled
+ * SQLite through the [ApkVfs]: Android's own SQLite can only open a file of its own. Food ids change between
+ * builds, so nothing outside this class holds on to them.
  */
-class FoodDb(private val context: Context, /** For tests: the one file to use. */ private val only: File? = null) {
-    private var db: SQLiteDatabase? = null
-    var path: File? = null
-        private set
+class FoodDb(
+    private val context: Context,
+    /** For tests: a database file to use instead of the APK's, and the SQLite to read it with. */
+    private val file: File? = null,
+    private val fileDriver: SQLiteDriver = BundledSQLiteDriver(),
+) {
+    private var db: SQLiteConnection? = null
     var error: String? = null
         private set
     var count: Long = 0
@@ -26,82 +33,98 @@ class FoodDb(private val context: Context, /** For tests: the one file to use. *
     private var keys = emptyList<String>()
     private var scales = IntArray(0)
 
-    val internalFile get() = File(context.noBackupFilesDir, NAME)
-    val externalFile get() = context.getExternalFilesDir(null)?.let { File(it, NAME) }
-
     init {
         open()
     }
 
-    /** (Re)opens the database: the internal copy if there is one, else the pushed one. */
     @Synchronized
     fun open() {
         db?.close()
         db = null
         count = 0
-        val f = (only?.let { listOf(it) } ?: listOfNotNull(internalFile, externalFile)).firstOrNull { it.isFile }
-        path = f
-        if (f == null) {
-            error = "Food database not found. Push it with tools/push-fooddb.sh, or load it from a file in Settings."
-            return
-        }
+        val what = file?.path ?: "in the app"
         try {
-            val d = SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
-            count = d.rawQuery("SELECT max(id) FROM foods", null).use { it.moveToFirst(); it.getLong(0) }
-            d.rawQuery("SELECT docid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1", null).use { it.moveToFirst() }
-            val hasNutrients = d.rawQuery("SELECT 1 FROM sqlite_master WHERE name = 'nutrients'", null).use { it.moveToFirst() }
-            if (!hasNutrients) {
-                d.close()
-                error = "The food database at ${f.path} was built by an older tools/fooddb. Rebuild it and push it again."
-                return
+            val d = if (file != null) fileDriver.open(file.path) else {
+                val afd = try { context.assets.openFd(NAME) } catch (e: java.io.FileNotFoundException) {
+                    error = "This build of the app has no food database."
+                    return
+                }
+                val uri = afd.use { "file:${context.applicationInfo.sourceDir}?vfs=apkoff&immutable=1&offset=${it.startOffset}&size=${it.length}" }
+                ApkVfs.register()?.let { error = "Food database cannot be read: $it"; return }
+                BundledSQLiteDriver().open(uri, SQLITE_OPEN_READONLY or SQLITE_OPEN_URI)
             }
-            d.rawQuery("SELECT key, scale FROM nutrients ORDER BY id", null).use { c ->
-                keys = List(c.count) { c.moveToPosition(it); c.getString(0) }
-                scales = IntArray(c.count) { c.moveToPosition(it); c.getInt(1) }
+            try {
+                count = d.prepare("SELECT max(id) FROM foods").use { it.step(); it.getLong(0) }
+                d.prepare("SELECT docid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1").use { it.step() }
+                val hasNutrients = d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'nutrients'").use { it.step() }
+                if (!hasNutrients) {
+                    d.close()
+                    error = "The food database ($what) was built by an older tools/fooddb."
+                    return
+                }
+                val k = mutableListOf<String>()
+                val sc = mutableListOf<Int>()
+                d.prepare("SELECT key, scale FROM nutrients ORDER BY id").use { while (it.step()) { k += it.getText(0); sc += it.getInt(1) } }
+                keys = k
+                scales = sc.toIntArray()
+            } catch (e: Exception) {
+                d.close()
+                throw e
             }
             db = d
             error = null
         } catch (e: Exception) {
-            error = "Food database at ${f.path} cannot be used: ${e.message}"
+            error = "Food database ($what) cannot be used: ${e.message}"
         }
     }
 
-    private fun food(c: Cursor): Food {
+    private fun food(c: SQLiteStatement): Food {
         val qty = if (c.isNull(2)) null else c.getDouble(2) / 10
         val unit = if (c.isNull(3) || c.getInt(3) == 0) "g" else "ml"
         val per100 = unpackNutrients(c.getBlob(5), keys, scales)
         // Much of the database is in capitals throughout.
-        val name = properCase(c.getString(0))
-        val brand = properCase(c.getString(1) ?: "")
+        val name = properCase(c.getText(0))
+        val brand = properCase(if (c.isNull(1)) "" else c.getText(1))
         return if (qty == null || qty <= 0) {
             Food(name = name, brand = brand, servingDesc = "100 g/ml", servingAmount = 100.0,
                 servingUnit = unit, per = per100, per100 = true)
         } else {
-            Food(name = name, brand = brand, servingDesc = c.getString(4) ?: "${fmt(qty)} $unit",
+            Food(name = name, brand = brand, servingDesc = if (c.isNull(4)) "${fmt(qty)} $unit" else c.getText(4),
                 servingAmount = qty, servingUnit = unit, per = per100 * (qty / 100))
         }
+    }
+
+    /** Rows of [sql], with [arg] bound to its one parameter, as foods. */
+    private fun foods(d: SQLiteConnection, sql: String, arg: String): List<Food> = d.prepare(sql).use { c ->
+        c.bindText(1, arg)
+        buildList { while (c.step()) add(food(c)) }
     }
 
     /** Foods matching every word of [query], in the database's display-rank order. Call off the main thread. */
     @Synchronized
     fun search(query: String, limit: Int = 50): List<Food> {
-        // Not there yet? It may have been pushed since the last look.
-        val d = db ?: run { open(); db } ?: return emptyList()
+        val d = db ?: return emptyList()
         val fts = ftsQuery(query) ?: return emptyList()
-        return d.rawQuery("$SELECT JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit",
-            arrayOf(fts)).use { c -> List(c.count) { c.moveToPosition(it); food(c) } }
+        return foods(d, "$SELECT JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit", fts)
     }
 
     @Synchronized
     fun byBarcode(barcode: Long): Food? {
-        val d = db ?: run { open(); db } ?: return null
-        return d.rawQuery("$SELECT JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?", arrayOf(barcode.toString())).use {
-            if (it.moveToFirst()) food(it).copy(barcode = barcode) else null
-        }
+        val d = db ?: return null
+        return foods(d, "$SELECT JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?", barcode.toString()).firstOrNull()?.copy(barcode = barcode)
     }
 
     companion object {
         const val NAME = "foods.sqlite"
+
+        /**
+         * Deletes the copies of the database that versions before it shipped in the APK used: one pushed to the
+         * external files directory, one loaded from a file into no-backup storage. About 100 MB each.
+         */
+        fun deleteOldCopies(context: Context) {
+            File(context.noBackupFilesDir, NAME).delete()
+            context.getExternalFilesDir(null)?.let { File(it, NAME).delete() }
+        }
         private const val SELECT = "SELECT f.name, (SELECT name FROM brands WHERE id = f.brand_id), f.serving_qty, f.serving_unit, " +
             "f.serving_text, f.nutrients FROM foods f"
     }

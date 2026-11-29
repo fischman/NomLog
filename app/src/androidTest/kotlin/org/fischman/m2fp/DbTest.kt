@@ -128,6 +128,16 @@ class DbTest {
         assertEquals(emptyList<Food>(), foodDb.search("cheerios"))
     }
 
+    /** The database the app ships, read in place inside the installed APK. */
+    @Test
+    fun readsTheFoodDatabaseInsideTheApk() {
+        val shipped = FoodDb(app)
+        assertTrue(shipped.error, shipped.available)
+        assertTrue(shipped.count > 100_000)
+        assertEquals(50, shipped.search("chicken").size)
+        assertTrue(shipped.search("banana").any { it.name.contains("Banana", ignoreCase = true) })
+    }
+
     @Test
     fun foodDbSearchAndBarcode() {
         assertTrue(foodDb.error, foodDb.available)

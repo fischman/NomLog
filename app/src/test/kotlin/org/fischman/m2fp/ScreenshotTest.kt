@@ -6,6 +6,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -51,10 +52,9 @@ class ScreenshotTest {
     }
 
     private fun screens() {
-        File(app.getExternalFilesDir(null), FoodDb.NAME).outputStream().use { out ->
-            javaClass.getResourceAsStream("/foods.sqlite")!!.use { it.copyTo(out) }
-        }
-        app.foodDb.open()
+        val fixture = File(app.cacheDir, FoodDb.NAME)
+        fixture.outputStream().use { out -> javaClass.getResourceAsStream("/foods.sqlite")!!.use { it.copyTo(out) } }
+        app.foodDb = FoodDb(app, fixture, androidx.sqlite.driver.AndroidSQLiteDriver())
         val today = LocalDate.now()
         val db = app.userDb
         fun food(q: String) = app.foodDb.search(q).first()
@@ -90,9 +90,11 @@ class ScreenshotTest {
         shot("5-new-food")
         rule.onNodeWithText("←").performClick()
         rule.onNodeWithText("←").performClick()
-        rule.onNodeWithText("Week").performClick()
+        // The week opens from the diary's summary, Settings from its gear.
+        rule.onNodeWithText("Remaining").performClick()
         shot("6-week")
-        rule.onNodeWithText("Settings").performClick()
+        rule.onNodeWithText("←").performClick()
+        rule.onNodeWithContentDescription("Settings").performClick()
         shot("7-settings")
     }
 }

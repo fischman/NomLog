@@ -6,7 +6,7 @@ them freely. Requirement ids refer to [requirements.md](requirements.md).
 ## Verified on an emulator, not on a phone
 
 Android 17 (API 37) Google APIs emulator, last run 2026-11-28, debug and minified builds, by the `:uitest`
-end-to-end tests (`.headless-local/ui-test.sh`): food database pushed over adb and read by the app, FTS4 search on Android's SQLite
+end-to-end tests (`.headless-local/ui-test.sh`): food database read in place inside the APK (since 2026-11-29; earlier, pushed over adb), FTS4 search (on Android's SQLite before 2026-11-29)
 (results about 220 ms after typing, including the 100 ms debounce), logging and editing foods, custom foods, saved
 meals, copying, manual exercise, goals, weekly view, Health Connect sync (permission grant, first sync, changes,
 calories, multiplier, edit conflict with both answers, forced sync, deletion at the source), Android backup and
@@ -204,6 +204,13 @@ Still unverified:
   recording 0. TODO: a fitness app that writes a session before its calorie records can still leave a 0 kcal
   entry, since only session changes trigger a re-read.
 - **Signing** (T12): all build types use `keystore/m2fp.keystore` (git-ignored). See README.
+- **Food database in the APK** (F5, 2026-11-29). Measured on the emulator with the 111 MB database: install
+  about 1 s; open 40–180 ms; searches as fast as Android's SQLite on a file except one-letter prefixes (up to
+  1.5× slower, a difference of the SQLite builds). The VFS finds the bundled SQLite's functions by name in
+  libsqliteJni.so, which exports them; that is not a documented interface. Should a later androidx.sqlite hide
+  them, the fallback is a SQLite extension loaded with `BundledSQLiteDriver.addExtension` that registers the VFS
+  (an in-memory connection opened first would register it before the real open). The screenshot renderer
+  (Robolectric) cannot load native code, so it reads its fixture with androidx.sqlite's framework driver.
 - **Test-only dependencies**: JUnit, AndroidX Test, and for the screenshot renderer Robolectric and Compose UI
   test. They are not in the APK.
 

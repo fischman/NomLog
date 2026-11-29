@@ -32,15 +32,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.fischman.m2fp.App
 import org.fischman.m2fp.ExportImport
 import org.fischman.m2fp.Goal
@@ -59,10 +56,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(app: App, nav: Nav) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val version = app.dataVersion.intValue
     var message by remember { mutableStateOf<String?>(null) }
-    var foodDbStatus by remember { mutableStateOf(foodDbLine(app)) }
     var importUri by remember { mutableStateOf<Uri?>(null) }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -72,14 +67,6 @@ fun SettingsScreen(app: App, nav: Nav) {
         } catch (e: Exception) { "Export failed: ${e.message}" }
     }
     val pickImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> importUri = uri }
-    val pickFoodDb = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            foodDbStatus = "Copying food database…"
-            val error = withContext(Dispatchers.IO) { copyFoodDb(context, app, uri) }
-            foodDbStatus = foodDbLine(app)
-            message = error ?: "Food database loaded"
-        }
-    }
     val grant = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         app.scope.launch { app.health.sync() }
     }
@@ -140,11 +127,7 @@ fun SettingsScreen(app: App, nav: Nav) {
             SectionTitle("Foods")
             ListRow("My foods", "Custom foods", "›") { nav.push(Screen.CustomFoods) }
             ListRow("Saved meals", "", "›") { nav.push(Screen.SavedMeals) }
-            Text(foodDbStatus, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { pickFoodDb.launch(arrayOf("*/*")) }) { Text("Load food database file") }
-                OutlinedButton(onClick = { app.foodDb.open(); foodDbStatus = foodDbLine(app) }) { Text("Recheck") }
-            }
+            Text(foodDbLine(app), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
 
             SectionTitle("Data")
@@ -169,18 +152,7 @@ fun SettingsScreen(app: App, nav: Nav) {
 }
 
 private fun foodDbLine(app: App): String =
-    if (app.foodDb.available) "Food database: ${app.foodDb.count} foods (${app.foodDb.path})" else app.foodDb.error ?: ""
-
-/** Copies a picked food database file into no-backup internal storage and opens it. Returns an error, if any. */
-private fun copyFoodDb(context: Context, app: App, uri: Uri): String? = try {
-    val tmp = java.io.File(app.foodDb.internalFile.path + ".tmp")
-    context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-    check(tmp.renameTo(app.foodDb.internalFile)) { "could not replace the food database" }
-    app.foodDb.open()
-    app.foodDb.error
-} catch (e: Exception) {
-    "Loading failed: ${e.message}"
-}
+    if (app.foodDb.available) "Food database: ${app.foodDb.count} foods" else app.foodDb.error ?: ""
 
 @Composable
 private fun GoalEditor(app: App, version: Int) {
