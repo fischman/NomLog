@@ -115,16 +115,31 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         return id
     }
 
-    /** Creates or updates a custom food. Updating changes past diary entries of that food too. */
+    /**
+     * Creates or updates a custom food. Diary entries logged before an update keep the food as it was then: they
+     * move to a hidden copy of the old version, as entries of a food-database food keep their copy when the database
+     * changes. Saved meals follow the update.
+     */
     fun saveCustomFood(f: Food): Long {
         val v = values(f.copy(custom = true)).apply { put("last_used", System.currentTimeMillis()) }
         if (f.id == 0L) return db.insertOrThrow("food", null, v)
-        db.update("food", v, "id = ?", arrayOf(f.id.toString()))
+        db.beginTransaction()
+        try {
+            val old = food(f.id)
+            val logged = db.rawQuery("SELECT 1 FROM entry WHERE food_id = ? LIMIT 1", arrayOf(f.id.toString())).use { it.moveToFirst() }
+            if (old != null && logged && old != f.copy(custom = true)) {
+                val copy = db.insertOrThrow("food", null, values(old).apply { put("hidden", 1) })
+                db.execSQL("UPDATE entry SET food_id = ? WHERE food_id = ?", arrayOf<Any>(copy, f.id))
+            }
+            db.update("food", v, "id = ?", arrayOf(f.id.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
         return f.id
     }
 
-    /** Hides a food from search. Diary entries and saved meals that use it keep working. */
-    /** Deleting a food hides it; the diary keeps it. Returns the undo. */
+    /** Deleting a food hides it from search; diary entries and saved meals that use it keep it. Returns the undo. */
     fun hideFood(id: Long): () -> Unit {
         db.execSQL("UPDATE food SET hidden = 1 WHERE id = ?", arrayOf(id))
         return { db.execSQL("UPDATE food SET hidden = 0 WHERE id = ?", arrayOf(id)) }

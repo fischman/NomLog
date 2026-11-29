@@ -235,8 +235,8 @@ private fun Bar(label: String, value: Double, target: Double, unit: String) {
 private fun SectionHeader(title: String, kcal: String, menu: List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        Text(kcal, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        SectionTitle(title, Modifier.weight(1f))
+        Text(kcal, style = sectionTitleStyle)
         Box {
             TextButton(onClick = { open = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

@@ -3,7 +3,7 @@ package org.fischman.m2fp.uitest
 import android.util.Log
 import android.view.KeyEvent
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -652,7 +652,8 @@ class M2fpUiTest {
         press(android.view.KeyEvent.KEYCODE_BACK)
         tapTo(By.text("Saved meals"), By.text(Pattern.compile("No saved meals yet.*")))
         press(android.view.KeyEvent.KEYCODE_BACK)
-        tapTo(By.text("About"), By.text("Food data"))
+        tapTo(By.text("⋮"), By.text("About")).tap()
+        waitFor(By.text("Food data"))
         waitFor(By.text(Pattern.compile(".*Open Food Facts.*ODbL.*", Pattern.DOTALL)))
     }
 
@@ -676,7 +677,10 @@ class M2fpUiTest {
         assertTrue(exported, exported.contains("\"format\": \"m2fp\"") && exported.contains("Exported walk"))
     }
 
-    /** Import reads a file chosen in the system file picker; Replace puts its data in place of what was there. */
+    /**
+     * Import reads a file chosen in the system file picker; Replace puts its data in place of what was there, and
+     * can be undone.
+     */
     @Test
     fun importsThroughTheFilePicker() {
         // What Export writes (ExportImport.kt), reduced to one exercise.
@@ -692,6 +696,9 @@ class M2fpUiTest {
         click(By.text("←"))
         scrollTo(By.text("Imported walk"))
         waitFor(By.text("+123"))
+        // Replace can be undone, while its bar shows (about 10 s).
+        click(By.text("Undo"))
+        waitGone(By.text("Imported walk"))
     }
 
     /**
@@ -992,8 +999,9 @@ class M2fpUiTest {
     /** Writes (or, given [id], updates) a running session with its calories. Returns the session's record id. */
     private fun writeSession(title: String, start: Instant, end: Instant, kcal: Double, id: String? = null): String = runBlocking {
         val zone = ZoneId.systemDefault().rules.getOffset(start)
-        if (id != null) health.deleteRecords(ActiveCaloriesBurnedRecord::class, TimeRangeFilter.between(start, end))
-        health.insertRecords(listOf(ActiveCaloriesBurnedRecord(start, zone, end, zone, Energy.kilocalories(kcal), Metadata.manualEntry())))
+        // Total calories, as Strava writes them (no active-calorie records).
+        if (id != null) health.deleteRecords(TotalCaloriesBurnedRecord::class, TimeRangeFilter.between(start, end))
+        health.insertRecords(listOf(TotalCaloriesBurnedRecord(start, zone, end, zone, Energy.kilocalories(kcal), Metadata.manualEntry())))
         if (id == null) {
             health.insertRecords(listOf(ExerciseSessionRecord(start, zone, end, zone, Metadata.manualEntry(),
                 ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, title))).recordIdsList.single()
@@ -1008,7 +1016,7 @@ class M2fpUiTest {
     private fun deleteOwnHealthRecords0() = runBlocking {
         val recent = TimeRangeFilter.after(Instant.now().minus(Duration.ofDays(3)))
         health.deleteRecords(ExerciseSessionRecord::class, recent)
-        health.deleteRecords(ActiveCaloriesBurnedRecord::class, recent)
+        health.deleteRecords(TotalCaloriesBurnedRecord::class, recent)
     }
 
     companion object {
@@ -1063,7 +1071,7 @@ class M2fpUiTest {
         @JvmStatic
         fun prepareDevice() {
             val pkg = InstrumentationRegistry.getInstrumentation().context.packageName
-            for (p in listOf("WRITE_EXERCISE", "WRITE_ACTIVE_CALORIES_BURNED")) shell("pm grant $pkg android.permission.health.$p")
+            for (p in listOf("WRITE_EXERCISE", "WRITE_TOTAL_CALORIES_BURNED")) shell("pm grant $pkg android.permission.health.$p")
             // The soft keyboard would cover the lower half of the screen; text is set without it.
             imes = shell("ime list -s").lines().filter { it.isNotBlank() }
             for (i in imes) shell("ime disable $i")

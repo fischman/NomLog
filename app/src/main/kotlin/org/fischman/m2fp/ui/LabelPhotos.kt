@@ -78,6 +78,17 @@ class LabelPhotos(private val context: Context) {
         sent = true
     }
 
+    companion object {
+        /**
+         * Deletes photos left behind by a set that was never finished (the app was killed while the camera or Claude
+         * was open). Only those older than an hour: a start of the app can be Claude reading this set.
+         */
+        fun deleteLeftovers(context: Context) {
+            val before = System.currentTimeMillis() - 3_600_000
+            File(context.cacheDir, "photos").listFiles()?.filter { it.lastModified() < before }?.forEach { it.delete() }
+        }
+    }
+
     /** The clipboard's text, for pasting the answer. */
     fun clipboardText(): String? =
         context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()

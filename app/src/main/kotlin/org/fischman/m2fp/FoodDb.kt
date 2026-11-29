@@ -117,14 +117,6 @@ class FoodDb(
     companion object {
         const val NAME = "foods.sqlite"
 
-        /**
-         * Deletes the copies of the database that versions before it shipped in the APK used: one pushed to the
-         * external files directory, one loaded from a file into no-backup storage. About 100 MB each.
-         */
-        fun deleteOldCopies(context: Context) {
-            File(context.noBackupFilesDir, NAME).delete()
-            context.getExternalFilesDir(null)?.let { File(it, NAME).delete() }
-        }
         private const val SELECT = "SELECT f.name, (SELECT name FROM brands WHERE id = f.brand_id), f.serving_qty, f.serving_unit, " +
             "f.serving_text, f.nutrients FROM foods f"
     }

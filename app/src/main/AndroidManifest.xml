@@ -20,7 +20,6 @@
         android:allowBackup="true"
         android:backupAgent=".AutoBackupAgent"
         android:fullBackupOnly="true"
-        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@drawable/ic_launcher"
         android:label="m2fp"
         android:theme="@style/AppTheme">

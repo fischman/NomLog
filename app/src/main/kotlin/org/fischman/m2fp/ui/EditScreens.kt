@@ -195,7 +195,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
             }) { Text("Save") }
             val matches = known.filter { it.name.contains(name.trim(), ignoreCase = true) }
             if (matches.isNotEmpty()) {
-                Text("Recent", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                SectionTitle("Recent", Modifier)
                 for (a in matches) Row(Modifier.fillMaxWidth().clickable { name = a.name; startFrom(a) }, verticalAlignment = Alignment.CenterVertically) {
                     Text(a.name, Modifier.weight(1f))
                     Text(listOfNotNull(if (a.minutes > 0) "${fmt0(a.minutes)} min" else null, "${fmt0(a.kcal)} kcal").joinToString(" · "),

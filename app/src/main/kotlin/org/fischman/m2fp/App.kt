@@ -40,7 +40,7 @@ class App : Application() {
         super.onCreate()
         userDb = UserDb(this)
         foodDb = FoodDb(this)
-        Thread { FoodDb.deleteOldCopies(this) }.start()
+        Thread { org.fischman.m2fp.ui.LabelPhotos.deleteLeftovers(this) }.start()
         syncLog = SyncLog(java.io.File(noBackupFilesDir, "sync-log.txt"))
         health = HealthSync(this)
         backup = Backup(userDb, ::backupFolder)

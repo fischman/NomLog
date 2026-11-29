@@ -24,7 +24,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +43,7 @@ import org.fischman.m2fp.Goal
 import org.fischman.m2fp.Multiplier
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Screen
+import org.fischman.m2fp.Undo
 import org.fischman.m2fp.UserDb
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
@@ -75,7 +75,16 @@ fun SettingsScreen(app: App, nav: Nav) {
         fun run(replace: Boolean) {
             message = try {
                 val json = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
-                ExportImport.import(app.userDb, json, replace).also { app.changed() }
+                // Replace can be undone: the data before it goes back, Health Connect token included.
+                val before = if (replace) ExportImport.export(app.userDb) else null
+                val token = app.userDb.setting("hc_token")
+                ExportImport.import(app.userDb, json, replace).also {
+                    app.changed()
+                    if (before != null) app.undo = Undo("Replaced all data") {
+                        ExportImport.import(app.userDb, before, replace = true)
+                        app.userDb.setSetting("hc_token", token)
+                    }
+                }
             } catch (e: Exception) { "Import failed: ${e.message}" }
             importUri = null
         }
@@ -102,6 +111,7 @@ fun SettingsScreen(app: App, nav: Nav) {
                 TextButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Debug sync") }, onClick = { menu = false; nav.push(Screen.DebugSync) })
+                    DropdownMenuItem(text = { Text("About") }, onClick = { menu = false; nav.push(Screen.About) })
                 }
             }
         })
@@ -145,8 +155,6 @@ fun SettingsScreen(app: App, nav: Nav) {
             OutlinedButton(onClick = pickBackupFolder, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(if (app.backupFolderName == null) "Choose backup folder" else "Change backup folder")
             }
-            HorizontalDivider()
-            ListRow("About", "Credits and licences", "›") { nav.push(Screen.About) }
         }
     }
 }
@@ -276,10 +284,11 @@ fun MultipliersScreen(app: App, nav: Nav) {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (k in listOf("name", "source", "type")) FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) })
             }
-            OutlinedTextField(key, { key = it }, label = { Text("Activity $kind") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            SelectingField("Activity $kind", key, { key = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                clearable = true)
             for (s in suggestions.take(12)) TextButton(onClick = { key = s }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(s) }
-            NumberField("Factor, e.g. 0.5", factor, { factor = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            NumberField("Factor, e.g. 0.5", factor, { factor = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                clearable = true)
             Button(enabled = key.isNotBlank() && f != null && f >= 0, modifier = Modifier.padding(16.dp), onClick = {
                 app.userDb.setMultiplier(Multiplier(kind, key.trim(), f!!)); app.changed(); key = ""; factor = ""
             }) { Text("Add") }

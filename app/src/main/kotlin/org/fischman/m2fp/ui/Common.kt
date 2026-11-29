@@ -48,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fischman.m2fp.MEALS
@@ -100,9 +102,19 @@ fun Modifier.swipe(next: () -> Unit, previous: () -> Unit): Modifier = pointerIn
     detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = { if (dx <= -threshold) next() else if (dx >= threshold) previous() }) { _, d -> dx += d }
 }
 
-/** A box for a number. Tapping into it selects what it holds, so typing replaces it. */
+/** A box for a number; see [SelectingField]. */
 @Composable
-fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null) {
+fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null,
+    clearable: Boolean = false) =
+    SelectingField(label, value, onChange, modifier, suffix, KeyboardType.Decimal, clearable)
+
+/**
+ * A one-line text box. Tapping into it selects what it holds, so typing replaces it. With [clearable], a circled ×
+ * empties it while it holds text.
+ */
+@Composable
+fun SelectingField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text, clearable: Boolean = false) {
     var field by remember { mutableStateOf(TextFieldValue(value)) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     var focused by remember { mutableStateOf(false) }
@@ -112,7 +124,8 @@ fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifi
     }
     OutlinedTextField(value = field, onValueChange = { field = it; if (it.text != value) onChange(it.text) }, label = { Text(label) },
         singleLine = true, modifier = modifier.onFocusChanged { focused = it.isFocused },
-        suffix = suffix?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        suffix = suffix?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        trailingIcon = if (clearable) ({ ClearButton(value) { onChange("") } }) else null)
 }
 
 /** A calendar icon that opens the month calendar to pick a day. */
@@ -178,10 +191,12 @@ fun backupFolderPicker(app: org.fischman.m2fp.App): () -> Unit {
     return { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")) }
 }
 
+/** The style of a section's title: the diary's meal titles and every list's section titles. */
+val sectionTitleStyle: TextStyle @Composable get() = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary)
+fun SectionTitle(text: String, modifier: Modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Text(text, modifier, style = sectionTitleStyle, color = MaterialTheme.colorScheme.primary)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

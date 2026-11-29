@@ -35,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.fischman.m2fp.ui.AboutScreen
 import org.fischman.m2fp.ui.CustomFoodsScreen
@@ -92,18 +91,13 @@ class MainActivity : ComponentActivity() {
         val asksWhatToLog = savedInstanceState == null && intent?.action == ACTION_LOG
         enableEdgeToEdge()
         val app = application as App
-        // Sync exercise on open and every minute while the app is in front.
+        // Each time the app comes to the front: pick up a backup file changed while it was in the background, and
+        // sync exercise.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (true) {
-                    app.health.sync()
-                    delay(60_000)
-                }
+                app.checkBackup()
+                app.health.sync()
             }
-        }
-        // Pick up a backup file changed while the app was in the background.
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.RESUMED) { app.checkBackup() }
         }
         setContent {
             val dark = isSystemInDarkTheme()

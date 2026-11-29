@@ -193,6 +193,25 @@ class DbTest {
         assertEquals(2200.0, db.goalFor(day.plusDays(30)).kcal, 0.0)
     }
 
+    /** Editing a custom food leaves the diary entries logged before as they were; saved meals take the edit. */
+    @Test
+    fun editingACustomFoodKeepsPastEntries() {
+        val id = db.saveCustomFood(oats)
+        db.addEntry(day, 0, db.food(id)!!, 2.0)
+        db.saveMealAs("Breakfast", day, 0)
+        db.saveCustomFood(db.food(id)!!.copy(name = "Rolled oats", per = oats.per.copy(kcal = 100.0)))
+        val past = db.entries(day).single()
+        assertEquals("Oats" to 150.0, past.food.name to past.food.per.kcal)
+        assertEquals(300.0, db.foodTotals(day, day).getValue(day).kcal, 1e-6)
+        db.addEntry(day.plusDays(1), 0, db.food(id)!!, 1.0)
+        assertEquals("Rolled oats", db.entries(day.plusDays(1)).single().food.name)
+        assertEquals(listOf("Rolled oats"), db.recentFoods("oats").map { it.name }) // the old version is not offered
+        assertEquals(200.0, db.savedMeals().single().nutrients.kcal, 1e-6)
+        // An edit that changes nothing makes no copy.
+        db.saveCustomFood(db.food(id)!!)
+        assertEquals(id, db.entries(day.plusDays(1)).single().food.id)
+    }
+
     @Test
     fun savedMealsAndCustomFoods() {
         val id = db.saveCustomFood(oats)
