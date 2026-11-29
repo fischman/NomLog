@@ -26,12 +26,11 @@ Still unverified:
 - TODO: everything on the real phone, including search speed and barcode focus distance there.
 - TODO: which calorie record Strava writes. Sync sums the session app's active-calorie records over the session's
   time span, and falls back to its total-calorie records if there are none.
-- TODO: exercise duration as Strava's "moving time" (asked 2026-11-29). Health Connect sessions have no such field;
-  the sync log now lists each session's segments, laps and calorie-record spans to see whether Strava's data
-  allows deriving it. A Strava hike (2026-11-29) had no segments, no laps and one total-calorie record over
-  the whole span, so those do not. The log now also lists the app's distance, speed and step records (new
-  optional permissions). Waiting for that log. A forced sync (Debug sync, hours)
-  rewrites unedited entries, so a new rule can be applied to past activities that way.
+- Exercise duration as Strava's "moving time" (asked 2026-11-29): not available through Health Connect. For a
+  Strava hike with pauses (2026-11-29), Strava wrote a session with no segments or laps, one total-calorie record
+  and one distance record (4123 m) each spanning the whole 127 min session, and no speed or step records; Strava
+  itself reported 46 min 44 s moving time. Getting moving time
+  would mean reading Strava's own web API (network access and a Strava login in the app); not decided.
 - TODO: Auto Backup against Google's servers, and device transfer.
 
 ## Decisions

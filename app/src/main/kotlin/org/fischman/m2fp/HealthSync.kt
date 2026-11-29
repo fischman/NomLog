@@ -5,10 +5,7 @@ import androidx.health.connect.client.changes.DeletionChange
 import androidx.health.connect.client.changes.UpsertionChange
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
-import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
-import androidx.health.connect.client.records.SpeedRecord
-import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -36,7 +33,7 @@ class HealthSync(private val app: App) {
         exercisePermission,
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
-    ) + MOVEMENT.map { HealthPermission.getReadPermission(it) }
+    )
     private val mutex = Mutex()
 
     fun available() = HealthConnectClient.getSdkStatus(app) == HealthConnectClient.SDK_AVAILABLE
@@ -180,42 +177,6 @@ class HealthSync(private val app: App) {
             records.take(6).joinToString { time.format(it.first) + "–" + time.format(it.second) } + if (records.size > 6) ", …" else ""
     }
 
-    /**
-     * For the sync log: the distance, speed and step records the session's app wrote over its time span, where
-     * the permission to read them is granted. Sync does not need them.
-     */
-    private suspend fun movement(client: HealthConnectClient, s: ExerciseSessionRecord, notes: MutableList<String>) {
-        val granted = client.permissionController.getGrantedPermissions()
-        val range = TimeRangeFilter.between(s.startTime, s.endTime)
-        val origin = setOf(s.metadata.dataOrigin)
-        for (kind in MOVEMENT) {
-            val name = kind.simpleName!!.removeSuffix("Record").lowercase()
-            if (HealthPermission.getReadPermission(kind) !in granted) { notes += "    $name records: no permission"; continue }
-            try {
-                val r = client.readRecords(ReadRecordsRequest(kind, range, origin))
-                val more = if (r.pageToken != null) " (first page)" else ""
-                notes += "    ${r.records.size} $name records$more" + when (kind) {
-                    DistanceRecord::class -> r.records.map { it as DistanceRecord }.let { d ->
-                        ": ${fmt(d.sumOf { it.distance.inMeters })} m" + spans(d.map { it.startTime to it.endTime }) }
-                    StepsRecord::class -> r.records.map { it as StepsRecord }.let { d ->
-                        ": ${d.sumOf { it.count }} steps" + spans(d.map { it.startTime to it.endTime }) }
-                    else -> r.records.map { it as SpeedRecord }.let { d ->
-                        val samples = d.flatMap { it.samples }.sortedBy { it.time }
-                        val gaps = samples.zipWithNext { a, b -> Duration.between(a.time, b.time).toMillis() / 1000.0 }
-                        ": ${samples.size} samples, ${samples.count { it.speed.inMetersPerSecond == 0.0 }} at 0 m/s" +
-                            (if (gaps.isEmpty()) "" else "; between samples: median ${fmt(gaps.sorted()[gaps.size / 2])} s, longest ${fmt(gaps.max())} s, " +
-                                "${gaps.count { it > 30 }} over 30 s totalling ${fmt(gaps.filter { it > 30 }.sum() / 60)} min") +
-                            spans(d.map { it.startTime to it.endTime })
-                    }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                notes += "    $name records: could not be read: $e"
-            }
-        }
-    }
-
     /** Stores a session. Returns whether the diary changed. */
     private suspend fun upsert(client: HealthConnectClient, s: ExerciseSessionRecord, notes: MutableList<String>): Boolean {
         val db = app.userDb
@@ -226,7 +187,6 @@ class HealthSync(private val app: App) {
         notes += "    ${s.segments.size} segments" + s.segments.groupBy { it.segmentType }.map { (t, of) ->
             "; type $t ×${of.size}" + spans(of.map { it.startTime to it.endTime }) }.joinToString("")
         notes += "    ${s.laps.size} laps" + spans(s.laps.map { it.startTime to it.endTime })
-        movement(client, s, notes)
         val fresh = Exercise(
             date = s.startTime.atOffset(zone).toLocalDate(),
             category = if (s.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING ||
@@ -259,11 +219,6 @@ class HealthSync(private val app: App) {
                 else { db.saveExercise(updated); result("entry updated (was ${fmt(old.minutes)} min, ${fmt(old.kcal)} kcal)", true) }
             }
         }
-    }
-
-    private companion object {
-        /** Record kinds read only for the sync log. */
-        val MOVEMENT = listOf(DistanceRecord::class, SpeedRecord::class, StepsRecord::class)
     }
 
     private fun typeName(t: Int) = when (t) {

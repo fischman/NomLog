@@ -435,7 +435,7 @@ class M2fpUiTest {
         private val id: String
 
         init {
-            for (p in listOf("READ_EXERCISE", "READ_ACTIVE_CALORIES_BURNED", "READ_TOTAL_CALORIES_BURNED", "READ_DISTANCE", "READ_SPEED", "READ_STEPS")) {
+            for (p in listOf("READ_EXERCISE", "READ_ACTIVE_CALORIES_BURNED", "READ_TOTAL_CALORIES_BURNED")) {
                 shell("pm grant $APP android.permission.health.$p")
             }
             deleteOwnHealthRecords() // what an earlier, failed run may have left
@@ -506,10 +506,6 @@ class M2fpUiTest {
         run.syncNow()
         run.debugSync(fromSettings = true)
         run.logged("its entry \"Uitest run\" on ${run.date} is kept")
-        // The log also lists what else the session's app wrote, of which there is nothing here.
-        run.logged("0 distance records: 0 m")
-        run.logged("0 speed records: 0 samples, 0 at 0 m/s")
-        run.logged("0 steps records: 0 steps")
         press(android.view.KeyEvent.KEYCODE_BACK)
         run.diary()
         waitFor(By.text("161"))
