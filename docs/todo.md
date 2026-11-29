@@ -26,6 +26,10 @@ Still unverified:
 - TODO: everything on the real phone, including search speed and barcode focus distance there.
 - TODO: which calorie record Strava writes. Sync sums the session app's active-calorie records over the session's
   time span, and falls back to its total-calorie records if there are none.
+- TODO: exercise duration as Strava's "moving time" (asked 2026-11-29). Health Connect sessions have no such field;
+  the sync log now lists each session's segments, laps and calorie-record spans to see whether Strava's data
+  allows deriving it. Waiting for a log of a Strava activity with pauses. A forced sync (Debug sync, hours)
+  rewrites unedited entries, so a new rule can be applied to past activities that way.
 - TODO: Auto Backup against Google's servers, and device transfer.
 
 ## Decisions

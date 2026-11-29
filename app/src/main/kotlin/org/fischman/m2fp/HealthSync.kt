@@ -161,12 +161,20 @@ class HealthSync(private val app: App) {
         // instead would stick, since nothing about the session changes afterwards.
         val activeRecords = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range, origin)).records
         val active = activeRecords.sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
-        notes += "    ${activeRecords.size} active-calorie records: ${fmt(active)} kcal"
+        notes += "    ${activeRecords.size} active-calorie records: ${fmt(active)} kcal" + spans(activeRecords.map { it.startTime to it.endTime })
         if (active > 0) return active
         val totalRecords = client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origin)).records
         val total = totalRecords.sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
-        notes += "    ${totalRecords.size} total-calorie records: ${fmt(total)} kcal"
+        notes += "    ${totalRecords.size} total-calorie records: ${fmt(total)} kcal" + spans(totalRecords.map { it.startTime to it.endTime })
         return total
+    }
+
+    /** For the sync log: how much time records cover, and the first few of them. */
+    private fun spans(records: List<Pair<Instant, Instant>>): String {
+        if (records.isEmpty()) return ""
+        val time = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
+        return ", covering ${fmt(records.sumOf { Duration.between(it.first, it.second).seconds } / 60.0)} min: " +
+            records.take(6).joinToString { time.format(it.first) + "–" + time.format(it.second) } + if (records.size > 6) ", …" else ""
     }
 
     /** Stores a session. Returns whether the diary changed. */
@@ -175,6 +183,10 @@ class HealthSync(private val app: App) {
         val zone = s.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(s.startTime)
         val type = typeName(s.exerciseType)
         notes += "session \"${s.title ?: ""}\" ($type) ${local(s.startTime)} to ${local(s.endTime)} from ${s.metadata.dataOrigin.packageName}, id ${s.metadata.id}"
+        // Logged to find out what a session carries besides its start and end (e.g. pauses).
+        notes += "    ${s.segments.size} segments" + s.segments.groupBy { it.segmentType }.map { (t, of) ->
+            "; type $t ×${of.size}" + spans(of.map { it.startTime to it.endTime }) }.joinToString("")
+        notes += "    ${s.laps.size} laps" + spans(s.laps.map { it.startTime to it.endTime })
         val fresh = Exercise(
             date = s.startTime.atOffset(zone).toLocalDate(),
             category = if (s.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING ||
