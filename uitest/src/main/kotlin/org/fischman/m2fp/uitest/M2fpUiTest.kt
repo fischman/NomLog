@@ -50,8 +50,7 @@ class M2fpUiTest {
     private val today = LocalDate.now()
 
     /**
-     * What the helpers had to do a second time during this test: a tap repeated, a swipe to find something, the app
-     * started again. They go on so that the test shows whether a retry was all it took, but a test that needed
+     * What the helpers had to do a second time during this test: the app started again. They go on so that the test shows whether a retry was all it took, but a test that needed
      * one fails: see [failOnRetry].
      */
     private val retries = mutableListOf<String>()
@@ -741,12 +740,7 @@ class M2fpUiTest {
                 .minByOrNull { it.visibleBounds.top }
         }
         add.tap()
-        if (poll(2_500) { device.findObject(By.text(Pattern.compile("Add to $meal, .*"))) } == null) {
-            retried("tapped Add food under $meal again")
-            // The tap was lost to a list still laying out; the button has not moved.
-            add.tap()
-            waitFor(By.text(Pattern.compile("Add to $meal, .*")))
-        }
+        waitFor(By.text(Pattern.compile("Add to $meal, .*")))
     }
 
     /** Picks an item from a diary section's ⋮ menu. */
@@ -874,29 +868,21 @@ class M2fpUiTest {
     /** A button's label is its own node, always enabled; whether the button is, its parent says. */
     private fun enabled(o: UiObject2) = o.isEnabled && o.parent?.isEnabled != false
 
-    /** Scrolls to [sel] and taps it until another app's screen (a system picker) covers m2fp. */
+    /** Taps [sel] and waits until another app's screen (a system picker) covers m2fp. */
     private fun tapOut(sel: BySelector) {
-        repeat(3) { n ->
-            if (n > 0) retried("tapped $sel again, waiting to leave m2fp")
-            scrollTo(sel).tap()
-            if (poll(3_000) { if (device.findObject(By.pkg(APP)) == null) Unit else null } != null) return
-        }
-        throw AssertionError("Tapping $sel did not leave m2fp\n" + screenText().joinToString("\n"))
+        scrollTo(sel).tap()
+        poll { if (device.findObject(By.pkg(APP)) == null) Unit else null }
+            ?: throw AssertionError("Tapping $sel did not leave m2fp\n" + screenText().joinToString("\n"))
     }
 
     /**
-     * Taps [sel] and waits for [expect] to show, tapping again if nothing came of it: a tap on a list that is
-     * still laying out, or on a dialog that is still animating in, can be lost.
+     * Waits for [sel], taps it once and waits for [expect] to show. There is no second tap after a shorter wait:
+     * how long the app takes to answer depends on what else the machine is doing, and a helper that gave up early
+     * and tapped again made tests fail (a repeat counts as a failure) whenever the machine was busy.
      */
-    private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 = timed("tapTo $sel -> $expect") { tapTo0(sel, expect, scroll) }
-    private fun tapTo0(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 {
-        repeat(4) { n ->
-            if (n > 0) retried("tapped $sel again, waiting for $expect")
-            // Wait for the thing to tap; it may be on a screen that is only now appearing.
-            (if (scroll) scrollTo(sel) else waitFor(sel)).let { try { it.tap() } catch (e: StaleObjectException) { } }
-            poll(2_500) { device.findObject(expect) }?.let { return it }
-        }
-        throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
+    private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 = timed("tapTo $sel -> $expect") {
+        (if (scroll) scrollTo(sel) else waitFor(sel)).tap()
+        poll { device.findObject(expect) } ?: throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
     }
 
     /** Presses a dialog button and waits for the dialog to go. */
@@ -905,35 +891,21 @@ class M2fpUiTest {
         waitGone(By.text(button))
     }
 
-    /** Scrolls the screen's list down until [sel] is on screen, clear of the bottom bar, and has stopped moving. */
-    private fun scrollTo(sel: BySelector): UiObject2 = timed("scrollTo $sel") { scrollTo0(sel) }
-    private fun scrollTo0(sel: BySelector): UiObject2 {
-        val h = device.displayHeight
-        val w = device.displayWidth
-        fun settled(): UiObject2? {
-            var last: android.graphics.Rect? = null
-            return poll(1_500) {
-                val o = device.findObject(sel) ?: return@poll null
-                val b = o.visibleBounds
-                if (b == last) o else { last = b; null }
-            }
-        }
-        repeat(12) {
-            settled()?.takeIf { it.visibleBounds.bottom < h * 0.85 && it.visibleBounds.height() > 0 }?.let { return it }
-            retried("swiped to find $sel")
-            device.swipe(w / 2, (h * 0.7).toInt(), w / 2, (h * 0.4).toInt(), 12)
-        }
-        throw AssertionError("Not found by scrolling: $sel\n" + screenText().joinToString("\n"))
+    /**
+     * Waits until [sel] is on screen and has stopped moving. Nothing is scrolled: the tests' display is tall enough
+     * to show every screen whole (see the companion's setup), so something not on screen has not been drawn yet.
+     */
+    private fun scrollTo(sel: BySelector): UiObject2 = timed("scrollTo $sel") {
+        var last: android.graphics.Rect? = null
+        poll {
+            val o = device.findObject(sel) ?: return@poll null
+            val b = o.visibleBounds
+            if (b == last && b.height() > 0) o else { last = b; null }
+        } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n"))
     }
 
-    private fun scrollToTop() {
-        val h = device.displayHeight
-        val w = device.displayWidth
-        repeat(6) {
-            if (device.findObject(By.text("Remaining")) != null) return
-            device.swipe(w / 2, (h * 0.35).toInt(), w / 2, (h * 0.8).toInt(), 8)
-        }
-    }
+    /** Waits for the diary, which shows from its top (see [scrollTo]). */
+    private fun scrollToTop() { waitFor(By.text("Remaining")) }
 
     private fun screenText(): List<String> {
         val out = ByteArrayOutputStream()

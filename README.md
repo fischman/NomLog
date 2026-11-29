@@ -27,8 +27,9 @@ Tests on a running emulator:
 ```
 
 The end-to-end tests make the emulator's display 7200 px tall, so that nothing needs scrolling, and turn
-animations off; `ui-test.sh` puts both back when it ends. A test whose helpers had to retry anything (repeat a tap,
-start the app again) fails, saying what was retried.
+animations off; `ui-test.sh` puts both back when it ends. The helpers act once and then wait up to 10 s; none repeats a tap after a shorter
+wait, so a busy machine (a build running alongside) does not fail tests. A test for which the app had to be started
+again fails, saying so.
 
 User data is kept three ways: in the app, in Android Auto Backup, and in `m2fp-backup.json` in a folder on the
 phone that is picked in the app (again after a reinstall). The file is what survives an uninstall; Auto Backup also

@@ -184,7 +184,10 @@ Still unverified:
   All waits poll for a condition.
   Each test takes 2 to 8 s on the minified build and 4 to 10 s on the debug build, which starts and renders
   more slowly.
-  A test whose helpers had to retry anything (repeat a tap, start the app again) fails, naming the retry.
+  A test for which the app had to be started again fails, naming the retry. Until 2026-11-29 the helpers also
+  repeated a tap, or swiped to look for something, after 1.5 to 3 s without the expected result, and counted that
+  as a retry; with a release build running alongside, the app took longer than that and a test failed. They now act
+  once and wait the full 10 s (three runs under a forced parallel release rebuild passed).
   Two emulator quirks are designed around rather than retried. After `pm clear` the app's old task lingers for a
   moment and its removal kills any process of the app then alive, so a start waits for the old task to be gone.
   About 1 app start in 40 the system never marks the splash animation as finished, and UiAutomator's clicks
