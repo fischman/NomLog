@@ -1,6 +1,8 @@
 package org.fischman.m2fp
 
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,8 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.time.LocalDate
 
@@ -26,7 +26,8 @@ class DbTest {
     private lateinit var foodFile: File
     private lateinit var foodDb: FoodDb
     private val day = LocalDate.of(2026, 11, 26)
-    private val oats = Food(name = "Oats", servingDesc = "1/2 cup (40 g)", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
+    private val oats =
+        Food(name = "Oats", servingDesc = "1/2 cup (40 g)", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
 
     @Before
     fun setUp() {
@@ -50,7 +51,10 @@ class DbTest {
         assertEquals(10 * 0.39, cheerios.per.cholesterol, 1e-9)
         // The other nutrients the fixture gives it, per 100 g: sugars 3.6 g, fiber 10.3 g, iron 28.9 mg, vitamin D
         // 3.6 µg, vitamin B12 4.82 µg.
-        assertEquals(setOf(Nutrient.SUGARS, Nutrient.FIBER, Nutrient.IRON, Nutrient.VITAMIN_D, Nutrient.VITAMIN_B12), cheerios.per.more.keys)
+        assertEquals(
+            setOf(Nutrient.SUGARS, Nutrient.FIBER, Nutrient.IRON, Nutrient.VITAMIN_D, Nutrient.VITAMIN_B12),
+            cheerios.per.more.keys,
+        )
         assertEquals(3.6 * 0.39, cheerios.per.more.getValue(Nutrient.SUGARS), 1e-9)
         assertEquals(4.82 * 0.39, cheerios.per.more.getValue(Nutrient.VITAMIN_B12), 1e-9)
         assertTrue(foodDb.search("banana").single().per.more.isEmpty())
@@ -77,24 +81,42 @@ class DbTest {
     fun upgradesAVersion1Database() {
         // A database as version 1 created it: no fat kinds or cholesterol on foods, no limits for them on goals.
         val cheerios = foodDb.search("cheerios").single()
-        val added = Regex(", (sat_fat_pct|cholesterol_mg|sat_fat|trans_fat|poly_fat|mono_fat|cholesterol) REAL NOT NULL DEFAULT \\d+|, more TEXT NOT NULL DEFAULT ''")
-        val file = app.getDatabasePath("v1.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        val added =
+            Regex(
+                ", (sat_fat_pct|cholesterol_mg|sat_fat|trans_fat|poly_fat|mono_fat|cholesterol) REAL NOT NULL DEFAULT \\d+|, more TEXT NOT NULL DEFAULT ''",
+            )
+        val file = app.getDatabasePath("v1.db").also {
+            it.parentFile!!.mkdirs()
+            it.delete()
+        }
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             for (sql in UserDb.SCHEMA) old.execSQL(added.replace(sql, ""))
             old.execSQL("INSERT INTO goal VALUES('0000-01-01', 1800, 40, 30, 30, 2000)")
-            old.execSQL("INSERT INTO food(id, name, brand, serving_desc, serving_amount, kcal, carb, fat, protein, sodium, dedupe_key) " +
-                "VALUES(7, ?, ?, ?, 39, ?, ?, ?, ?, ?, ?)", arrayOf<Any>(cheerios.name, cheerios.brand, cheerios.servingDesc,
-                cheerios.per.kcal, cheerios.per.carb, cheerios.per.fat, cheerios.per.protein, cheerios.per.sodium, cheerios.key))
+            old.execSQL(
+                "INSERT INTO food(id, name, brand, serving_desc, serving_amount, kcal, carb, fat, protein, sodium, dedupe_key) " +
+                    "VALUES(7, ?, ?, ?, 39, ?, ?, ?, ?, ?, ?)",
+                arrayOf<Any>(
+                    cheerios.name, cheerios.brand, cheerios.servingDesc,
+                    cheerios.per.kcal, cheerios.per.carb, cheerios.per.fat, cheerios.per.protein, cheerios.per.sodium, cheerios.key,
+                ),
+            )
             old.execSQL("INSERT INTO entry(date, meal, food_id, servings) VALUES(?, 0, 7, 1)", arrayOf<Any>(day.toString()))
             // A food copied while the food database still gave names in capitals, and a custom food typed that way.
-            val ale = Food(name = "GINGER ALE", brand = "BOOTS BEVERAGES", servingDesc = "1 can", per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0))
-            for ((id, custom) in listOf(8 to 0, 9 to 1)) old.execSQL("INSERT INTO food(id, name, brand, serving_desc, kcal, carb, fat, protein, " +
-                "sodium, custom, last_used, dedupe_key) VALUES(?, ?, ?, ?, 140, 35, 0, 0, 40, ?, ?, ?)",
-                arrayOf<Any>(id, ale.name, ale.brand, ale.servingDesc, custom, id, ale.key + if (custom == 1) "c" else ""))
+            val ale =
+                Food(name = "GINGER ALE", brand = "BOOTS BEVERAGES", servingDesc = "1 can", per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0))
+            for ((id, custom) in listOf(8 to 0, 9 to 1)) {
+                old.execSQL(
+                    "INSERT INTO food(id, name, brand, serving_desc, kcal, carb, fat, protein, " +
+                        "sodium, custom, last_used, dedupe_key) VALUES(?, ?, ?, ?, 140, 35, 0, 0, 40, ?, ?, ?)",
+                    arrayOf<Any>(id, ale.name, ale.brand, ale.servingDesc, custom, id, ale.key + if (custom == 1) "c" else ""),
+                )
+            }
             // A food as version 4 renamed it, before names kept abbreviations in capitals and units lower-case.
             val sauce = Food(name = "Bbq Sauce 12 Oz", servingDesc = "2 tbsp", per = Nutrients(60.0, 15.0, 0.0, 0.0, 300.0))
-            old.execSQL("INSERT INTO food(id, name, serving_desc, kcal, carb, fat, protein, sodium, last_used, dedupe_key) VALUES(10, ?, ?, 60, 15, 0, 0, 300, 10, ?)",
-                arrayOf<Any>(sauce.name, sauce.servingDesc, sauce.key))
+            old.execSQL(
+                "INSERT INTO food(id, name, serving_desc, kcal, carb, fat, protein, sodium, last_used, dedupe_key) VALUES(10, ?, ?, 60, 15, 0, 0, 300, 10, ?)",
+                arrayOf<Any>(sauce.name, sauce.servingDesc, sauce.key),
+            )
             old.version = 1
         }
         UserDb(app, "v1.db").use { up ->
@@ -106,20 +128,39 @@ class DbTest {
             assertEquals(1.3 * 0.39 * 2, up.foodTotals(day, day).getValue(day).satFat, 1e-9)
             assertEquals(3.6 * 0.39, up.entries(day).first().food.per.more.getValue(Nutrient.SUGARS), 1e-9)
             // The copied food has the name the food database gives now, and is found as that food; the custom one is untouched.
-            assertEquals(listOf("GINGER ALE" to "BOOTS BEVERAGES", "Ginger Ale" to "Boots Beverages"),
-                up.recentFoods("ginger").map { it.name to it.brand })
-            assertEquals(8L, up.internFood(Food(name = "Ginger Ale", brand = "Boots Beverages", servingDesc = "1 can", per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0))))
+            assertEquals(
+                listOf("GINGER ALE" to "BOOTS BEVERAGES", "Ginger Ale" to "Boots Beverages"),
+                up.recentFoods("ginger").map { it.name to it.brand },
+            )
+            assertEquals(
+                8L,
+                up.internFood(
+                    Food(
+                        name = "Ginger Ale",
+                        brand = "Boots Beverages",
+                        servingDesc = "1 can",
+                        per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0),
+                    ),
+                ),
+            )
         }
         UserDb(app, "v1.db").use { up ->
             assertEquals("BBQ Sauce 12 oz", up.recentFoods("sauce").single().name)
-            assertEquals(10L, up.internFood(Food(name = "BBQ Sauce 12 oz", servingDesc = "2 tbsp", per = Nutrients(60.0, 15.0, 0.0, 0.0, 300.0))))
+            assertEquals(
+                10L,
+                up.internFood(Food(name = "BBQ Sauce 12 oz", servingDesc = "2 tbsp", per = Nutrients(60.0, 15.0, 0.0, 0.0, 300.0))),
+            )
         }
         app.deleteDatabase("v1.db")
     }
 
     @Test
     fun rejectsAFoodDatabaseOfAnOlderFormat() {
-        android.database.sqlite.SQLiteDatabase.openDatabase(foodFile.path, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { d ->
+        android.database.sqlite.SQLiteDatabase.openDatabase(
+            foodFile.path,
+            null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READWRITE,
+        ).use { d ->
             d.execSQL("DROP TABLE nutrients")
         }
         foodDb.open()
@@ -237,7 +278,8 @@ class DbTest {
     fun exercise() {
         val run = Exercise(date = day, name = "Run", minutes = 30.0, kcal = 300.0)
         val id = db.saveExercise(run)
-        val synced = Exercise(date = day, name = "Ride", kcal = 500.0, source = "com.strava", type = "Biking", hcId = "abc", startMs = 1, endMs = 2)
+        val synced =
+            Exercise(date = day, name = "Ride", kcal = 500.0, source = "com.strava", type = "Biking", hcId = "abc", startMs = 1, endMs = 2)
         db.saveExercise(synced)
         assertEquals(2, db.exercises(day).size)
         db.setMultiplier(Multiplier("type", "Biking", 0.5))

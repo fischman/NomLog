@@ -160,8 +160,11 @@ class ModelTest {
         assertEquals("1 servings, 28 g", units("1 oz. (28 g)", 28.0))
         assertEquals("1 servings", units("about 10 chips"))
         assertEquals("1 servings", units("1 serving"))
-        assertEquals("100 g/ml", Food(name = "x", servingDesc = "100 g/ml", servingAmount = 100.0, per = Nutrients(), per100 = true).measures
-            .joinToString { "${fmtQty(it.perServing)} ${it.unit}" })
+        assertEquals(
+            "100 g/ml",
+            Food(name = "x", servingDesc = "100 g/ml", servingAmount = 100.0, per = Nutrients(), per100 = true).measures
+                .joinToString { "${fmtQty(it.perServing)} ${it.unit}" },
+        )
 
         // The code of a unit does not depend on which other parts parse, and an unknown code means servings.
         val f = Food(name = "x", servingDesc = "1.5 cups (8 fl oz)", per = Nutrients(kcal = 150.0))

@@ -3,8 +3,8 @@ package org.fischman.m2fp.uitest
 import android.util.Log
 import android.view.KeyEvent
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
@@ -90,7 +90,10 @@ class M2fpUiTest {
     @Before
     fun setUp() {
         // UiAutomator otherwise waits for the UI to be quiet before every lookup; waitFor() polls instead.
-        Configurator.getInstance().apply { waitForIdleTimeout = 0; waitForSelectorTimeout = 0 }
+        Configurator.getInstance().apply {
+            waitForIdleTimeout = 0
+            waitForSelectorTimeout = 0
+        }
         // First, because the system takes a moment to finish with the stopped app (see launch()).
         stopAndClear()
         // find, because these commands do not go through a shell that would expand the wildcard.
@@ -378,7 +381,10 @@ class M2fpUiTest {
             tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
             waitUntil("exercise form") { fields().size == 3 }
         }
-        fun shows(minutes: String, kcal: String) = waitUntil("$minutes min, $kcal kcal in the form") { field(1).text == minutes && field(2).text == kcal }
+        fun shows(minutes: String, kcal: String) = waitUntil("$minutes min, $kcal kcal in the form") {
+            field(1).text == minutes &&
+                field(2).text == kcal
+        }
         start()
         addExercise()
         assertNull(find(By.text("Recent")))
@@ -494,7 +500,9 @@ class M2fpUiTest {
         }
 
         /** The source app corrects the session's calories. */
-        fun change(kcal: Double) { writeSession("Uitest run", start, end, kcal, id) }
+        fun change(kcal: Double) {
+            writeSession("Uitest run", start, end, kcal, id)
+        }
 
         fun syncNow() {
             toSettings()
@@ -616,7 +624,11 @@ class M2fpUiTest {
         tapTo(By.text("⋮"), By.text("Debug sync")).tap()
         waitFor(By.text("Data last collected by Android"))
         // The date is the one before or after the backup, should midnight fall in between.
-        waitFor(By.text(Pattern.compile("($before|${LocalDate.now()}) \\d\\d:\\d\\d:\\d\\d \\(backup\\); database \\d+\\.\\d kB; quota 25\\.0 MB")))
+        waitFor(
+            By.text(
+                Pattern.compile("($before|${LocalDate.now()}) \\d\\d:\\d\\d:\\d\\d \\(backup\\); database \\d+\\.\\d kB; quota 25\\.0 MB"),
+            ),
+        )
         waitFor(By.text("none since this install"))
         waitFor(By.text("Health Connect"))
         waitFor(By.text("Sync last 24 hours"))
@@ -684,8 +696,11 @@ class M2fpUiTest {
     @Test
     fun importsThroughTheFilePicker() {
         // What Export writes (ExportImport.kt), reduced to one exercise.
-        writeDownload("m2fp-to-import.json", """{"format": "m2fp", "version": 2, "tables": {"exercise": [
-            {"date": "$today", "name": "Imported walk", "minutes": 30, "kcal": 123}]}}""")
+        writeDownload(
+            "m2fp-to-import.json",
+            """{"format": "m2fp", "version": 2, "tables": {"exercise": [
+            {"date": "$today", "name": "Imported walk", "minutes": 30, "kcal": 123}]}}""",
+        )
         start()
         toSettings()
         tapOut(By.text("Import"))
@@ -787,9 +802,13 @@ class M2fpUiTest {
             shell("am start -n $APP/.MainActivity")
             val started = System.nanoTime()
             val up = poll(20_000) {
-                if (device.findObject(By.text("Remaining")) != null) true
-                else if (System.nanoTime() - started > 1_000_000_000 && shell("pidof $APP").isBlank()) false
-                else null
+                if (device.findObject(By.text("Remaining")) != null) {
+                    true
+                } else if (System.nanoTime() - started > 1_000_000_000 && shell("pidof $APP").isBlank()) {
+                    false
+                } else {
+                    null
+                }
             } ?: throw AssertionError("m2fp did not start\n" + screenText().joinToString("\n"))
             if (up) {
                 // The home screen may still be closing behind the app's first frame.
@@ -845,12 +864,13 @@ class M2fpUiTest {
     private fun field(i: Int): UiObject2 = waitUntilNotNull("text field $i") { fields().getOrNull(i) }
 
     /** The "N kcal" figure on the quantity screen. */
-    private fun kcalShown(): Int =
-        waitFor(By.text(Pattern.compile("\\d+ kcal"))).text.substringBefore(' ').toInt()
+    private fun kcalShown(): Int = waitFor(By.text(Pattern.compile("\\d+ kcal"))).text.substringBefore(' ').toInt()
 
     /** The calorie figures at the right edge of list rows. */
     private fun trailingNumbers(): List<String> = try {
-        device.findObjects(By.pkg(APP).text(Pattern.compile("\\d+"))).filter { it.visibleBounds.right > device.displayWidth * 0.85 }.map { it.text }
+        device.findObjects(By.pkg(APP).text(Pattern.compile("\\d+"))).filter {
+            it.visibleBounds.right > device.displayWidth * 0.85
+        }.map { it.text }
     } catch (e: StaleObjectException) {
         emptyList()
     }
@@ -858,10 +878,12 @@ class M2fpUiTest {
     private fun find(sel: BySelector): UiObject2? = device.findObject(sel)
 
     private fun waitFor(sel: BySelector, timeoutMs: Long = 10_000): UiObject2 = timed("waitFor $sel") {
-        poll(timeoutMs) { device.findObject(sel) } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n")) }
+        poll(timeoutMs) { device.findObject(sel) } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n"))
+    }
 
     private fun waitGone(sel: BySelector, timeoutMs: Long = 10_000) = timed("waitGone $sel") {
-        waitUntil("gone: $sel", timeoutMs) { device.findObject(sel) == null } }
+        waitUntil("gone: $sel", timeoutMs) { device.findObject(sel) == null }
+    }
 
     /**
      * Taps [sel] once it is there and enabled: a button that depends on what was just typed (Save) is enabled a
@@ -871,7 +893,15 @@ class M2fpUiTest {
     private fun click(sel: BySelector, last: Boolean = false) {
         val at = waitUntilNotNull("enabled: $sel") {
             val all = device.findObjects(sel)
-            (if (last) all.maxByOrNull { it.visibleBounds.top } else all.minByOrNull { it.visibleBounds.top })?.takeIf { enabled(it) }?.visibleCenter
+            (
+                if (last) {
+                    all.maxByOrNull {
+                        it.visibleBounds.top
+                    }
+                } else {
+                    all.minByOrNull { it.visibleBounds.top }
+                }
+                )?.takeIf { enabled(it) }?.visibleCenter
         }
         tapAt(at)
     }
@@ -886,7 +916,10 @@ class M2fpUiTest {
     private fun waitLeft(pkg: String) {
         waitGone(By.pkg(pkg))
         waitUntil("$pkg's windows closed") {
-            shell("dumpsys window windows").split("\n  Window #").none { it.substringBefore('\n').contains("$pkg/") && it.contains("mHasSurface=true") }
+            shell("dumpsys window windows").split("\n  Window #").none {
+                it.substringBefore('\n').contains("$pkg/") &&
+                    it.contains("mHasSurface=true")
+            }
         }
     }
 
@@ -908,11 +941,27 @@ class M2fpUiTest {
 
     private fun tapAt(at: android.graphics.Point) {
         val t = android.os.SystemClock.uptimeMillis()
-        val finger = arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
-        val where = arrayOf(android.view.MotionEvent.PointerCoords().apply { x = at.x.toFloat(); y = at.y.toFloat(); pressure = 1f; size = 1f })
+        val finger = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType =
+                    android.view.MotionEvent.TOOL_TYPE_FINGER
+            },
+        )
+        val where = arrayOf(
+            android.view.MotionEvent.PointerCoords().apply {
+                x = at.x.toFloat()
+                y = at.y.toFloat()
+                pressure = 1f
+                size =
+                    1f
+            },
+        )
         for ((action, time) in listOf(android.view.MotionEvent.ACTION_DOWN to t, android.view.MotionEvent.ACTION_UP to t + 10)) {
-            val e = android.view.MotionEvent.obtain(t, time, action, 1, finger, where, 0, 0, 1f, 1f, 0, 0,
-                android.view.InputDevice.SOURCE_TOUCHSCREEN, 0)
+            val e = android.view.MotionEvent.obtain(
+                t, time, action, 1, finger, where, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
+            )
             inject(e)
             e.recycle()
         }
@@ -955,7 +1004,8 @@ class M2fpUiTest {
     private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 = timed("tapTo $sel -> $expect") {
         if (scroll) scrollTo(sel)
         tapAt(waitUntilNotNull("on screen: $sel") { device.findObject(sel)?.visibleCenter })
-        poll { device.findObject(expect) } ?: throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
+        poll { device.findObject(expect) }
+            ?: throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
     }
 
     /** Whether the soft keyboard is up. (Disabling the input methods, as the setup does, does not keep it down.) */
@@ -976,12 +1026,19 @@ class M2fpUiTest {
         poll {
             val o = device.findObject(sel) ?: return@poll null
             val b = o.visibleBounds
-            if (b == last && b.height() > 0) o else { last = b; null }
+            if (b == last && b.height() > 0) {
+                o
+            } else {
+                last = b
+                null
+            }
         } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n"))
     }
 
     /** Waits for the diary, which shows from its top (see [scrollTo]). */
-    private fun scrollToTop() { waitFor(By.text("Remaining")) }
+    private fun scrollToTop() {
+        waitFor(By.text("Remaining"))
+    }
 
     private fun screenText(): List<String> {
         val out = ByteArrayOutputStream()
@@ -1003,11 +1060,34 @@ class M2fpUiTest {
         if (id != null) health.deleteRecords(TotalCaloriesBurnedRecord::class, TimeRangeFilter.between(start, end))
         health.insertRecords(listOf(TotalCaloriesBurnedRecord(start, zone, end, zone, Energy.kilocalories(kcal), Metadata.manualEntry())))
         if (id == null) {
-            health.insertRecords(listOf(ExerciseSessionRecord(start, zone, end, zone, Metadata.manualEntry(),
-                ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, title))).recordIdsList.single()
+            health.insertRecords(
+                listOf(
+                    ExerciseSessionRecord(
+                        start,
+                        zone,
+                        end,
+                        zone,
+                        Metadata.manualEntry(),
+                        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                        title,
+                    ),
+                ),
+            ).recordIdsList.single()
         } else {
-            health.updateRecords(listOf(ExerciseSessionRecord(start, zone, end, zone, Metadata.manualEntryWithId(id),
-                ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, title, "calories corrected")))
+            health.updateRecords(
+                listOf(
+                    ExerciseSessionRecord(
+                        start,
+                        zone,
+                        end,
+                        zone,
+                        Metadata.manualEntryWithId(id),
+                        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                        title,
+                        "calories corrected",
+                    ),
+                ),
+            )
             id
         }
     }
@@ -1023,8 +1103,12 @@ class M2fpUiTest {
         private const val TAG = "M2fpUiTest"
         private const val APP = "org.fischman.m2fp"
         private const val BACKUP_DIR = "/sdcard/Documents/m2fp"
-        private val INJECT = android.app.UiAutomation::class.java.getMethod("injectInputEvent",
-            android.view.InputEvent::class.java, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType)
+        private val INJECT = android.app.UiAutomation::class.java.getMethod(
+            "injectInputEvent",
+            android.view.InputEvent::class.java,
+            Boolean::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType,
+        )
         private val OLD_TASK = Regex("Task\\{[^}]*:${Regex.escape(APP)}[ }]")
         private const val TALL = 7200
         private val ANIMATION_SCALES = listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
@@ -1032,7 +1116,11 @@ class M2fpUiTest {
 
         fun <T> timed(what: String, f: () -> T): T {
             val t = System.nanoTime()
-            try { return f() } finally { Log.i(TAG, "${(System.nanoTime() - t) / 1_000_000} ms  $what") }
+            try {
+                return f()
+            } finally {
+                Log.i(TAG, "${(System.nanoTime() - t) / 1_000_000} ms  $what")
+            }
         }
         private fun shell(cmd: String): String = timed("shell $cmd") {
             val fd = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(cmd)
@@ -1044,17 +1132,22 @@ class M2fpUiTest {
         /** Puts a file in Downloads through the media store, so that the system file picker lists it at once. */
         private fun writeDownload(name: String, text: String) {
             val resolver = InstrumentationRegistry.getInstrumentation().context.contentResolver
-            val uri = resolver.insert(downloads, android.content.ContentValues().apply {
-                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
-            })!!
+            val uri = resolver.insert(
+                downloads,
+                android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                },
+            )!!
             resolver.openOutputStream(uri)!!.use { it.write(text.toByteArray()) }
         }
 
         private fun <T : Any> poll(timeoutMs: Long = 10_000, f: () -> T?): T? {
             val deadline = System.nanoTime() + timeoutMs * 1_000_000
             while (true) {
-                try { f()?.let { return it } } catch (e: StaleObjectException) { /* the screen changed under us; look again */ }
+                try {
+                    f()?.let { return it }
+                } catch (e: StaleObjectException) { /* the screen changed under us; look again */ }
                 if (System.nanoTime() > deadline) return null
                 Thread.sleep(15)
             }

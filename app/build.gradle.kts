@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jlleitschuh.gradle.ktlint")
 }
 
 // One signing key for every build type, kept outside git (keystore/ is ignored) so that rebuilding on another
@@ -13,6 +14,7 @@ val keystoreFile = rootProject.file("keystore/m2fp.keystore")
  */
 abstract class CopyFoodDb : DefaultTask() {
     @get:InputFiles abstract val db: ConfigurableFileCollection
+
     @get:OutputDirectory abstract val out: DirectoryProperty
 
     @TaskAction

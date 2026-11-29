@@ -57,7 +57,9 @@ object FoodJson {
         val start = text.indexOf('{')
         val end = text.lastIndexOf('}')
         require(start >= 0 && end > start) { "No JSON object found" }
-        val o = try { JSONObject(text.substring(start, end + 1)) } catch (e: org.json.JSONException) {
+        val o = try {
+            JSONObject(text.substring(start, end + 1))
+        } catch (e: org.json.JSONException) {
             throw IllegalArgumentException("Not valid JSON: ${e.message}")
         }
         fun string(key: String) = if (o.isNull(key)) "" else o.optString(key).trim()
@@ -80,9 +82,11 @@ object FoodJson {
             serving = string("serving").ifEmpty { "1 serving" },
             servingAmount = number(o, "serving_amount")?.takeIf { it > 0 },
             servingUnit = if (string("serving_unit").lowercase() == "ml") "ml" else "g",
-            per = Nutrients(kcal, number("carbs_g"), number("fat_g"), number("protein_g"), number("sodium_mg"),
+            per = Nutrients(
+                kcal, number("carbs_g"), number("fat_g"), number("protein_g"), number("sodium_mg"),
                 number("saturated_fat_g"), number("trans_fat_g"), number("polyunsaturated_fat_g"),
-                number("monounsaturated_fat_g"), number("cholesterol_mg"), more),
+                number("monounsaturated_fat_g"), number("cholesterol_mg"), more,
+            ),
             barcode = barcodeNumber(string("barcode")),
         )
     }

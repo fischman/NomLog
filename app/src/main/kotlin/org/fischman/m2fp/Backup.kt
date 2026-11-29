@@ -17,8 +17,10 @@ interface BackupFolder {
     /** The folder's name, for messages. */
     val label: String
     fun list(): List<Entry>
+
     /** The first [limit] bytes of a file, as text. */
     fun read(name: String, limit: Int = Int.MAX_VALUE): String
+
     /** Creates or replaces a file. */
     fun write(name: String, text: String)
     fun rename(from: String, to: String)
@@ -27,11 +29,17 @@ interface BackupFolder {
 
 class FileFolder(private val dir: File) : BackupFolder {
     override val label: String get() = dir.path
-    override fun list() = (dir.listFiles() ?: throw IOException("cannot list $dir")).map { BackupFolder.Entry(it.name, it.lastModified(), it.length()) }
+    override fun list() = (dir.listFiles() ?: throw IOException("cannot list $dir")).map {
+        BackupFolder.Entry(it.name, it.lastModified(), it.length())
+    }
     override fun read(name: String, limit: Int) = File(dir, name).inputStream().use { it.readNBytes(limit).decodeToString() }
     override fun write(name: String, text: String) = File(dir, name).writeText(text)
-    override fun rename(from: String, to: String) { if (!File(dir, from).renameTo(File(dir, to))) throw IOException("could not rename $from") }
-    override fun delete(name: String) { if (!File(dir, name).delete()) throw IOException("could not delete $name") }
+    override fun rename(from: String, to: String) {
+        if (!File(dir, from).renameTo(File(dir, to))) throw IOException("could not rename $from")
+    }
+    override fun delete(name: String) {
+        if (!File(dir, name).delete()) throw IOException("could not delete $name")
+    }
 }
 
 /**
@@ -46,15 +54,19 @@ class TreeFolder(context: Context, private val tree: Uri) : BackupFolder {
     // The id of a folder in the phone's own storage is "primary:" and its path.
     override val label: String get() = rootId.substringAfter(':')
 
-    private fun children(): List<Pair<BackupFolder.Entry, Uri>> =
-        resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId),
-            arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE),
-            null, null, null)?.use { c ->
-            List(c.count) {
-                c.moveToPosition(it)
-                BackupFolder.Entry(c.getString(1), c.getLong(2), c.getLong(3)) to DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
-            }
-        } ?: throw IOException("cannot list $label")
+    private fun children(): List<Pair<BackupFolder.Entry, Uri>> = resolver.query(
+        DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId),
+        arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_LAST_MODIFIED, Document.COLUMN_SIZE),
+        null,
+        null,
+        null,
+    )?.use { c ->
+        List(c.count) {
+            c.moveToPosition(it)
+            BackupFolder.Entry(c.getString(1), c.getLong(2), c.getLong(3)) to
+                DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+        }
+    } ?: throw IOException("cannot list $label")
 
     private fun find(name: String): Uri? = children().firstOrNull { it.first.name == name }?.second
     private fun uri(name: String): Uri = find(name) ?: throw IOException("no $name in $label")
@@ -95,7 +107,9 @@ class Backup(
     fun fileModified(f: BackupFolder? = folder()): Long? = try {
         // The stamp is near the start of the file (see ExportImport.export); no need to parse all of it.
         Regex("\"modified\":\\s*(\\d+)").find(f!!.read(NAME, 512))?.groupValues?.get(1)?.toLong()
-    } catch (e: Exception) { null }
+    } catch (e: Exception) {
+        null
+    }
 
     /** Replaces the app's data with the backup file's if that is newer. Returns a message if it did, or failed. */
     fun restoreIfNewer(): String? {
@@ -139,7 +153,9 @@ class Backup(
             if (day < LocalDate.now()) {
                 if (files.any { it.name == copy }) f.delete(copy)
                 f.rename(NAME, copy)
-            } else f.delete(NAME)
+            } else {
+                f.delete(NAME)
+            }
         }
         f.list().map { it.name }.filter { DATED.matches(it) }.sortedDescending().drop(KEEP).forEach { f.delete(it) }
     }

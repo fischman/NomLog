@@ -23,8 +23,11 @@ class AutoBackupAgent : BackupAgent() {
     override fun onFullBackup(data: FullBackupDataOutput) {
         val status = AutoBackupStatus(this)
         val db = getDatabasePath(UserDb.NAME)
-        val kind = if (data.transportFlags and FLAG_DEVICE_TO_DEVICE_TRANSFER != 0) "transfer to another device"
-            else "backup" + if (data.transportFlags and FLAG_CLIENT_SIDE_ENCRYPTION_ENABLED != 0) ", encrypted on the device" else ""
+        val kind = if (data.transportFlags and FLAG_DEVICE_TO_DEVICE_TRANSFER != 0) {
+            "transfer to another device"
+        } else {
+            "backup" + if (data.transportFlags and FLAG_CLIENT_SIDE_ENCRYPTION_ENABLED != 0) ", encrypted on the device" else ""
+        }
         try {
             super.onFullBackup(data)
             status.set("collected", "${System.currentTimeMillis()}|$kind|${db.length()}|${data.quota}")
@@ -50,7 +53,9 @@ class AutoBackupStatus(context: Context) {
 
     private fun all(): Map<String, String> = try {
         file.readLines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
-    } catch (e: Exception) { emptyMap() }
+    } catch (e: Exception) {
+        emptyMap()
+    }
 
     fun get(key: String): List<String>? = all()[key]?.split('|')
 

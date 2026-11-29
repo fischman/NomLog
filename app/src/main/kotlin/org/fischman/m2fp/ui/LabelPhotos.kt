@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import org.fischman.m2fp.FoodJson
 import java.io.File
@@ -41,8 +40,10 @@ private const val CLAUDE = "com.anthropic.claude"
 class LabelPhotos(private val context: Context) {
     private val dir = File(context.cacheDir, "photos")
     var photos by mutableStateOf(listOf<Uri>())
+
     /** The photo being taken. */
     var pending: Uri? = null
+
     /** Whether photos were sent, so the answer can be pasted. */
     var sent by mutableStateOf(false)
 
@@ -90,8 +91,9 @@ class LabelPhotos(private val context: Context) {
     }
 
     /** The clipboard's text, for pasting the answer. */
-    fun clipboardText(): String? =
-        context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+    fun clipboardText(): String? = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf {
+        it.itemCount > 0
+    }?.getItemAt(0)?.coerceToText(context)?.toString()
 }
 
 /**
@@ -110,32 +112,68 @@ fun LabelPhotoButton(photos: LabelPhotos) {
     IconButton(onClick = { take.launch(photos.next()) }) {
         Icon(CameraIcon, contentDescription = "Photograph the label", tint = MaterialTheme.colorScheme.primary)
     }
-    if (asking) AlertDialog(onDismissRequest = {}, title = { Text("${photos.photos.size} photo" + if (photos.photos.size == 1) "" else "s") },
-        text = {
-            Text("Take another (the name and the nutrition label are often on different sides), or send them to Claude. " +
-                "Sending also copies a request to describe the food as JSON: paste it into Claude's message. Then copy " +
-                "Claude's JSON and come back here to paste it.")
-        },
-        confirmButton = { TextButton(onClick = { asking = false; photos.send() }) { Text("Send") } },
-        dismissButton = {
-            TextButton(onClick = { asking = false; take.launch(photos.next()) }) { Text("Another photo") }
-            TextButton(onClick = { asking = false; photos.discard() }) { Text("Discard") }
-        })
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = {
+                Text(
+                    "${photos.photos.size} photo" + if (photos.photos.size == 1) {
+                        ""
+                    } else {
+                        "s"
+                    },
+                )
+            },
+            text = {
+                Text(
+                    "Take another (the name and the nutrition label are often on different sides), or send them to Claude. " +
+                        "Sending also copies a request to describe the food as JSON: paste it into Claude's message. Then copy " +
+                        "Claude's JSON and come back here to paste it.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    photos.send()
+                }) { Text("Send") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    asking = false
+                    take.launch(photos.next())
+                }) { Text("Another photo") }
+                TextButton(onClick = {
+                    asking = false
+                    photos.discard()
+                }) { Text("Discard") }
+            },
+        )
+    }
 }
 
 /** A camera: a body with a raised top and a lens. */
 private val CameraIcon: ImageVector = materialIcon(name = "m2fp.Camera") {
     // A path has no fill unless given one; the Icon tints this black.
     path(fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd) {
-        moveTo(9f, 3f); lineTo(15f, 3f); lineTo(17f, 5f); lineTo(20f, 5f)
-        curveTo(21.1f, 5f, 22f, 5.9f, 22f, 7f); lineTo(22f, 19f)
-        curveTo(22f, 20.1f, 21.1f, 21f, 20f, 21f); lineTo(4f, 21f)
-        curveTo(2.9f, 21f, 2f, 20.1f, 2f, 19f); lineTo(2f, 7f)
-        curveTo(2f, 5.9f, 2.9f, 5f, 4f, 5f); lineTo(7f, 5f); close()
+        moveTo(9f, 3f)
+        lineTo(15f, 3f)
+        lineTo(17f, 5f)
+        lineTo(20f, 5f)
+        curveTo(21.1f, 5f, 22f, 5.9f, 22f, 7f)
+        lineTo(22f, 19f)
+        curveTo(22f, 20.1f, 21.1f, 21f, 20f, 21f)
+        lineTo(4f, 21f)
+        curveTo(2.9f, 21f, 2f, 20.1f, 2f, 19f)
+        lineTo(2f, 7f)
+        curveTo(2f, 5.9f, 2.9f, 5f, 4f, 5f)
+        lineTo(7f, 5f)
+        close()
         // The lens, a hole.
         moveTo(12f, 8f)
-        arcTo(5f, 5f, 0f, true, true, 11.99f, 8f); close()
+        arcTo(5f, 5f, 0f, true, true, 11.99f, 8f)
+        close()
         moveTo(12f, 10f)
-        arcTo(3f, 3f, 0f, true, false, 12.01f, 10f); close()
+        arcTo(3f, 3f, 0f, true, false, 12.01f, 10f)
+        close()
     }
 }

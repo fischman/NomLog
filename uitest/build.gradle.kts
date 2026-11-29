@@ -1,5 +1,6 @@
 plugins {
     id("com.android.test")
+    id("org.jlleitschuh.gradle.ktlint")
 }
 
 // Black-box end-to-end tests for :app. The test APK is its own app ("self-instrumenting"): it drives m2fp only

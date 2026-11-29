@@ -43,11 +43,17 @@ fun DayNutrientsScreen(app: App, nav: Nav) {
             ListRow("Sodium", "", "${fmt0(total.sodium)} mg")
             for (n in Nutrient.entries) {
                 val listing = entries.count { n in it.food.per.more }
-                if (listing > 0) ListRow(n.label, "from $listing of ${entries.size} entries", "${fmtSmall(total.more.getValue(n))} ${n.unit}")
+                if (listing > 0) {
+                    ListRow(n.label, "from $listing of ${entries.size} entries", "${fmtSmall(total.more.getValue(n))} ${n.unit}")
+                }
             }
-            Text("A food that does not list a nutrient adds nothing to its total, so totals can be undercounts. Nutrients " +
-                "no entry lists are left out.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "A food that does not list a nutrient adds nothing to its total, so totals can be undercounts. Nutrients " +
+                    "no entry lists are left out.",
+                Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

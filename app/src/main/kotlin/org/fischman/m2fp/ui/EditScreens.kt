@@ -1,6 +1,8 @@
 package org.fischman.m2fp.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,19 +11,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
-import org.fischman.m2fp.IN_SERVINGS
-import org.fischman.m2fp.fmtQty
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -31,16 +28,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.fischman.m2fp.App
 import org.fischman.m2fp.DECLINED
 import org.fischman.m2fp.Exercise
+import org.fischman.m2fp.IN_SERVINGS
 import org.fischman.m2fp.MEALS
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Screen
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
+import org.fischman.m2fp.fmtQty
 import org.fischman.m2fp.likelyDuplicates
 import org.fischman.m2fp.multiplierFor
 import org.fischman.m2fp.offered
@@ -62,28 +62,44 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
 
     Scaffold(topBar = {
         TopBar(if (s.entryId == null) "Add to ${MEALS[s.meal]}" else "Edit entry", onBack = { nav.pop() }, actions = {
-            if (s.entryId != null) TextButton(onClick = { app.deleted(s.food.name, app.userDb.deleteEntry(s.entryId)); nav.home() }) { Text("Delete") }
+            if (s.entryId != null) {
+                TextButton(onClick = {
+                    app.deleted(s.food.name, app.userDb.deleteEntry(s.entryId))
+                    nav.home()
+                }) { Text("Delete") }
+            }
         })
     }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(food.name, style = MaterialTheme.typography.titleLarge)
             if (food.brand.isNotEmpty()) Text(food.brand, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NumberField(if (measure.code == IN_SERVINGS) "Servings of ${food.servingDesc}" else "Amount", text, { text = it },
-                    Modifier.weight(1f), suffix = if (measures.size == 1) measure.unit else null)
+                NumberField(
+                    if (measure.code == IN_SERVINGS) "Servings of ${food.servingDesc}" else "Amount",
+                    text,
+                    { text = it },
+                    Modifier.weight(1f),
+                    suffix = if (measures.size == 1) measure.unit else null,
+                )
                 // The unit; picking another restates the amount typed in it.
-                if (measures.size > 1) Box {
-                    OutlinedButton(onClick = { choosing = true }) {
-                        Text(measure.unit)
-                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change unit")
-                    }
-                    DropdownMenu(choosing, { choosing = false }) {
-                        for (m in measures) DropdownMenuItem(text = { Text(m.unit) }, onClick = {
-                            choosing = false
-                            if (typed != null) text = fmtQty(typed / measure.perServing * m.perServing)
-                            measure = m
-                        })
+                if (measures.size > 1) {
+                    Box {
+                        OutlinedButton(onClick = { choosing = true }) {
+                            Text(measure.unit)
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change unit")
+                        }
+                        DropdownMenu(choosing, { choosing = false }) {
+                            for (m in measures) {
+                                DropdownMenuItem(text = { Text(m.unit) }, onClick = {
+                                    choosing = false
+                                    if (typed != null) text = fmtQty(typed / measure.perServing * m.perServing)
+                                    measure = m
+                                })
+                            }
+                        }
                     }
                 }
             }
@@ -91,10 +107,19 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
             Text("${fmt0(n.kcal)} kcal", style = MaterialTheme.typography.headlineSmall)
             Text(macroLine(n))
             if (food.per.hasFatDetail) Text(fatLine(n))
-            if (n.more.isNotEmpty()) Text(moreLine(n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (n.more.isNotEmpty()) {
+                Text(
+                    moreLine(n),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Button(enabled = result != null, onClick = {
-                if (s.entryId == null) app.userDb.addEntry(s.date, s.meal, food, result!!, measure.code)
-                else app.userDb.updateEntry(s.entryId, result!!, measure.code)
+                if (s.entryId == null) {
+                    app.userDb.addEntry(s.date, s.meal, food, result!!, measure.code)
+                } else {
+                    app.userDb.updateEntry(s.entryId, result!!, measure.code)
+                }
                 app.changed()
                 nav.home()
             }) { Text("Save") }
@@ -149,17 +174,34 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     }
     val pending = e.offered
     val k = kcal.toNumber()
-    fun done(change: () -> Unit) { change(); app.changed(); nav.pop() }
+    fun done(change: () -> Unit) {
+        change()
+        app.changed()
+        nav.pop()
+    }
 
     Scaffold(topBar = {
         TopBar(if (e.id == 0L) "Add exercise" else "Edit exercise", onBack = { nav.pop() }, actions = {
-            if (e.id != 0L) TextButton(onClick = { app.deleted(e.name, db.deleteExercise(e)); nav.pop() }) { Text("Delete") }
+            if (e.id != 0L) {
+                TextButton(onClick = {
+                    app.deleted(e.name, db.deleteExercise(e))
+                    nav.pop()
+                }) { Text("Delete") }
+            }
         })
     }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, ::onName, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                trailingIcon = if (e.id == 0L) ({ ClearButton(name) { onName("") } }) else null)
+        Column(
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                name,
+                ::onName,
+                label = { Text("Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = if (e.id == 0L) ({ ClearButton(name) { onName("") } }) else null,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField("Minutes", minutes, ::onMinutes, Modifier.weight(1f))
                 NumberField("Calories", kcal, ::onKcal, Modifier.weight(1f))
@@ -168,20 +210,36 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
             if (f != 1.0) Text("Counted × ${fmt(f)} (Settings → Exercise multipliers)", style = MaterialTheme.typography.bodySmall)
             if (e.hcId != null) Text("From Health Connect: ${e.source}, ${e.type}", style = MaterialTheme.typography.bodySmall)
             if (pending != null) {
-                Text("Health Connect now reports: ${pending[0]}, ${fmt0(pending[1].toDouble())} min, ${fmt0(pending[2].toDouble())} kcal",
-                    color = MaterialTheme.colorScheme.error)
+                Text(
+                    "Health Connect now reports: ${pending[0]}, ${fmt0(pending[1].toDouble())} min, ${fmt0(pending[2].toDouble())} kcal",
+                    color = MaterialTheme.colorScheme.error,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
-                        done { db.saveExercise(e.copy(name = pending[0], minutes = pending[1].toDouble(), kcal = pending[2].toDouble(), edited = false, pending = null)) }
+                        done {
+                            db.saveExercise(
+                                e.copy(
+                                    name = pending[0],
+                                    minutes = pending[1].toDouble(),
+                                    kcal = pending[2].toDouble(),
+                                    edited = false,
+                                    pending = null,
+                                ),
+                            )
+                        }
                     }) { Text("Use synced") }
                     OutlinedButton(onClick = { done { db.saveExercise(e.copy(pending = DECLINED + e.pending)) } }) { Text("Keep mine") }
                 }
             }
             if (dupes.isNotEmpty()) {
-                Text("Overlaps with: " + dupes.joinToString { "${it.name} (${it.source}, ${fmt0(it.kcal)} kcal)" },
-                    color = MaterialTheme.colorScheme.error)
+                Text(
+                    "Overlaps with: " + dupes.joinToString { "${it.name} (${it.source}, ${fmt0(it.kcal)} kcal)" },
+                    color = MaterialTheme.colorScheme.error,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { done { (dupes + e).forEach { db.saveExercise(it.copy(dupOk = true)) } } }) { Text("Keep both") }
+                    OutlinedButton(onClick = {
+                        done { (dupes + e).forEach { db.saveExercise(it.copy(dupOk = true)) } }
+                    }) { Text("Keep both") }
                     OutlinedButton(onClick = {
                         val restore = dupes.map { db.deleteExercise(it) }
                         app.deleted(dupes.joinToString { it.name }) { restore.forEach { it() } }
@@ -196,12 +254,35 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
             val matches = known.filter { it.name.contains(name.trim(), ignoreCase = true) }
             if (matches.isNotEmpty()) {
                 SectionTitle("Recent", Modifier)
-                for (a in matches) Row(Modifier.fillMaxWidth().clickable { name = a.name; startFrom(a) }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(a.name, Modifier.weight(1f))
-                    Text(listOfNotNull(if (a.minutes > 0) "${fmt0(a.minutes)} min" else null, "${fmt0(a.kcal)} kcal").joinToString(" · "),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    // Logs the activity as its latest entry had it, for this day.
-                    QuickAddButton { done { db.saveExercise(Exercise(date = e.date, category = e.category, name = a.name, minutes = a.minutes, kcal = a.kcal)) } }
+                for (a in matches) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            name = a.name
+                            startFrom(a)
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(a.name, Modifier.weight(1f))
+                        Text(
+                            listOfNotNull(
+                                if (a.minutes > 0) {
+                                    "${fmt0(a.minutes)} min"
+                                } else {
+                                    null
+                                },
+                                "${fmt0(a.kcal)} kcal",
+                            ).joinToString(" · "),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        // Logs the activity as its latest entry had it, for this day.
+                        QuickAddButton {
+                            done {
+                                db.saveExercise(
+                                    Exercise(date = e.date, category = e.category, name = a.name, minutes = a.minutes, kcal = a.kcal),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

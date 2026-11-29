@@ -5,33 +5,33 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -39,8 +39,8 @@ import kotlinx.coroutines.launch
 import org.fischman.m2fp.ui.AboutScreen
 import org.fischman.m2fp.ui.CustomFoodsScreen
 import org.fischman.m2fp.ui.DayNutrientsScreen
-import org.fischman.m2fp.ui.DiaryScreen
 import org.fischman.m2fp.ui.DebugSyncScreen
+import org.fischman.m2fp.ui.DiaryScreen
 import org.fischman.m2fp.ui.ExerciseScreen
 import org.fischman.m2fp.ui.FoodEditScreen
 import org.fischman.m2fp.ui.MultipliersScreen
@@ -60,13 +60,17 @@ sealed interface Screen {
     data object SavedMeals : Screen
     data object Multipliers : Screen
     data object DebugSync : Screen
+
     /** Every nutrient's total for the diary's day. */
     data object DayNutrients : Screen
     data class Search(val date: LocalDate, val meal: Int) : Screen
+
     /** A new food opened from a meal's search ([date], [meal]) is also logged there when saved. */
     data class FoodEdit(val food: Food?, val barcode: Long? = null, val date: LocalDate? = null, val meal: Int? = null) : Screen
+
     /** Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. */
-    data class Quantity(val food: Food, val servings: Double, val unit: Int, val entryId: Long?, val date: LocalDate, val meal: Int) : Screen
+    data class Quantity(val food: Food, val servings: Double, val unit: Int, val entryId: Long?, val date: LocalDate, val meal: Int) :
+        Screen
     data class ExerciseEdit(val exercise: Exercise) : Screen
 }
 
@@ -74,10 +78,17 @@ sealed interface Screen {
 class Nav {
     val stack = mutableStateListOf<Screen>(Screen.Diary)
     val current get() = stack.last()
-    fun push(s: Screen) { stack.add(s) }
-    fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun push(s: Screen) {
+        stack.add(s)
+    }
+    fun pop() {
+        if (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
+
     /** Back to the diary. */
-    fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    fun home() {
+        while (stack.size > 1) stack.removeAt(stack.lastIndex)
+    }
 }
 
 /** The launcher shortcut's intent action: ask what to log, then open its "add" screen for today. */
@@ -118,11 +129,13 @@ class MainActivity : ComponentActivity() {
 private fun Root(app: App, asksWhatToLog: Boolean) {
     val nav = remember { Nav() }
     var asking by remember { mutableStateOf(asksWhatToLog) }
-    if (asking) LogDialog({ asking = false }) { screen ->
-        asking = false
-        app.day = LocalDate.now()
-        nav.home()
-        nav.push(screen(app.day))
+    if (asking) {
+        LogDialog({ asking = false }) { screen ->
+            asking = false
+            app.day = LocalDate.now()
+            nav.home()
+            nav.push(screen(app.day))
+        }
     }
     BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
     val snack = remember { SnackbarHostState() }
@@ -144,14 +157,18 @@ private fun Root(app: App, asksWhatToLog: Boolean) {
 /** Asks which meal, or exercise, to log to; [onPick] gets the "add" screen for a day. */
 @Composable
 private fun LogDialog(onDismiss: () -> Unit, onPick: ((LocalDate) -> Screen) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Log to") },
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Log to") },
         text = {
             Column {
                 MEALS.forEachIndexed { i, name -> LogChoice(name) { onPick { Screen.Search(it, i) } } }
                 LogChoice("Exercise") { onPick { Screen.ExerciseEdit(Exercise(date = it, name = "", kcal = 0.0)) } }
             }
         },
-        confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

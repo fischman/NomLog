@@ -13,7 +13,8 @@ import org.junit.runner.RunWith
 class FoodJsonTest {
     @Test
     fun parsesAnAnswerInACodeBlock() {
-        val p = FoodJson.parse("""
+        val p = FoodJson.parse(
+            """
             Here is the JSON:
             ```json
             {
@@ -27,20 +28,28 @@ class FoodJsonTest {
             }
             ```
             Let me know if anything looks off.
-            """.trimIndent())
+            """.trimIndent(),
+        )
         assertEquals("Honey Nut Cheerios", p.name)
         assertEquals("General Mills", p.brand)
         assertEquals("1 cup (37g)", p.serving)
         assertEquals(37.0, p.servingAmount)
         assertEquals("g", p.servingUnit)
-        assertEquals(Nutrients(140.0, 30.0, 2.0, 3.0, 210.0, 0.5, 0.0, 0.0, 0.0, 0.0,
-            mapOf(Nutrient.SUGARS to 12.0, Nutrient.FIBER to 3.0, Nutrient.ADDED_SUGARS to 12.0, Nutrient.VITAMIN_D to 4.0)), p.per)
+        assertEquals(
+            Nutrients(
+                140.0, 30.0, 2.0, 3.0, 210.0, 0.5, 0.0, 0.0, 0.0, 0.0,
+                mapOf(Nutrient.SUGARS to 12.0, Nutrient.FIBER to 3.0, Nutrient.ADDED_SUGARS to 12.0, Nutrient.VITAMIN_D to 4.0),
+            ),
+            p.per,
+        )
         assertEquals(16000123456L, p.barcode)
     }
 
     @Test
     fun fillsInWhatIsMissing() {
-        val p = FoodJson.parse("""{"name": "Soup", "brand": null, "serving": null, "serving_amount": null, "serving_unit": "ml", "calories": 90}""")
+        val p = FoodJson.parse(
+            """{"name": "Soup", "brand": null, "serving": null, "serving_amount": null, "serving_unit": "ml", "calories": 90}""",
+        )
         assertEquals("", p.brand)
         assertEquals("1 serving", p.serving)
         assertNull(p.servingAmount)

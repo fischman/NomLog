@@ -17,10 +17,16 @@ class SyncLog(private val file: File, private val keep: Int = 400) {
         }
     }
 
-    fun lines(): List<String> = try { file.readLines() } catch (e: IOException) { emptyList() }
+    fun lines(): List<String> = try {
+        file.readLines()
+    } catch (e: IOException) {
+        emptyList()
+    }
 
     @Synchronized
-    fun clear() { file.delete() }
+    fun clear() {
+        file.delete()
+    }
 
     private companion object {
         val STAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss")

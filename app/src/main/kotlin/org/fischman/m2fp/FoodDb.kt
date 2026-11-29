@@ -44,17 +44,29 @@ class FoodDb(
         count = 0
         val what = file?.path ?: "in the app"
         try {
-            val d = if (file != null) fileDriver.open(file.path) else {
-                val afd = try { context.assets.openFd(NAME) } catch (e: java.io.FileNotFoundException) {
+            val d = if (file != null) {
+                fileDriver.open(file.path)
+            } else {
+                val afd = try {
+                    context.assets.openFd(NAME)
+                } catch (e: java.io.FileNotFoundException) {
                     error = "This build of the app has no food database."
                     return
                 }
-                val uri = afd.use { "file:${context.applicationInfo.sourceDir}?vfs=apkoff&immutable=1&offset=${it.startOffset}&size=${it.length}" }
-                ApkVfs.register()?.let { error = "Food database cannot be read: $it"; return }
+                val uri = afd.use {
+                    "file:${context.applicationInfo.sourceDir}?vfs=apkoff&immutable=1&offset=${it.startOffset}&size=${it.length}"
+                }
+                ApkVfs.register()?.let {
+                    error = "Food database cannot be read: $it"
+                    return
+                }
                 BundledSQLiteDriver().open(uri, SQLITE_OPEN_READONLY or SQLITE_OPEN_URI)
             }
             try {
-                count = d.prepare("SELECT max(id) FROM foods").use { it.step(); it.getLong(0) }
+                count = d.prepare("SELECT max(id) FROM foods").use {
+                    it.step()
+                    it.getLong(0)
+                }
                 d.prepare("SELECT docid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1").use { it.step() }
                 val hasNutrients = d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'nutrients'").use { it.step() }
                 if (!hasNutrients) {
@@ -64,7 +76,12 @@ class FoodDb(
                 }
                 val k = mutableListOf<String>()
                 val sc = mutableListOf<Int>()
-                d.prepare("SELECT key, scale FROM nutrients ORDER BY id").use { while (it.step()) { k += it.getText(0); sc += it.getInt(1) } }
+                d.prepare("SELECT key, scale FROM nutrients ORDER BY id").use {
+                    while (it.step()) {
+                        k += it.getText(0)
+                        sc += it.getInt(1)
+                    }
+                }
                 keys = k
                 scales = sc.toIntArray()
             } catch (e: Exception) {
@@ -86,11 +103,24 @@ class FoodDb(
         val name = properCase(c.getText(0))
         val brand = properCase(if (c.isNull(1)) "" else c.getText(1))
         return if (qty == null || qty <= 0) {
-            Food(name = name, brand = brand, servingDesc = "100 g/ml", servingAmount = 100.0,
-                servingUnit = unit, per = per100, per100 = true)
+            Food(
+                name = name,
+                brand = brand,
+                servingDesc = "100 g/ml",
+                servingAmount = 100.0,
+                servingUnit = unit,
+                per = per100,
+                per100 = true,
+            )
         } else {
-            Food(name = name, brand = brand, servingDesc = if (c.isNull(4)) "${fmt(qty)} $unit" else c.getText(4),
-                servingAmount = qty, servingUnit = unit, per = per100 * (qty / 100))
+            Food(
+                name = name,
+                brand = brand,
+                servingDesc = if (c.isNull(4)) "${fmt(qty)} $unit" else c.getText(4),
+                servingAmount = qty,
+                servingUnit = unit,
+                per = per100 * (qty / 100),
+            )
         }
     }
 
@@ -105,13 +135,21 @@ class FoodDb(
     fun search(query: String, limit: Int = 50): List<Food> {
         val d = db ?: return emptyList()
         val fts = ftsQuery(query) ?: return emptyList()
-        return foods(d, "$SELECT JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit", fts)
+        return foods(
+            d,
+            "$SELECT JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit",
+            fts,
+        )
     }
 
     @Synchronized
     fun byBarcode(barcode: Long): Food? {
         val d = db ?: return null
-        return foods(d, "$SELECT JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?", barcode.toString()).firstOrNull()?.copy(barcode = barcode)
+        return foods(
+            d,
+            "$SELECT JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?",
+            barcode.toString(),
+        ).firstOrNull()?.copy(barcode = barcode)
     }
 
     companion object {

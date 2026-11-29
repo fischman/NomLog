@@ -65,8 +65,12 @@ class ScreenshotTest {
         db.addEntry(today, 1, food("cola"), 1.0)
         db.addEntry(today.minusDays(1), 2, food("yoplait"), 3.0)
         db.saveMealAs("Usual breakfast", today, 0)
-        db.saveExercise(Exercise(date = today, name = "Morning Run", minutes = 42.0, kcal = 480.0, source = "com.strava", type = "Running",
-            hcId = "x", startMs = 1000, endMs = 2000))
+        db.saveExercise(
+            Exercise(
+                date = today, name = "Morning Run", minutes = 42.0, kcal = 480.0, source = "com.strava", type = "Running",
+                hcId = "x", startMs = 1000, endMs = 2000,
+            ),
+        )
         db.saveExercise(Exercise(date = today, name = "Volleyball", minutes = 90.0, kcal = 400.0))
         db.setMultiplier(Multiplier("type", "Running", 0.5))
         app.changed()

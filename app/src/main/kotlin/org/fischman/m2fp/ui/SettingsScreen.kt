@@ -1,6 +1,5 @@
 package org.fischman.m2fp.ui
 
-import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -61,10 +60,14 @@ fun SettingsScreen(app: App, nav: Nav) {
     var importUri by remember { mutableStateOf<Uri?>(null) }
 
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) message = try {
-            context.contentResolver.openOutputStream(uri)!!.use { it.write(ExportImport.export(app.userDb).toByteArray()) }
-            "Exported"
-        } catch (e: Exception) { "Export failed: ${e.message}" }
+        if (uri != null) {
+            message = try {
+                context.contentResolver.openOutputStream(uri)!!.use { it.write(ExportImport.export(app.userDb).toByteArray()) }
+                "Exported"
+            } catch (e: Exception) {
+                "Export failed: ${e.message}"
+            }
+        }
     }
     val pickImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> importUri = uri }
     val grant = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
@@ -80,15 +83,21 @@ fun SettingsScreen(app: App, nav: Nav) {
                 val token = app.userDb.setting("hc_token")
                 ExportImport.import(app.userDb, json, replace).also {
                     app.changed()
-                    if (before != null) app.undo = Undo("Replaced all data") {
-                        ExportImport.import(app.userDb, before, replace = true)
-                        app.userDb.setSetting("hc_token", token)
+                    if (before != null) {
+                        app.undo = Undo("Replaced all data") {
+                            ExportImport.import(app.userDb, before, replace = true)
+                            app.userDb.setSetting("hc_token", token)
+                        }
                     }
                 }
-            } catch (e: Exception) { "Import failed: ${e.message}" }
+            } catch (e: Exception) {
+                "Import failed: ${e.message}"
+            }
             importUri = null
         }
-        AlertDialog(onDismissRequest = { importUri = null }, title = { Text("Import") },
+        AlertDialog(
+            onDismissRequest = { importUri = null },
+            title = { Text("Import") },
             text = { Text("Merge adds what is missing and keeps existing data. Replace deletes all current data first.") },
             confirmButton = { TextButton(onClick = { run(false) }) { Text("Merge") } },
             dismissButton = {
@@ -96,11 +105,15 @@ fun SettingsScreen(app: App, nav: Nav) {
                     TextButton(onClick = { run(true) }) { Text("Replace", color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = { importUri = null }) { Text("Cancel") }
                 }
-            })
+            },
+        )
     }
     message?.let { m ->
-        AlertDialog(onDismissRequest = { message = null }, text = { Text(m) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } })
+        AlertDialog(
+            onDismissRequest = { message = null },
+            text = { Text(m) },
+            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } },
+        )
     }
 
     var menu by remember { mutableStateOf(false) }
@@ -110,8 +123,14 @@ fun SettingsScreen(app: App, nav: Nav) {
             Box {
                 TextButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Debug sync") }, onClick = { menu = false; nav.push(Screen.DebugSync) })
-                    DropdownMenuItem(text = { Text("About") }, onClick = { menu = false; nav.push(Screen.About) })
+                    DropdownMenuItem(text = { Text("Debug sync") }, onClick = {
+                        menu = false
+                        nav.push(Screen.DebugSync)
+                    })
+                    DropdownMenuItem(text = { Text("About") }, onClick = {
+                        menu = false
+                        nav.push(Screen.About)
+                    })
                 }
             }
         })
@@ -128,7 +147,9 @@ fun SettingsScreen(app: App, nav: Nav) {
             SectionTitle("Exercise sync (Health Connect)")
             Text(app.syncState, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = app.health.available(), onClick = { grant.launch(app.health.permissions) }) { Text("Grant access") }
+                OutlinedButton(enabled = app.health.available(), onClick = {
+                    grant.launch(app.health.permissions)
+                }) { Text("Grant access") }
                 OutlinedButton(onClick = { app.scope.launch { app.health.sync() } }) { Text("Sync now") }
             }
             ListRow("Exercise multipliers", "Scale burned calories by activity name, source or type", "›") { nav.push(Screen.Multipliers) }
@@ -145,12 +166,17 @@ fun SettingsScreen(app: App, nav: Nav) {
                 OutlinedButton(onClick = { export.launch("m2fp-${LocalDate.now()}.json") }) { Text("Export") }
                 OutlinedButton(onClick = { pickImport.launch(arrayOf("application/json", "*/*")) }) { Text("Import") }
             }
-            Text(app.backupFolderName?.let { "Backup folder: $it. A copy of all data (${org.fischman.m2fp.Backup.NAME}) is written there when the app " +
-                    "is left; it survives an uninstall and is restored when it is newer than the data here. After a reinstall, " +
-                    "choose the same folder again." }
-                ?: "Backup folder: none. A copy of all data can be kept in a folder you choose, such as Documents/m2fp, where it " +
+            Text(
+                app.backupFolderName?.let {
+                    "Backup folder: $it. A copy of all data (${org.fischman.m2fp.Backup.NAME}) is written there when the app " +
+                        "is left; it survives an uninstall and is restored when it is newer than the data here. After a reinstall, " +
+                        "choose the same folder again."
+                }
+                    ?: "Backup folder: none. A copy of all data can be kept in a folder you choose, such as Documents/m2fp, where it " +
                     "survives an uninstall.",
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
             app.backupNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall) }
             OutlinedButton(onClick = pickBackupFolder, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(if (app.backupFolderName == null) "Choose backup folder" else "Change backup folder")
@@ -159,8 +185,7 @@ fun SettingsScreen(app: App, nav: Nav) {
     }
 }
 
-private fun foodDbLine(app: App): String =
-    if (app.foodDb.available) "Food database: ${app.foodDb.count} foods" else app.foodDb.error ?: ""
+private fun foodDbLine(app: App): String = if (app.foodDb.available) "Food database: ${app.foodDb.count} foods" else app.foodDb.error ?: ""
 
 @Composable
 private fun GoalEditor(app: App, version: Int) {
@@ -190,11 +215,18 @@ private fun GoalEditor(app: App, version: Int) {
         }
         if (valid) {
             val t = goal().targets()
-            Text("Carbs ${fmt0(t.carb)} g · Fat ${fmt0(t.fat)} g (saturated ${fmt0(t.satFat)} g) · Protein ${fmt0(t.protein)} g before exercise",
-                style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Carbs ${fmt0(
+                    t.carb,
+                )} g · Fat ${fmt0(t.fat)} g (saturated ${fmt0(t.satFat)} g) · Protein ${fmt0(t.protein)} g before exercise",
+                style = MaterialTheme.typography.bodySmall,
+            )
         } else {
-            Text("Percentages must add up to 100 (now ${fmt(sum)}).", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error)
+            Text(
+                "Percentages must add up to 100 (now ${fmt(sum)}).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
         }
         Button(enabled = valid && goal() != goal, onClick = {
             app.userDb.setGoal(goal(), LocalDate.now())
@@ -210,8 +242,15 @@ private fun WeekEndPicker(app: App) {
     Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         OutlinedButton(onClick = { open = true }) { Text(current.getDisplayName(TextStyle.FULL, Locale.getDefault())) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for (d in DayOfWeek.entries) DropdownMenuItem(text = { Text(d.getDisplayName(TextStyle.FULL, Locale.getDefault())) },
-                onClick = { app.weekEndDay = d; open = false })
+            for (d in DayOfWeek.entries) {
+                DropdownMenuItem(
+                    text = { Text(d.getDisplayName(TextStyle.FULL, Locale.getDefault())) },
+                    onClick = {
+                        app.weekEndDay = d
+                        open = false
+                    },
+                )
+            }
         }
     }
 }
@@ -237,26 +276,51 @@ fun SavedMealsScreen(app: App, nav: Nav) {
     var selected by remember { mutableStateOf<UserDb.SavedMeal?>(null) }
     var renaming by remember { mutableStateOf<UserDb.SavedMeal?>(null) }
     selected?.let { m ->
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text(m.name) },
-            text = { Text(m.items.joinToString("\n") { "${it.food.name}: ${it.quantityText}" } +
-                "\n\n${fmt0(m.nutrients.kcal)} kcal · ${macroLine(m.nutrients)}\n${fatLine(m.nutrients)}") },
-            confirmButton = { TextButton(onClick = { renaming = m; selected = null }) { Text("Rename") } },
+        AlertDialog(
+            onDismissRequest = { selected = null },
+            title = { Text(m.name) },
+            text = {
+                Text(
+                    m.items.joinToString("\n") { "${it.food.name}: ${it.quantityText}" } +
+                        "\n\n${fmt0(m.nutrients.kcal)} kcal · ${macroLine(m.nutrients)}\n${fatLine(m.nutrients)}",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    renaming = m
+                    selected = null
+                }) { Text("Rename") }
+            },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { app.deleted(m.name, app.userDb.deleteSavedMeal(m.id)); selected = null }) { Text("Delete") }
+                    TextButton(onClick = {
+                        app.deleted(m.name, app.userDb.deleteSavedMeal(m.id))
+                        selected = null
+                    }) { Text("Delete") }
                     TextButton(onClick = { selected = null }) { Text("Close") }
                 }
-            })
+            },
+        )
     }
     renaming?.let { m ->
-        TextPromptDialog("Rename meal", "Meal name", m.name, { renaming = null }) { app.userDb.renameSavedMeal(m.id, it); app.changed() }
+        TextPromptDialog("Rename meal", "Meal name", m.name, { renaming = null }) {
+            app.userDb.renameSavedMeal(m.id, it)
+            app.changed()
+        }
     }
     Scaffold(topBar = { TopBar("Saved meals", onBack = { nav.pop() }) }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
-            if (meals.isEmpty()) item {
-                Text("No saved meals yet. In the diary, use a meal's ⋮ menu → Save as meal.", Modifier.padding(16.dp))
+            if (meals.isEmpty()) {
+                item {
+                    Text("No saved meals yet. In the diary, use a meal's ⋮ menu → Save as meal.", Modifier.padding(16.dp))
+                }
             }
-            items(meals, key = { it.id }) { m -> ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal)) { selected = m } }
+            items(meals, key = { it.id }) { m ->
+                ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal)) {
+                    selected =
+                        m
+                }
+            }
         }
     }
 }
@@ -272,25 +336,52 @@ fun MultipliersScreen(app: App, nav: Nav) {
     var key by remember { mutableStateOf("") }
     var factor by remember { mutableStateOf("") }
     val f = factor.toNumber()
-    val suggestions = seen.map { when (kind) { "name" -> it.name; "source" -> it.source; else -> it.type } }
+    val suggestions = seen.map {
+        when (kind) {
+            "name" -> it.name
+            "source" -> it.source
+            else -> it.type
+        }
+    }
         .filter { it.isNotEmpty() }.distinct().sorted()
     Scaffold(topBar = { TopBar("Exercise multipliers", onBack = { nav.pop() }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
-            Text("Burned calories are multiplied by the factor of the first matching rule: name, then source, then type. " +
-                "No rule means × 1.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
-            for (r in rules) ListRow("${r.kind}: ${r.key}", "tap to remove", "× ${fmt(r.factor)}") { app.deleted("multiplier for ${r.key}", app.userDb.deleteMultiplier(r)) }
+            Text(
+                "Burned calories are multiplied by the factor of the first matching rule: name, then source, then type. " +
+                    "No rule means × 1.",
+                Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            for (r in rules) {
+                ListRow("${r.kind}: ${r.key}", "tap to remove", "× ${fmt(r.factor)}") {
+                    app.deleted("multiplier for ${r.key}", app.userDb.deleteMultiplier(r))
+                }
+            }
             HorizontalDivider()
             SectionTitle("Add rule")
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (k in listOf("name", "source", "type")) FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) })
             }
-            SelectingField("Activity $kind", key, { key = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                clearable = true)
+            SelectingField(
+                "Activity $kind",
+                key,
+                { key = it },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                clearable = true,
+            )
             for (s in suggestions.take(12)) TextButton(onClick = { key = s }, modifier = Modifier.padding(horizontal = 8.dp)) { Text(s) }
-            NumberField("Factor, e.g. 0.5", factor, { factor = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                clearable = true)
+            NumberField(
+                "Factor, e.g. 0.5",
+                factor,
+                { factor = it },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                clearable = true,
+            )
             Button(enabled = key.isNotBlank() && f != null && f >= 0, modifier = Modifier.padding(16.dp), onClick = {
-                app.userDb.setMultiplier(Multiplier(kind, key.trim(), f!!)); app.changed(); key = ""; factor = ""
+                app.userDb.setMultiplier(Multiplier(kind, key.trim(), f!!))
+                app.changed()
+                key = ""
+                factor = ""
             }) { Text("Add") }
         }
     }
@@ -300,28 +391,44 @@ fun MultipliersScreen(app: App, nav: Nav) {
 fun AboutScreen(nav: Nav) {
     val context = LocalContext.current
     Scaffold(topBar = { TopBar("About", onBack = { nav.pop() }) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text("m2fp", style = MaterialTheme.typography.headlineSmall)
-            Text("A personal food and exercise diary. Version ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}.")
+            Text(
+                "A personal food and exercise diary. Version ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}.",
+            )
             Text("Food data", style = MaterialTheme.typography.titleMedium)
-            Text("Contains information from Open Food Facts (openfoodfacts.org), which is made available here under the " +
-                "Open Database License (ODbL, opendatacommons.org/licenses/odbl/1-0). Individual contents are under the " +
-                "Database Contents License. © Open Food Facts contributors.")
-            Text("U.S. Department of Agriculture, Agricultural Research Service. FoodData Central (fdc.nal.usda.gov). " +
-                "Public domain, published under CC0 1.0.")
-            Text("The food database in this app merges the two, keeps US products, drops foods with no calories and " +
-                "collapses duplicates (tools/fooddb in the source). As a database derived from Open Food Facts it is " +
-                "under the ODbL too. Values can be wrong; check the label.")
+            Text(
+                "Contains information from Open Food Facts (openfoodfacts.org), which is made available here under the " +
+                    "Open Database License (ODbL, opendatacommons.org/licenses/odbl/1-0). Individual contents are under the " +
+                    "Database Contents License. © Open Food Facts contributors.",
+            )
+            Text(
+                "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central (fdc.nal.usda.gov). " +
+                    "Public domain, published under CC0 1.0.",
+            )
+            Text(
+                "The food database in this app merges the two, keeps US products, drops foods with no calories and " +
+                    "collapses duplicates (tools/fooddb in the source). As a database derived from Open Food Facts it is " +
+                    "under the ODbL too. Values can be wrong; check the label.",
+            )
             Text("Guidelines", style = MaterialTheme.typography.titleMedium)
-            Text("Default sodium and saturated fat limits: Dietary Guidelines for Americans, 2020–2025 (sodium less than " +
-                "2,300 mg per day; saturated fat less than 10 percent of calories per day).")
+            Text(
+                "Default sodium and saturated fat limits: Dietary Guidelines for Americans, 2020–2025 (sodium less than " +
+                    "2,300 mg per day; saturated fat less than 10 percent of calories per day).",
+            )
             Text("Default cholesterol limit: the FDA Daily Value, 300 mg. The Dietary Guidelines give no number for it.")
-            Text("Trans, polyunsaturated and monounsaturated fat are shown without a target. Many foods do not list " +
-                "them, or cholesterol, so those totals can be undercounts.")
+            Text(
+                "Trans, polyunsaturated and monounsaturated fat are shown without a target. Many foods do not list " +
+                    "them, or cholesterol, so those totals can be undercounts.",
+            )
             Text("Software", style = MaterialTheme.typography.titleMedium)
-            Text("Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode scanning by the " +
-                "Google code scanner in Google Play services.")
+            Text(
+                "Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode scanning by the " +
+                    "Google code scanner in Google Play services.",
+            )
         }
     }
 }

@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +25,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -34,15 +40,9 @@ import org.fischman.m2fp.IN_SERVINGS
 import org.fischman.m2fp.MEALS
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Screen
-import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.barcodeNumbers
+import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.searchWords
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalContext
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import java.time.LocalDate
 
 /**
@@ -62,8 +62,13 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     // A food logged before starts from the amount, and the unit, of its latest entry; any other from one serving.
     val last = remember(version) { db.lastAmounts() }
     fun amount(f: Food) = last[f.id] ?: (1.0 to IN_SERVINGS)
+
     /** Logs the food in the amount its row shows, and returns to the diary. */
-    fun quickAdd(f: Food) = amount(f).let { (servings, unit) -> db.addEntry(date, meal, f, servings, unit); app.changed(); nav.pop() }
+    fun quickAdd(f: Food) = amount(f).let { (servings, unit) ->
+        db.addEntry(date, meal, f, servings, unit)
+        app.changed()
+        nav.pop()
+    }
     fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal)) }
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
@@ -89,14 +94,29 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     }
 
     message?.let { m ->
-        AlertDialog(onDismissRequest = { message = null }, text = { Text(m) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } })
+        AlertDialog(
+            onDismissRequest = { message = null },
+            text = { Text(m) },
+            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } },
+        )
     }
     missingBarcode?.let { b ->
-        AlertDialog(onDismissRequest = { missingBarcode = null },
+        AlertDialog(
+            onDismissRequest = { missingBarcode = null },
             text = { Text("No food with barcode $b." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}") },
-            confirmButton = { TextButton(onClick = { missingBarcode = null; nav.push(Screen.FoodEdit(null, b, date, meal)) }) { Text("Create food") } },
-            dismissButton = { TextButton(onClick = { missingBarcode = null; scan() }) { Text("Scan again") } })
+            confirmButton = {
+                TextButton(onClick = {
+                    missingBarcode = null
+                    nav.push(Screen.FoodEdit(null, b, date, meal))
+                }) { Text("Create food") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    missingBarcode = null
+                    scan()
+                }) { Text("Scan again") }
+            },
+        )
     }
 
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -111,10 +131,19 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
 
     Scaffold(topBar = { TopBar("Add to ${MEALS[meal]}, ${dayLabel(date)}", onBack = { nav.pop() }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
-            OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
                 placeholder = { Text("Search foods") },
-                trailingIcon = { ClearButton(query) { query = ""; focus.requestFocus() } },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus))
+                trailingIcon = {
+                    ClearButton(query) {
+                        query = ""
+                        focus.requestFocus()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus),
+            )
             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { scan() }) { Text("Scan barcode") }
                 OutlinedButton(onClick = { nav.push(Screen.FoodEdit(null, date = date, meal = meal)) }) { Text("New food") }
@@ -125,26 +154,55 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                 if (meals.isNotEmpty()) item { SectionTitle("Saved meals") }
                 items(meals, key = { "m${it.id}" }) { m ->
                     // A saved meal has no amount to ask for: the row and its + do the same.
-                    val log = { db.logSavedMeal(m.id, date, meal); app.changed(); nav.pop() }
+                    val log = {
+                        db.logSavedMeal(m.id, date, meal)
+                        app.changed()
+                        nav.pop()
+                    }
                     ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal), onAdd = log, onClick = log)
                 }
                 if (recents.isNotEmpty()) item { SectionTitle(if (query.isBlank()) "Recent" else "Recent and my foods") }
                 items(recents, key = { "r${it.id}" }) { f ->
-                    val e = amount(f).let { (servings, unit) -> Entry(date = date, meal = meal, food = f, servings = servings, unit = unit) }
-                    ListRow(f.name, listOf(f.brand, if (f.id in last) e.quantityText else f.servingDesc).filter { it.isNotEmpty() }.joinToString(" · "),
-                        fmt0(e.nutrients.kcal), onAdd = { quickAdd(f) }) { choose(f) }
+                    val e = amount(f).let { (servings, unit) ->
+                        Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
+                    }
+                    ListRow(
+                        f.name,
+                        listOf(
+                            f.brand,
+                            if (f.id in
+                                last
+                            ) {
+                                e.quantityText
+                            } else {
+                                f.servingDesc
+                            },
+                        ).filter { it.isNotEmpty() }.joinToString(" · "),
+                        fmt0(e.nutrients.kcal),
+                        onAdd = { quickAdd(f) },
+                    ) { choose(f) }
                 }
                 if (query.isNotBlank()) {
                     item { SectionTitle("Food database") }
-                    if (!app.foodDb.available) item {
-                        Text(app.foodDb.error ?: "", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                    if (!app.foodDb.available) {
+                        item {
+                            Text(app.foodDb.error ?: "", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
+                        }
                     }
                     items(fromDb) { f -> FoodRow(f, onAdd = { quickAdd(f) }) { choose(f) } }
-                    if (app.foodDb.available && fromDb.isEmpty()) item {
-                        Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (app.foodDb.available && fromDb.isEmpty()) {
+                        item {
+                            Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                } else if (recents.isEmpty() && meals.isEmpty()) item {
-                    Text("Type to search the food database.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else if (recents.isEmpty() && meals.isEmpty()) {
+                    item {
+                        Text(
+                            "Type to search the food database.",
+                            Modifier.padding(16.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -153,5 +211,13 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
 
 @Composable
 fun FoodRow(f: Food, onAdd: (() -> Unit)? = null, onClick: () -> Unit) {
-    ListRow(f.name, listOf(f.brand, f.servingDesc).filter { it.isNotEmpty() }.joinToString(" · "), fmt0(f.per.kcal), onAdd = onAdd, onClick = onClick)
+    ListRow(
+        f.name,
+        listOf(f.brand, f.servingDesc).filter {
+            it.isNotEmpty()
+        }.joinToString(" · "),
+        fmt0(f.per.kcal),
+        onAdd = onAdd,
+        onClick = onClick,
+    )
 }

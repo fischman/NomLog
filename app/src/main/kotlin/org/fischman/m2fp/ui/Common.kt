@@ -4,10 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,47 +13,45 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.fischman.m2fp.MEALS
-import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Nutrients
-import org.fischman.m2fp.Screen
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
 import java.time.Instant
@@ -99,33 +95,63 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
 fun Modifier.swipe(next: () -> Unit, previous: () -> Unit): Modifier = pointerInput(Unit) {
     val threshold = 56.dp.toPx()
     var dx = 0f
-    detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = { if (dx <= -threshold) next() else if (dx >= threshold) previous() }) { _, d -> dx += d }
+    detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = {
+        if (dx <= -threshold) {
+            next()
+        } else if (dx >= threshold) {
+            previous()
+        }
+    }) { _, d -> dx += d }
 }
 
 /** A box for a number; see [SelectingField]. */
 @Composable
-fun NumberField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null,
-    clearable: Boolean = false) =
-    SelectingField(label, value, onChange, modifier, suffix, KeyboardType.Decimal, clearable)
+fun NumberField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    suffix: String? = null,
+    clearable: Boolean = false,
+) = SelectingField(label, value, onChange, modifier, suffix, KeyboardType.Decimal, clearable)
 
 /**
  * A one-line text box. Tapping into it selects what it holds, so typing replaces it. With [clearable], a circled ×
  * empties it while it holds text.
  */
 @Composable
-fun SelectingField(label: String, value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, suffix: String? = null,
-    keyboardType: KeyboardType = KeyboardType.Text, clearable: Boolean = false) {
+fun SelectingField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    suffix: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    clearable: Boolean = false,
+) {
     var field by remember { mutableStateOf(TextFieldValue(value)) }
     if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
     var focused by remember { mutableStateOf(false) }
     // The tap that gives focus also places the cursor, so select once that is done.
     LaunchedEffect(focused) {
-        if (focused) { withFrameNanos {}; field = field.copy(selection = TextRange(0, field.text.length)) }
+        if (focused) {
+            withFrameNanos {}
+            field = field.copy(selection = TextRange(0, field.text.length))
+        }
     }
-    OutlinedTextField(value = field, onValueChange = { field = it; if (it.text != value) onChange(it.text) }, label = { Text(label) },
-        singleLine = true, modifier = modifier.onFocusChanged { focused = it.isFocused },
-        suffix = suffix?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        trailingIcon = if (clearable) ({ ClearButton(value) { onChange("") } }) else null)
+    OutlinedTextField(
+        value = field,
+        onValueChange = {
+            field = it
+            if (it.text != value) onChange(it.text)
+        },
+        label = { Text(label) },
+        singleLine = true,
+        modifier = modifier.onFocusChanged { focused = it.isFocused },
+        suffix = suffix?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        trailingIcon = if (clearable) ({ ClearButton(value) { onChange("") } }) else null,
+    )
 }
 
 /** A calendar icon that opens the month calendar to pick a day. */
@@ -134,29 +160,50 @@ fun CalendarButton(day: LocalDate, onPick: (LocalDate) -> Unit) {
     var picking by remember { mutableStateOf(false) }
     if (picking) DayPickerDialog(day, { picking = false }, onPick)
     IconButton(onClick = { picking = true }) {
-        Icon(Icons.Filled.DateRange, contentDescription = "Pick a date",
-            tint = MaterialTheme.colorScheme.primary)
+        Icon(
+            Icons.Filled.DateRange,
+            contentDescription = "Pick a date",
+            tint = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
 /** For a text box's trailing icon: a circled × that empties the box, shown while there is text. */
 @Composable
 fun ClearButton(text: String, onClear: () -> Unit) {
-    if (text.isNotEmpty()) TextButton(onClick = onClear, modifier = Modifier.semantics { contentDescription = "Clear" }) {
-        Text("ⓧ", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (text.isNotEmpty()) {
+        TextButton(onClick = onClear, modifier = Modifier.semantics { contentDescription = "Clear" }) {
+            Text("ⓧ", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 /** A two-line list row with a trailing value and, with [onAdd], a [QuickAddButton] at the right edge. */
 @Composable
-fun ListRow(title: String, subtitle: String, trailing: String = "", warning: String? = null, onAdd: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .padding(start = 16.dp, end = if (onAdd != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+fun ListRow(
+    title: String,
+    subtitle: String,
+    trailing: String = "",
+    warning: String? = null,
+    onAdd: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(start = 16.dp, end = if (onAdd != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (warning != null) Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         if (trailing.isNotEmpty()) Text(trailing, Modifier.padding(start = 12.dp))
@@ -187,8 +234,11 @@ fun QuickAddButton(onAdd: () -> Unit) {
 @Composable
 fun backupFolderPicker(app: org.fischman.m2fp.App): () -> Unit {
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) app.useBackupFolder(uri) }
-    return { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")) }
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> if (uri != null) app.useBackupFolder(uri) }
+    return {
+        picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
+    }
 }
 
 /** The style of a section's title: the diary's meal titles and every list's section titles. */
@@ -203,14 +253,16 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier.padding(horizontal 
 @Composable
 fun DayPickerDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
     val state = rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog(onDismissRequest = onDismiss,
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = {
                 state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
                 onDismiss()
             }) { Text("OK") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }) {
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) {
         DatePicker(state)
     }
 }
@@ -222,31 +274,53 @@ fun CopyToDialog(title: String, withMeal: Boolean, date: LocalDate, meal: Int, o
     var m by remember { mutableIntStateOf(meal) }
     var picking by remember { mutableStateOf(false) }
     if (picking) DayPickerDialog(d, { picking = false }) { d = it }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
         text = {
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     TextButton(onClick = { d = d.minusDays(1) }) { Text("‹") }
                     TextButton(onClick = { picking = true }) { Text(dayLabel(d)) }
                     TextButton(onClick = { d = d.plusDays(1) }) { Text("›") }
                 }
-                if (withMeal) MEALS.forEachIndexed { i, name ->
-                    Row(Modifier.fillMaxWidth().clickable { m = i }, verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = m == i, onClick = { m = i })
-                        Text(name)
+                if (withMeal) {
+                    MEALS.forEachIndexed { i, name ->
+                        Row(Modifier.fillMaxWidth().clickable { m = i }, verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = m == i, onClick = { m = i })
+                            Text(name)
+                        }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onCopy(d, m); onDismiss() }) { Text("Copy") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        confirmButton = {
+            TextButton(onClick = {
+                onCopy(d, m)
+                onDismiss()
+            }) { Text("Copy") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable
 fun TextPromptDialog(title: String, label: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
         text = { OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text(label) }, singleLine = true) },
-        confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onOk(text.trim()); onDismiss() }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        confirmButton = {
+            TextButton(enabled = text.isNotBlank(), onClick = {
+                onOk(text.trim())
+                onDismiss()
+            }) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

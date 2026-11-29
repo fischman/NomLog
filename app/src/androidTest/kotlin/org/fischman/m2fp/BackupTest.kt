@@ -1,6 +1,7 @@
 package org.fischman.m2fp
 
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,7 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.time.LocalDate
 
@@ -19,16 +19,22 @@ class BackupTest {
     private lateinit var app: App
     private lateinit var dir: File
     private val day = LocalDate.of(2026, 11, 26)
-    private val oats = Food(name = "Oats", servingDesc = "1/2 cup (40 g)", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
+    private val oats =
+        Food(name = "Oats", servingDesc = "1/2 cup (40 g)", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
 
     @Before
     fun setUp() {
         app = ApplicationProvider.getApplicationContext()
-        dir = File(app.cacheDir, "backup-test").apply { deleteRecursively(); mkdirs() }
+        dir = File(app.cacheDir, "backup-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
     }
 
     @After
-    fun tearDown() { dir.deleteRecursively() }
+    fun tearDown() {
+        dir.deleteRecursively()
+    }
 
     private fun newDb() = UserDb(app, null)
 

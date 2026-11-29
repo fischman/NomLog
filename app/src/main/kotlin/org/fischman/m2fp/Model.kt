@@ -43,7 +43,8 @@ enum class Nutrient(val key: String, val label: String, val unit: String) {
     IODINE("iodine", "Iodine", "µg"),
     SOLUBLE_FIBER("soluble_fiber", "Soluble fiber", "g"),
     INSOLUBLE_FIBER("insoluble_fiber", "Insoluble fiber", "g"),
-    BIOTIN("biotin", "Biotin", "µg");
+    BIOTIN("biotin", "Biotin", "µg"),
+    ;
 
     companion object {
         val byKey = entries.associateBy { it.key }
@@ -68,11 +69,24 @@ data class Nutrients(
     /** The other nutrients the food's source lists, in each one's unit. One that is absent is not known. */
     val more: Map<Nutrient, Double> = emptyMap(),
 ) {
-    operator fun plus(o: Nutrients) = Nutrients(kcal + o.kcal, carb + o.carb, fat + o.fat, protein + o.protein, sodium + o.sodium,
+    operator fun plus(o: Nutrients) = Nutrients(
+        kcal + o.kcal, carb + o.carb, fat + o.fat, protein + o.protein, sodium + o.sodium,
         satFat + o.satFat, transFat + o.transFat, polyFat + o.polyFat, monoFat + o.monoFat, cholesterol + o.cholesterol,
-        if (o.more.isEmpty()) more else if (more.isEmpty()) o.more else (more.keys + o.more.keys).associateWith { (more[it] ?: 0.0) + (o.more[it] ?: 0.0) })
-    operator fun times(f: Double) = Nutrients(kcal * f, carb * f, fat * f, protein * f, sodium * f,
-        satFat * f, transFat * f, polyFat * f, monoFat * f, cholesterol * f, more.mapValues { it.value * f })
+        if (o.more.isEmpty()) {
+            more
+        } else if (more.isEmpty()) {
+            o.more
+        } else {
+            (more.keys + o.more.keys).associateWith {
+                (more[it] ?: 0.0) +
+                    (o.more[it] ?: 0.0)
+            }
+        },
+    )
+    operator fun times(f: Double) = Nutrients(
+        kcal * f, carb * f, fat * f, protein * f, sodium * f,
+        satFat * f, transFat * f, polyFat * f, monoFat * f, cholesterol * f, more.mapValues { it.value * f },
+    )
 
     /** [more] as stored in the user database and in exports: "key=value;key=value". */
     val moreText get() = more.entries.sortedBy { it.key }.joinToString(";") { "${it.key.key}=${it.value}" }
@@ -113,7 +127,11 @@ data class Food(
             val out = mutableListOf(Measure(IN_SERVINGS, "servings", 1.0))
             if (servingAmount != null) out += Measure(IN_WEIGHT, servingUnit, servingAmount)
             // "1 cup" is left out: it is the same as a serving.
-            for (m in labelMeasures(servingDesc)) if (m.perServing != 1.0 && out.none { it.unit.equals(m.unit, ignoreCase = true) }) out += m
+            for (m in labelMeasures(servingDesc)) {
+                if (m.perServing != 1.0 && out.none { it.unit.equals(m.unit, ignoreCase = true) }) {
+                    out += m
+                }
+            }
             return out
         }
 
@@ -122,14 +140,23 @@ data class Food(
 
     /** Identity for de-duplicating copies of the same food. Fat kinds and cholesterol are not part of it (see UserDb.internFood). */
     val key: String
-        get() = listOf(name, brand, servingDesc, per.kcal.roundToLong(), (per.carb * 10).roundToLong(),
-            (per.fat * 10).roundToLong(), (per.protein * 10).roundToLong(), per.sodium.roundToLong()).joinToString("\u0001")
+        get() = listOf(
+            name,
+            brand,
+            servingDesc,
+            per.kcal.roundToLong(),
+            (per.carb * 10).roundToLong(),
+            (per.fat * 10).roundToLong(),
+            (per.protein * 10).roundToLong(),
+            per.sodium.roundToLong(),
+        ).joinToString("\u0001")
 }
 
 /** A unit an amount of a food can be given in. [perServing] of it make one serving; [code] is what a diary line stores. */
 data class Measure(val code: Int, val unit: String, val perServing: Double)
 
 const val IN_SERVINGS = 0
+
 /** In g or ml. */
 const val IN_WEIGHT = 1
 
@@ -154,14 +181,7 @@ fun labelMeasures(desc: String): List<Measure> {
 }
 
 /** A diary line. [servings] is always in servings; [unit] is the code of the [Measure] the user typed the amount in. */
-data class Entry(
-    val id: Long = 0,
-    val date: LocalDate,
-    val meal: Int,
-    val food: Food,
-    val servings: Double,
-    val unit: Int = IN_SERVINGS,
-) {
+data class Entry(val id: Long = 0, val date: LocalDate, val meal: Int, val food: Food, val servings: Double, val unit: Int = IN_SERVINGS) {
     val nutrients get() = food.per * servings
     val quantityText: String
         get() = food.measure(unit).let {
@@ -217,9 +237,15 @@ val Exercise.offered: List<String>?
     get() = pending?.takeUnless { it.startsWith(DECLINED) }?.split("\u0001")?.takeIf { it.size == 3 }
 
 /** Entries from different sources whose times overlap are likely the same activity recorded twice. */
-fun likelyDuplicates(a: Exercise, b: Exercise): Boolean =
-    a.id != b.id && !a.deleted && !b.deleted && !(a.dupOk && b.dupOk) && a.source != b.source &&
-        a.startMs > 0 && b.startMs > 0 && a.startMs < b.endMs && b.startMs < a.endMs
+fun likelyDuplicates(a: Exercise, b: Exercise): Boolean = a.id != b.id &&
+    !a.deleted &&
+    !b.deleted &&
+    !(a.dupOk && b.dupOk) &&
+    a.source != b.source &&
+    a.startMs > 0 &&
+    b.startMs > 0 &&
+    a.startMs < b.endMs &&
+    b.startMs < a.endMs
 
 data class Goal(
     val kcal: Double = 2000.0,
@@ -236,8 +262,15 @@ data class Goal(
     /** Calorie and macro targets for a day whose budget is the goal plus [exerciseKcal]. */
     fun targets(exerciseKcal: Double = 0.0): Nutrients {
         val budget = kcal + exerciseKcal
-        return Nutrients(budget, budget * carbPct / 100 / 4, budget * fatPct / 100 / 9, budget * proteinPct / 100 / 4, sodiumMg,
-            satFat = budget * satFatPct / 100 / 9, cholesterol = cholesterolMg)
+        return Nutrients(
+            budget,
+            budget * carbPct / 100 / 4,
+            budget * fatPct / 100 / 9,
+            budget * proteinPct / 100 / 4,
+            sodiumMg,
+            satFat = budget * satFatPct / 100 / 9,
+            cholesterol = cholesterolMg,
+        )
     }
 }
 
@@ -276,8 +309,10 @@ fun unpackNutrients(blob: ByteArray, keys: List<String>, scales: IntArray): Nutr
         if (n != null) more[n] = v else field[keys[i]] = v
     }
     fun f(key: String) = field[key] ?: 0.0
-    return Nutrients(f("kcal"), f("carb"), f("fat"), f("protein"), f("sodium"), f("sat_fat"), f("trans_fat"), f("poly_fat"),
-        f("mono_fat"), f("cholesterol"), more)
+    return Nutrients(
+        f("kcal"), f("carb"), f("fat"), f("protein"), f("sodium"), f("sat_fat"), f("trans_fat"), f("poly_fat"),
+        f("mono_fat"), f("cholesterol"), more,
+    )
 }
 
 /** The 7-day week containing [d] that ends on [endDay]. */
@@ -361,18 +396,22 @@ private fun titleCase(s: String, plain: Boolean): String {
         while (end < s.length && (s[end].isLetterOrDigit() || s[end] == '\'' || s[end] == '’')) end++
         if (end == start) {
             if (s[start] != ' ' && s[start] != '-') afterNumber = false
-            out.append(s[start]); start++; continue
+            out.append(s[start])
+            start++
+            continue
         }
         val upper = s.substring(start, end)
         val word = upper.lowercase()
         val stem = upper.takeWhile { it != '\'' && it != '’' }
         val unit = !plain && afterNumber && word in UNITS
-        out.append(when {
-            !plain && stem in CAPITALS -> stem + word.substring(stem.length)
-            unit -> word
-            start > 0 && word in SMALL_WORDS -> word
-            else -> word.replaceFirstChar { it.uppercase() }
-        })
+        out.append(
+            when {
+                !plain && stem in CAPITALS -> stem + word.substring(stem.length)
+                unit -> word
+                start > 0 && word in SMALL_WORDS -> word
+                else -> word.replaceFirstChar { it.uppercase() }
+            },
+        )
         afterNumber = unit || upper.all { it.isDigit() }
         start = end
     }
@@ -380,8 +419,7 @@ private fun titleCase(s: String, plain: Boolean): String {
 }
 
 /** Search words: letters and digits only, lower-cased (so FTS operators such as OR cannot be typed). */
-fun searchWords(query: String): List<String> =
-    Regex("[\\p{L}\\p{N}]+").findAll(query.lowercase()).map { it.value }.toList()
+fun searchWords(query: String): List<String> = Regex("[\\p{L}\\p{N}]+").findAll(query.lowercase()).map { it.value }.toList()
 
 /** FTS4 query: every word must match; numbers match exactly, other words as prefixes. */
 fun ftsQuery(query: String): String? =
@@ -400,7 +438,18 @@ fun fmtQty(v: Double): String =
 fun fmt0(v: Double): String = v.roundToLong().toString()
 
 /** Number for display that keeps small amounts (0.58 µg) readable: two decimals under 10, else as [fmt]. */
-fun fmtSmall(v: Double): String =
-    if (abs(v) >= 10) fmt(v) else ((v * 100).roundToLong() / 100.0).let { if (it == it.roundToLong().toDouble()) it.roundToLong().toString() else it.toString() }
+fun fmtSmall(v: Double): String = if (abs(v) >=
+    10
+) {
+    fmt(v)
+} else {
+    ((v * 100).roundToLong() / 100.0).let {
+        if (it == it.roundToLong().toDouble()) {
+            it.roundToLong().toString()
+        } else {
+            it.toString()
+        }
+    }
+}
 
 fun String.toNumber(): Double? = trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }

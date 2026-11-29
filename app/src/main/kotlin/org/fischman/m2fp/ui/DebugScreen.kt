@@ -52,8 +52,10 @@ private fun size(bytes: String): String = bytes.toLongOrNull()?.let { size(it) }
 private fun androidBackupFacts(app: App): Facts {
     val s = AutoBackupStatus(app)
     val out = mutableListOf<Pair<String, String>>()
-    out += "Data last collected by Android" to (s.get("collected")?.takeIf { it.size == 4 }
-        ?.let { "${time(it[0])} (${it[1]}); database ${size(it[2])}; quota ${size(it[3])}" } ?: "never since this install")
+    out += "Data last collected by Android" to (
+        s.get("collected")?.takeIf { it.size == 4 }
+            ?.let { "${time(it[0])} (${it[1]}); database ${size(it[2])}; quota ${size(it[3])}" } ?: "never since this install"
+        )
     s.get("failed")?.let { out += "Last collection failed" to "${time(it[0])} (${it.getOrNull(1)}): ${it.drop(2).joinToString("|")}" }
     s.get("quota")?.takeIf { it.size == 3 }?.let { out += "Quota exceeded" to "${time(it[0])}: ${size(it[1])} of ${size(it[2])}" }
     out += "Last restore by Android" to (s.get("restored")?.let { time(it[0]) } ?: "none since this install")
@@ -69,9 +71,13 @@ private fun backupFileFacts(app: App): Facts {
         if (file != null) {
             out += "File" to "${Backup.NAME}, written ${time(file.modified)}; ${size(file.size)}"
             out += "Holds data as of" to (app.backup.fileModified(folder)?.let { time(it) } ?: "unreadable")
-        } else out += "File" to "none yet"
-        out += "Earlier days kept" to (files.map { it.name }.filter { Backup.DATED.matches(it) }.sorted()
-            .joinToString { it.removePrefix("m2fp-backup-").removeSuffix(".json") }.ifEmpty { "none" })
+        } else {
+            out += "File" to "none yet"
+        }
+        out += "Earlier days kept" to (
+            files.map { it.name }.filter { Backup.DATED.matches(it) }.sorted()
+                .joinToString { it.removePrefix("m2fp-backup-").removeSuffix(".json") }.ifEmpty { "none" }
+            )
     } catch (e: Exception) {
         out += "Folder cannot be read" to e.toString()
     }
@@ -97,7 +103,11 @@ fun DebugSyncScreen(app: App, nav: Nav) {
     val log = remember(state, refresh) {
         val syncs = mutableListOf<MutableList<String>>()
         for (line in app.syncLog.lines()) {
-            if (syncs.lastOrNull()?.first()?.take(STAMP_LENGTH) == line.take(STAMP_LENGTH)) syncs.last() += line else syncs += mutableListOf(line)
+            if (syncs.lastOrNull()?.first()?.take(STAMP_LENGTH) == line.take(STAMP_LENGTH)) {
+                syncs.last() += line
+            } else {
+                syncs += mutableListOf(line)
+            }
         }
         syncs.asReversed().flatten()
     }
@@ -115,31 +125,66 @@ fun DebugSyncScreen(app: App, nav: Nav) {
             for ((title, facts) in sections) {
                 SectionTitle(title)
                 for ((label, value) in facts) {
-                    Text(label, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        label,
+                        Modifier.padding(horizontal = 16.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Text(value, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), style = MaterialTheme.typography.bodyMedium)
                 }
-                if (title.startsWith("Exercise")) Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField("Hours", hours, { hours = it }, Modifier.width(110.dp))
-                    Button(enabled = n != null && !busy, onClick = {
-                        busy = true
-                        app.scope.launch { try { app.health.sync(n) } finally { busy = false; refresh++ } }
-                    }) { Text("Sync last ${n ?: "…"} hours") }
+                if (title.startsWith("Exercise")) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NumberField("Hours", hours, { hours = it }, Modifier.width(110.dp))
+                        Button(enabled = n != null && !busy, onClick = {
+                            busy = true
+                            app.scope.launch {
+                                try {
+                                    app.health.sync(n)
+                                } finally {
+                                    busy = false
+                                    refresh++
+                                }
+                            }
+                        }) { Text("Sync last ${n ?: "…"} hours") }
+                    }
                 }
-                if (title == "Android backup") Text("Android does not tell an app whether the data it collected was uploaded. " +
-                    "Settings → System → Backup shows that.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                if (title == "Android backup") {
+                    Text(
+                        "Android does not tell an app whether the data it collected was uploaded. " +
+                            "Settings → System → Backup shows that.",
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             SectionTitle("Sync log (newest sync first)")
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = {
-                    clipboard.setText(AnnotatedString(sections.joinToString("\n\n") { (t, f) -> t + "\n" + f.joinToString("\n") { "${it.first}: ${it.second}" } } +
-                        "\n\nSync log (oldest first)\n" + app.syncLog.lines().joinToString("\n")))
+                    clipboard.setText(
+                        AnnotatedString(
+                            sections.joinToString("\n\n") { (t, f) -> t + "\n" + f.joinToString("\n") { "${it.first}: ${it.second}" } } +
+                                "\n\nSync log (oldest first)\n" + app.syncLog.lines().joinToString("\n"),
+                        ),
+                    )
                 }) { Text("Copy all") }
-                OutlinedButton(onClick = { app.syncLog.clear(); refresh++ }) { Text("Clear log") }
+                OutlinedButton(onClick = {
+                    app.syncLog.clear()
+                    refresh++
+                }) { Text("Clear log") }
                 OutlinedButton(onClick = { refresh++ }) { Text("Refresh") }
             }
-            Text("Syncs that found nothing new are not logged.", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
-            Text(if (log.isEmpty()) "Empty" else log.joinToString("\n"), Modifier.padding(16.dp),
-                style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            Text(
+                "Syncs that found nothing new are not logged.",
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                if (log.isEmpty()) "Empty" else log.joinToString("\n"),
+                Modifier.padding(16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+            )
         }
     }
 }

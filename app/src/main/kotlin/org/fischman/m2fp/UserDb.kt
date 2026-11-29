@@ -30,14 +30,22 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
      */
     private fun renameFoods(db: SQLiteDatabase, rename: (String) -> String) {
         val rows = db.rawQuery("SELECT id, name, brand, dedupe_key FROM food WHERE custom = 0", null).use { c ->
-            List(c.count) { c.moveToPosition(it); listOf(c.getString(0), c.getString(1), c.getString(2), c.getString(3)) }
+            List(c.count) {
+                c.moveToPosition(it)
+                listOf(c.getString(0), c.getString(1), c.getString(2), c.getString(3))
+            }
         }
         for ((id, name, brand, key) in rows) {
             val newName = rename(name)
             val newBrand = rename(brand)
             if (newName == name && newBrand == brand) continue
             // The key starts with the name and the brand (Food.key).
-            val newKey = if (key.startsWith("$name\u0001$brand\u0001")) "$newName\u0001$newBrand\u0001" + key.substring(name.length + brand.length + 2) else key
+            val newKey = if (key.startsWith("$name\u0001$brand\u0001")) {
+                "$newName\u0001$newBrand\u0001" +
+                    key.substring(name.length + brand.length + 2)
+            } else {
+                key
+            }
             db.execSQL("UPDATE food SET name = ?, brand = ?, dedupe_key = ? WHERE id = ?", arrayOf<Any>(newName, newBrand, newKey, id))
         }
     }
@@ -48,8 +56,11 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         db.rawQuery("SELECT value FROM setting WHERE key = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getString(0) else null }
 
     fun setSetting(key: String, value: String?) {
-        if (value == null) db.delete("setting", "key = ?", arrayOf(key))
-        else db.execSQL("INSERT OR REPLACE INTO setting(key, value) VALUES(?, ?)", arrayOf(key, value))
+        if (value == null) {
+            db.delete("setting", "key = ?", arrayOf(key))
+        } else {
+            db.execSQL("INSERT OR REPLACE INTO setting(key, value) VALUES(?, ?)", arrayOf(key, value))
+        }
     }
 
     /** When user data last changed (ms since the epoch); 0 for a database nothing was ever changed in. */
@@ -60,19 +71,43 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     // ---- goals
 
     /** The goal in force on [date]: the latest one that started on or before it. */
-    fun goalFor(date: LocalDate): Goal =
-        db.rawQuery("SELECT kcal, carb_pct, fat_pct, protein_pct, sodium_mg, sat_fat_pct, cholesterol_mg FROM goal " +
-            "WHERE start_date <= ? ORDER BY start_date DESC LIMIT 1", arrayOf(date.toString())).use {
-            if (it.moveToFirst()) Goal(it.getDouble(0), it.getDouble(1), it.getDouble(2), it.getDouble(3), it.getDouble(4),
-                it.getDouble(5), it.getDouble(6)) else Goal()
+    fun goalFor(date: LocalDate): Goal = db.rawQuery(
+        "SELECT kcal, carb_pct, fat_pct, protein_pct, sodium_mg, sat_fat_pct, cholesterol_mg FROM goal " +
+            "WHERE start_date <= ? ORDER BY start_date DESC LIMIT 1",
+        arrayOf(date.toString()),
+    ).use {
+        if (it.moveToFirst()) {
+            Goal(
+                it.getDouble(0),
+                it.getDouble(1),
+                it.getDouble(2),
+                it.getDouble(3),
+                it.getDouble(4),
+                it.getDouble(5),
+                it.getDouble(6),
+            )
+        } else {
+            Goal()
         }
+    }
 
     /** Sets the goal from [from] on; earlier days keep theirs. The very first goal applies to all days. */
     fun setGoal(g: Goal, from: LocalDate) {
         val first = db.rawQuery("SELECT 1 FROM goal LIMIT 1", null).use { !it.moveToFirst() }
-        db.execSQL("INSERT OR REPLACE INTO goal(start_date, kcal, carb_pct, fat_pct, protein_pct, sodium_mg, sat_fat_pct, " +
-            "cholesterol_mg) VALUES(?,?,?,?,?,?,?,?)", arrayOf<Any>(if (first) "0000-01-01" else from.toString(), g.kcal, g.carbPct,
-            g.fatPct, g.proteinPct, g.sodiumMg, g.satFatPct, g.cholesterolMg))
+        db.execSQL(
+            "INSERT OR REPLACE INTO goal(start_date, kcal, carb_pct, fat_pct, protein_pct, sodium_mg, sat_fat_pct, " +
+                "cholesterol_mg) VALUES(?,?,?,?,?,?,?,?)",
+            arrayOf<Any>(
+                if (first) "0000-01-01" else from.toString(),
+                g.kcal,
+                g.carbPct,
+                g.fatPct,
+                g.proteinPct,
+                g.sodiumMg,
+                g.satFatPct,
+                g.cholesterolMg,
+            ),
+        )
     }
 
     // ---- foods
@@ -80,20 +115,35 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     private fun food(c: Cursor, o: Int = 0) = Food(
         id = c.getLong(o), name = c.getString(o + 1), brand = c.getString(o + 2), servingDesc = c.getString(o + 3),
         servingAmount = if (c.isNull(o + 4)) null else c.getDouble(o + 4), servingUnit = c.getString(o + 5),
-        per = Nutrients(c.getDouble(o + 6), c.getDouble(o + 7), c.getDouble(o + 8), c.getDouble(o + 9), c.getDouble(o + 10),
+        per = Nutrients(
+            c.getDouble(o + 6), c.getDouble(o + 7), c.getDouble(o + 8), c.getDouble(o + 9), c.getDouble(o + 10),
             c.getDouble(o + 14), c.getDouble(o + 15), c.getDouble(o + 16), c.getDouble(o + 17), c.getDouble(o + 18),
-            parseMore(c.getString(o + 19))),
+            parseMore(c.getString(o + 19)),
+        ),
         custom = c.getInt(o + 11) != 0, barcode = if (c.isNull(o + 12)) null else c.getLong(o + 12), per100 = c.getInt(o + 13) != 0,
     )
 
     private fun values(f: Food) = ContentValues().apply {
-        put("name", f.name); put("brand", f.brand); put("serving_desc", f.servingDesc)
-        put("serving_amount", f.servingAmount); put("serving_unit", f.servingUnit)
-        put("kcal", f.per.kcal); put("carb", f.per.carb); put("fat", f.per.fat); put("protein", f.per.protein)
-        put("sodium", f.per.sodium); put("custom", if (f.custom) 1 else 0); put("barcode", f.barcode)
-        put("sat_fat", f.per.satFat); put("trans_fat", f.per.transFat); put("poly_fat", f.per.polyFat)
-        put("mono_fat", f.per.monoFat); put("cholesterol", f.per.cholesterol); put("more", f.per.moreText)
-        put("per100", if (f.per100) 1 else 0); put("dedupe_key", f.key)
+        put("name", f.name)
+        put("brand", f.brand)
+        put("serving_desc", f.servingDesc)
+        put("serving_amount", f.servingAmount)
+        put("serving_unit", f.servingUnit)
+        put("kcal", f.per.kcal)
+        put("carb", f.per.carb)
+        put("fat", f.per.fat)
+        put("protein", f.per.protein)
+        put("sodium", f.per.sodium)
+        put("custom", if (f.custom) 1 else 0)
+        put("barcode", f.barcode)
+        put("sat_fat", f.per.satFat)
+        put("trans_fat", f.per.transFat)
+        put("poly_fat", f.per.polyFat)
+        put("mono_fat", f.per.monoFat)
+        put("cholesterol", f.per.cholesterol)
+        put("more", f.per.moreText)
+        put("per100", if (f.per100) 1 else 0)
+        put("dedupe_key", f.key)
     }
 
     fun food(id: Long): Food? =
@@ -108,10 +158,19 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         val id = db.rawQuery("SELECT id FROM food WHERE dedupe_key = ? AND hidden = 0 LIMIT 1", arrayOf(f.key)).use {
             if (it.moveToFirst()) it.getLong(0) else null
         } ?: return db.insertOrThrow("food", null, values(f))
-        if (f.per.hasFatDetail) db.execSQL("UPDATE food SET sat_fat = ?, trans_fat = ?, poly_fat = ?, mono_fat = ?, cholesterol = ? " +
-            "WHERE id = ? AND custom = 0 AND sat_fat = 0 AND trans_fat = 0 AND poly_fat = 0 AND mono_fat = 0 AND cholesterol = 0",
-            arrayOf<Any>(f.per.satFat, f.per.transFat, f.per.polyFat, f.per.monoFat, f.per.cholesterol, id))
-        if (f.per.more.isNotEmpty()) db.execSQL("UPDATE food SET more = ? WHERE id = ? AND custom = 0 AND more = ''", arrayOf<Any>(f.per.moreText, id))
+        if (f.per.hasFatDetail) {
+            db.execSQL(
+                "UPDATE food SET sat_fat = ?, trans_fat = ?, poly_fat = ?, mono_fat = ?, cholesterol = ? " +
+                    "WHERE id = ? AND custom = 0 AND sat_fat = 0 AND trans_fat = 0 AND poly_fat = 0 AND mono_fat = 0 AND cholesterol = 0",
+                arrayOf<Any>(f.per.satFat, f.per.transFat, f.per.polyFat, f.per.monoFat, f.per.cholesterol, id),
+            )
+        }
+        if (f.per.more.isNotEmpty()) {
+            db.execSQL(
+                "UPDATE food SET more = ? WHERE id = ? AND custom = 0 AND more = ''",
+                arrayOf<Any>(f.per.moreText, id),
+            )
+        }
         return id
     }
 
@@ -151,32 +210,49 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         val where = StringBuilder("f.hidden = 0")
         if (customOnly) where.append(" AND f.custom = 1") else where.append(" AND (f.last_used > 0 OR f.custom = 1)")
         for (w in words) where.append(" AND (f.name || ' ' || f.brand || ' ' || CAST(round(f.kcal) AS INTEGER)) LIKE ?")
-        return db.rawQuery("SELECT $FOOD_COLS FROM food f WHERE $where ORDER BY f.last_used DESC, f.name LIMIT $limit",
-            words.map { "%$it%" }.toTypedArray()).use { c -> List(c.count) { c.moveToPosition(it); food(c) } }
+        return db.rawQuery(
+            "SELECT $FOOD_COLS FROM food f WHERE $where ORDER BY f.last_used DESC, f.name LIMIT $limit",
+            words.map { "%$it%" }.toTypedArray(),
+        ).use { c ->
+            List(c.count) {
+                c.moveToPosition(it)
+                food(c)
+            }
+        }
     }
 
     /** For each food ever logged and still in the diary, its latest entry's servings and unit code (see [Measure]). */
-    fun lastAmounts(): Map<Long, Pair<Double, Int>> =
-        db.rawQuery("SELECT food_id, servings, in_units FROM entry WHERE id IN (SELECT max(id) FROM entry GROUP BY food_id)", null).use { c ->
-            buildMap { while (c.moveToNext()) put(c.getLong(0), c.getDouble(1) to c.getInt(2)) }
-        }
+    fun lastAmounts(): Map<Long, Pair<Double, Int>> = db.rawQuery(
+        "SELECT food_id, servings, in_units FROM entry WHERE id IN (SELECT max(id) FROM entry GROUP BY food_id)",
+        null,
+    ).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getLong(0), c.getDouble(1) to c.getInt(2)) }
+    }
 
-    fun foodByBarcode(barcode: Long): Food? =
-        db.rawQuery("SELECT $FOOD_COLS FROM food f WHERE f.barcode = ? AND f.hidden = 0 ORDER BY f.last_used DESC LIMIT 1",
-            arrayOf(barcode.toString())).use { if (it.moveToFirst()) food(it) else null }
+    fun foodByBarcode(barcode: Long): Food? = db.rawQuery(
+        "SELECT $FOOD_COLS FROM food f WHERE f.barcode = ? AND f.hidden = 0 ORDER BY f.last_used DESC LIMIT 1",
+        arrayOf(barcode.toString()),
+    ).use { if (it.moveToFirst()) food(it) else null }
 
     // ---- diary
 
-    fun entries(date: LocalDate): List<Entry> =
-        db.rawQuery("SELECT e.id, e.meal, e.servings, e.in_units, $FOOD_COLS FROM entry e JOIN food f ON f.id = e.food_id " +
-            "WHERE e.date = ? ORDER BY e.meal, e.id", arrayOf(date.toString())).use { c ->
-            List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), date, c.getInt(1), food(c, 4), c.getDouble(2), c.getInt(3)) }
+    fun entries(date: LocalDate): List<Entry> = db.rawQuery(
+        "SELECT e.id, e.meal, e.servings, e.in_units, $FOOD_COLS FROM entry e JOIN food f ON f.id = e.food_id " +
+            "WHERE e.date = ? ORDER BY e.meal, e.id",
+        arrayOf(date.toString()),
+    ).use { c ->
+        List(c.count) {
+            c.moveToPosition(it)
+            Entry(c.getLong(0), date, c.getInt(1), food(c, 4), c.getDouble(2), c.getInt(3))
         }
+    }
 
     fun addEntry(date: LocalDate, meal: Int, food: Food, servings: Double, unit: Int = IN_SERVINGS) {
         val foodId = internFood(food)
-        db.execSQL("INSERT INTO entry(date, meal, food_id, servings, in_units) VALUES(?,?,?,?,?)",
-            arrayOf<Any>(date.toString(), meal, foodId, servings, unit))
+        db.execSQL(
+            "INSERT INTO entry(date, meal, food_id, servings, in_units) VALUES(?,?,?,?,?)",
+            arrayOf<Any>(date.toString(), meal, foodId, servings, unit),
+        )
         db.execSQL("UPDATE food SET last_used = ? WHERE id = ?", arrayOf<Any>(System.currentTimeMillis(), foodId))
     }
 
@@ -188,24 +264,35 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     /** Appends a copy of one meal's entries to another day and/or meal. Returns how many were copied. */
     fun copyMeal(fromDate: LocalDate, fromMeal: Int, toDate: LocalDate, toMeal: Int): Int {
         val n = entries(fromDate).count { it.meal == fromMeal }
-        db.execSQL("INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
-            "FROM entry WHERE date = ? AND meal = ? ORDER BY id", arrayOf<Any>(toDate.toString(), toMeal, fromDate.toString(), fromMeal))
+        db.execSQL(
+            "INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
+                "FROM entry WHERE date = ? AND meal = ? ORDER BY id",
+            arrayOf<Any>(toDate.toString(), toMeal, fromDate.toString(), fromMeal),
+        )
         return n
     }
 
     /** Food totals per day over an inclusive date range. */
-    fun foodTotals(from: LocalDate, to: LocalDate): Map<LocalDate, Nutrients> =
-        db.rawQuery("SELECT e.date, sum(f.kcal * e.servings), sum(f.carb * e.servings), sum(f.fat * e.servings), " +
+    fun foodTotals(from: LocalDate, to: LocalDate): Map<LocalDate, Nutrients> = db.rawQuery(
+        "SELECT e.date, sum(f.kcal * e.servings), sum(f.carb * e.servings), sum(f.fat * e.servings), " +
             "sum(f.protein * e.servings), sum(f.sodium * e.servings), sum(f.sat_fat * e.servings), sum(f.trans_fat * e.servings), " +
             "sum(f.poly_fat * e.servings), sum(f.mono_fat * e.servings), sum(f.cholesterol * e.servings) " +
             "FROM entry e JOIN food f ON f.id = e.food_id " +
-            "WHERE e.date BETWEEN ? AND ? GROUP BY e.date", arrayOf(from.toString(), to.toString())).use { c ->
-            buildMap {
-                while (c.moveToNext()) put(LocalDate.parse(c.getString(0)),
-                    Nutrients(c.getDouble(1), c.getDouble(2), c.getDouble(3), c.getDouble(4), c.getDouble(5),
-                        c.getDouble(6), c.getDouble(7), c.getDouble(8), c.getDouble(9), c.getDouble(10)))
+            "WHERE e.date BETWEEN ? AND ? GROUP BY e.date",
+        arrayOf(from.toString(), to.toString()),
+    ).use { c ->
+        buildMap {
+            while (c.moveToNext()) {
+                put(
+                    LocalDate.parse(c.getString(0)),
+                    Nutrients(
+                        c.getDouble(1), c.getDouble(2), c.getDouble(3), c.getDouble(4), c.getDouble(5),
+                        c.getDouble(6), c.getDouble(7), c.getDouble(8), c.getDouble(9), c.getDouble(10),
+                    ),
+                )
             }
         }
+    }
 
     // ---- saved meals
 
@@ -217,28 +304,49 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         val words = searchWords(query)
         val where = if (words.isEmpty()) "1" else words.joinToString(" AND ") { "name LIKE ?" }
         return db.rawQuery("SELECT id, name FROM saved_meal WHERE $where ORDER BY name", words.map { "%$it%" }.toTypedArray()).use { c ->
-            List(c.count) { c.moveToPosition(it); c.getLong(0) to c.getString(1) }
+            List(c.count) {
+                c.moveToPosition(it)
+                c.getLong(0) to c.getString(1)
+            }
         }.map { (id, name) ->
-            SavedMeal(id, name, db.rawQuery("SELECT i.id, i.servings, i.in_units, $FOOD_COLS FROM saved_meal_item i " +
-                "JOIN food f ON f.id = i.food_id WHERE i.meal_id = ? ORDER BY i.id", arrayOf(id.toString())).use { c ->
-                List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2)) }
-            })
+            SavedMeal(
+                id,
+                name,
+                db.rawQuery(
+                    "SELECT i.id, i.servings, i.in_units, $FOOD_COLS FROM saved_meal_item i " +
+                        "JOIN food f ON f.id = i.food_id WHERE i.meal_id = ? ORDER BY i.id",
+                    arrayOf(id.toString()),
+                ).use { c ->
+                    List(c.count) {
+                        c.moveToPosition(it)
+                        Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2))
+                    }
+                },
+            )
         }
     }
 
     /** Saves the given diary meal's current entries as a saved meal. */
     fun saveMealAs(name: String, date: LocalDate, meal: Int) {
         val id = db.insertOrThrow("saved_meal", null, ContentValues().apply { put("name", name) })
-        db.execSQL("INSERT INTO saved_meal_item(meal_id, food_id, servings, in_units) SELECT ?, food_id, servings, in_units " +
-            "FROM entry WHERE date = ? AND meal = ? ORDER BY id", arrayOf<Any>(id, date.toString(), meal))
+        db.execSQL(
+            "INSERT INTO saved_meal_item(meal_id, food_id, servings, in_units) SELECT ?, food_id, servings, in_units " +
+                "FROM entry WHERE date = ? AND meal = ? ORDER BY id",
+            arrayOf<Any>(id, date.toString(), meal),
+        )
     }
 
     /** Logs a saved meal: each of its foods becomes a separate diary entry. */
     fun logSavedMeal(mealId: Long, date: LocalDate, meal: Int) {
-        db.execSQL("INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
-            "FROM saved_meal_item WHERE meal_id = ? ORDER BY id", arrayOf<Any>(date.toString(), meal, mealId))
-        db.execSQL("UPDATE food SET last_used = ? WHERE id IN (SELECT food_id FROM saved_meal_item WHERE meal_id = ?)",
-            arrayOf<Any>(System.currentTimeMillis(), mealId))
+        db.execSQL(
+            "INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
+                "FROM saved_meal_item WHERE meal_id = ? ORDER BY id",
+            arrayOf<Any>(date.toString(), meal, mealId),
+        )
+        db.execSQL(
+            "UPDATE food SET last_used = ? WHERE id IN (SELECT food_id FROM saved_meal_item WHERE meal_id = ?)",
+            arrayOf<Any>(System.currentTimeMillis(), mealId),
+        )
     }
 
     fun renameSavedMeal(id: Long, name: String) = db.execSQL("UPDATE saved_meal SET name = ? WHERE id = ?", arrayOf<Any>(name, id))
@@ -246,7 +354,10 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun deleteSavedMeal(id: Long): () -> Unit {
         val items = delete("saved_meal_item", "meal_id = ?", id.toString())
         val meal = delete("saved_meal", "id = ?", id.toString())
-        return { meal(); items() }
+        return {
+            meal()
+            items()
+        }
     }
 
     // ---- exercise
@@ -260,15 +371,28 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     )
 
     private fun values(e: Exercise) = ContentValues().apply {
-        put("date", e.date.toString()); put("category", e.category); put("name", e.name); put("minutes", e.minutes)
-        put("kcal", e.kcal); put("source", e.source); put("type", e.type); put("hc_id", e.hcId)
-        put("start_ms", e.startMs); put("end_ms", e.endMs); put("edited", if (e.edited) 1 else 0)
-        put("deleted", if (e.deleted) 1 else 0); put("pending", e.pending); put("dup_ok", if (e.dupOk) 1 else 0)
+        put("date", e.date.toString())
+        put("category", e.category)
+        put("name", e.name)
+        put("minutes", e.minutes)
+        put("kcal", e.kcal)
+        put("source", e.source)
+        put("type", e.type)
+        put("hc_id", e.hcId)
+        put("start_ms", e.startMs)
+        put("end_ms", e.endMs)
+        put("edited", if (e.edited) 1 else 0)
+        put("deleted", if (e.deleted) 1 else 0)
+        put("pending", e.pending)
+        put("dup_ok", if (e.dupOk) 1 else 0)
     }
 
     private fun exercises(where: String, args: Array<String>): List<Exercise> =
         db.rawQuery("SELECT $EXERCISE_COLS FROM exercise WHERE $where ORDER BY start_ms, id", args).use { c ->
-            List(c.count) { c.moveToPosition(it); exercise(c) }
+            List(c.count) {
+                c.moveToPosition(it)
+                exercise(c)
+            }
         }
 
     fun exercises(date: LocalDate): List<Exercise> = exercises("date = ? AND deleted = 0", arrayOf(date.toString()))
@@ -307,15 +431,28 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     /** Appends manual copies of one day's exercises in a category to another day. Returns how many were copied. */
     fun copyExercises(fromDate: LocalDate, category: Int, toDate: LocalDate): Int {
         val src = exercises(fromDate).filter { it.category == category }
-        for (e in src) saveExercise(Exercise(date = toDate, category = e.category, name = e.name, minutes = e.minutes,
-            kcal = e.kcal, source = "manual", type = e.type))
+        for (e in src) {
+            saveExercise(
+                Exercise(
+                    date = toDate,
+                    category = e.category,
+                    name = e.name,
+                    minutes = e.minutes,
+                    kcal = e.kcal,
+                    source = "manual",
+                    type = e.type,
+                ),
+            )
+        }
         return src.size
     }
 
-    fun multipliers(): List<Multiplier> =
-        db.rawQuery("SELECT kind, key, factor FROM multiplier ORDER BY kind, key", null).use { c ->
-            List(c.count) { c.moveToPosition(it); Multiplier(c.getString(0), c.getString(1), c.getDouble(2)) }
+    fun multipliers(): List<Multiplier> = db.rawQuery("SELECT kind, key, factor FROM multiplier ORDER BY kind, key", null).use { c ->
+        List(c.count) {
+            c.moveToPosition(it)
+            Multiplier(c.getString(0), c.getString(1), c.getDouble(2))
         }
+    }
 
     fun setMultiplier(m: Multiplier) =
         db.execSQL("INSERT OR REPLACE INTO multiplier(kind, key, factor) VALUES(?,?,?)", arrayOf<Any>(m.kind, m.key, m.factor))
@@ -325,7 +462,10 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     /** Deletes rows and returns a function that puts them back as they were, ids included. */
     private fun delete(table: String, where: String, vararg args: String): () -> Unit {
         val rows = db.rawQuery("SELECT * FROM $table WHERE $where", args).use { c ->
-            List(c.count) { c.moveToPosition(it); ContentValues().also { v -> DatabaseUtils.cursorRowToContentValues(c, v) } }
+            List(c.count) {
+                c.moveToPosition(it)
+                ContentValues().also { v -> DatabaseUtils.cursorRowToContentValues(c, v) }
+            }
         }
         db.delete(table, where, args)
         return { for (r in rows) db.insertWithOnConflict(table, null, r, SQLiteDatabase.CONFLICT_REPLACE) }

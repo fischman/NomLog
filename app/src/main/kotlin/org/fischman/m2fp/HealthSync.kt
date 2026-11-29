@@ -63,9 +63,17 @@ class HealthSync(private val app: App) {
                 notes += "reading sessions since ${local(since)}"
                 var page: String? = null
                 do {
-                    val r = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class,
-                        timeRangeFilter = TimeRangeFilter.after(since), pageToken = page))
-                    for (s in r.records) { seen++; if (upsert(client, s, notes)) changes++ }
+                    val r = client.readRecords(
+                        ReadRecordsRequest(
+                            ExerciseSessionRecord::class,
+                            timeRangeFilter = TimeRangeFilter.after(since),
+                            pageToken = page,
+                        ),
+                    )
+                    for (s in r.records) {
+                        seen++
+                        if (upsert(client, s, notes)) changes++
+                    }
                     page = r.pageToken
                 } while (page != null)
             }
@@ -82,19 +90,31 @@ class HealthSync(private val app: App) {
             } else {
                 while (true) {
                     // A token restored from a backup belongs to another install; treat any failure like expiry.
-                    val r = try { client.getChanges(token!!) } catch (e: Exception) { notes += "changes token refused: $e"; null }
+                    val r = try {
+                        client.getChanges(token!!)
+                    } catch (e: Exception) {
+                        notes += "changes token refused: $e"
+                        null
+                    }
                     if (r == null || r.changesTokenExpired) {
                         if (r != null) notes += "changes token expired"
                         token = client.getChangesToken(ChangesTokenRequest(setOf(ExerciseSessionRecord::class)))
                         readSince(last ?: now.minus(Duration.ofDays(1)))
                         break
                     }
-                    for (c in r.changes) when (c) {
-                        is UpsertionChange -> (c.record as? ExerciseSessionRecord)?.let { if (upsert(client, it, notes)) changes++ }
-                        // Removed at the source: the diary entry stays.
-                        is DeletionChange -> notes += "deleted in Health Connect: ${c.recordId}; " + (db.exerciseByHcId(c.recordId)
-                            ?.let { "its entry \"${it.name}\" on ${it.date} is kept" + if (it.deleted) " (deleted here earlier)" else "" }
-                            ?: "no entry here has that id")
+                    for (c in r.changes) {
+                        when (c) {
+                            is UpsertionChange -> (c.record as? ExerciseSessionRecord)?.let { if (upsert(client, it, notes)) changes++ }
+                            // Removed at the source: the diary entry stays.
+                            is DeletionChange -> notes += "deleted in Health Connect: ${c.recordId}; " + (
+                                db.exerciseByHcId(c.recordId)
+                                    ?.let {
+                                        "its entry \"${it.name}\" on ${it.date} is kept" +
+                                            if (it.deleted) " (deleted here earlier)" else ""
+                                    }
+                                    ?: "no entry here has that id"
+                                )
+                        }
                     }
                     token = r.nextChangesToken
                     if (!r.hasMore) break
@@ -107,7 +127,15 @@ class HealthSync(private val app: App) {
             }
             if (changes > 0) app.changed()
             app.syncState = "Exercise synced at " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) +
-                (if (hours != null) " (last $hours h: $seen sessions, $changes changed)" else if (changes > 0) " ($changes changed)" else "")
+                (
+                    if (hours != null) {
+                        " (last $hours h: $seen sessions, $changes changed)"
+                    } else if (changes > 0) {
+                        " ($changes changed)"
+                    } else {
+                        ""
+                    }
+                    )
         } catch (e: kotlinx.coroutines.CancellationException) {
             notes += "sync cancelled"
             throw e
@@ -129,14 +157,33 @@ class HealthSync(private val app: App) {
             else -> "not available"
         }
         if (available()) {
-            val granted = try { HealthConnectClient.getOrCreate(app).permissionController.getGrantedPermissions() } catch (e: Exception) { null }
-            for (p in permissions) out += "Permission " + p.substringAfterLast('.') to (if (granted == null) "could not be read" else if (p in granted) "granted" else "not granted")
+            val granted = try {
+                HealthConnectClient.getOrCreate(app).permissionController.getGrantedPermissions()
+            } catch (
+                e: Exception,
+            ) {
+                null
+            }
+            for (p in permissions) {
+                out +=
+                    "Permission " + p.substringAfterLast('.') to
+                    (
+                        if (granted == null) {
+                            "could not be read"
+                        } else if (p in granted) {
+                            "granted"
+                        } else {
+                            "not granted"
+                        }
+                        )
+            }
         }
         out += "Last result" to app.syncState.ifEmpty { "no sync yet since the app started" }
         out += "Last successful sync" to (db.setting("hc_last_sync")?.toLongOrNull()?.let { local(Instant.ofEpochMilli(it)) } ?: "never")
         out += "Changes token" to if (db.setting("hc_token") == null) "none" else "held"
         val synced = db.syncedExercises()
-        out += "Synced entries" to "${synced.count { !it.deleted }} in the diary (${synced.count { it.edited && !it.deleted }} edited here, " +
+        out +=
+            "Synced entries" to "${synced.count { !it.deleted }} in the diary (${synced.count { it.edited && !it.deleted }} edited here, " +
             "${synced.count { it.offered != null }} with a choice waiting), ${synced.count { it.deleted }} deleted here"
         return out
     }
@@ -151,6 +198,7 @@ class HealthSync(private val app: App) {
     private suspend fun calories(client: HealthConnectClient, s: ExerciseSessionRecord, notes: MutableList<String>): Double {
         val range = TimeRangeFilter.between(s.startTime, s.endTime)
         val origin = setOf(s.metadata.dataOrigin)
+
         // The part of a record's energy that falls inside the session.
         fun inSession(kcal: Double, start: Instant, end: Instant): Double {
             val whole = Duration.between(start, end).toMillis()
@@ -161,11 +209,14 @@ class HealthSync(private val app: App) {
         // instead would stick, since nothing about the session changes afterwards.
         val activeRecords = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range, origin)).records
         val active = activeRecords.sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
-        notes += "    ${activeRecords.size} active-calorie records: ${fmt(active)} kcal" + spans(activeRecords.map { it.startTime to it.endTime })
+        notes +=
+            "    ${activeRecords.size} active-calorie records: ${fmt(active)} kcal" +
+            spans(activeRecords.map { it.startTime to it.endTime })
         if (active > 0) return active
         val totalRecords = client.readRecords(ReadRecordsRequest(TotalCaloriesBurnedRecord::class, range, origin)).records
         val total = totalRecords.sumOf { inSession(it.energy.inKilocalories, it.startTime, it.endTime) }
-        notes += "    ${totalRecords.size} total-calorie records: ${fmt(total)} kcal" + spans(totalRecords.map { it.startTime to it.endTime })
+        notes +=
+            "    ${totalRecords.size} total-calorie records: ${fmt(total)} kcal" + spans(totalRecords.map { it.startTime to it.endTime })
         return total
     }
 
@@ -182,15 +233,24 @@ class HealthSync(private val app: App) {
         val db = app.userDb
         val zone = s.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(s.startTime)
         val type = typeName(s.exerciseType)
-        notes += "session \"${s.title ?: ""}\" ($type) ${local(s.startTime)} to ${local(s.endTime)} from ${s.metadata.dataOrigin.packageName}, id ${s.metadata.id}"
+        notes +=
+            "session \"${s.title ?: ""}\" ($type) ${local(
+                s.startTime,
+            )} to ${local(s.endTime)} from ${s.metadata.dataOrigin.packageName}, id ${s.metadata.id}"
         // Logged to find out what a session carries besides its start and end (e.g. pauses).
         notes += "    ${s.segments.size} segments" + s.segments.groupBy { it.segmentType }.map { (t, of) ->
-            "; type $t ×${of.size}" + spans(of.map { it.startTime to it.endTime }) }.joinToString("")
+            "; type $t ×${of.size}" + spans(of.map { it.startTime to it.endTime })
+        }.joinToString("")
         notes += "    ${s.laps.size} laps" + spans(s.laps.map { it.startTime to it.endTime })
         val fresh = Exercise(
             date = s.startTime.atOffset(zone).toLocalDate(),
             category = if (s.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING ||
-                s.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING) WEIGHTS else CARDIO,
+                s.exerciseType == ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING
+            ) {
+                WEIGHTS
+            } else {
+                CARDIO
+            },
             name = s.title?.takeIf { it.isNotBlank() } ?: type,
             minutes = Duration.between(s.startTime, s.endTime).seconds / 60.0,
             kcal = calories(client, s, notes),
@@ -201,22 +261,41 @@ class HealthSync(private val app: App) {
             endMs = s.endTime.toEpochMilli(),
         )
         val old = db.exerciseByHcId(s.metadata.id)
-        fun result(what: String, changed: Boolean): Boolean { notes += "    -> $what"; return changed }
+        fun result(what: String, changed: Boolean): Boolean {
+            notes += "    -> $what"
+            return changed
+        }
         return when {
-            old == null -> { db.saveExercise(fresh); result("added to ${fresh.date}", true) }
+            old == null -> {
+                db.saveExercise(fresh)
+                result("added to ${fresh.date}", true)
+            }
             old.deleted -> result("skipped: its entry was deleted here", false)
             old.edited -> {
                 // The user changed this entry; keep theirs and let them choose (shown on the entry).
                 val pending = listOf(fresh.name, fresh.minutes, fresh.kcal).joinToString("\u0001")
-                if (fresh.name == old.name && fresh.minutes == old.minutes && fresh.kcal == old.kcal) result("same as the entry edited here", false)
-                else if (pending == old.pending) result("differs from the entry edited here; the choice is already waiting", false)
-                else if (DECLINED + pending == old.pending) result("differs from the entry edited here; \"Keep mine\" was chosen for these values", false)
-                else { db.saveExercise(old.copy(pending = pending)); result("differs from the entry edited here; choice offered on the entry", true) }
+                if (fresh.name == old.name &&
+                    fresh.minutes == old.minutes &&
+                    fresh.kcal == old.kcal
+                ) {
+                    result("same as the entry edited here", false)
+                } else if (pending == old.pending) {
+                    result("differs from the entry edited here; the choice is already waiting", false)
+                } else if (DECLINED + pending == old.pending) {
+                    result("differs from the entry edited here; \"Keep mine\" was chosen for these values", false)
+                } else {
+                    db.saveExercise(old.copy(pending = pending))
+                    result("differs from the entry edited here; choice offered on the entry", true)
+                }
             }
             else -> {
                 val updated = fresh.copy(id = old.id, dupOk = old.dupOk)
-                if (updated == old) result("unchanged", false)
-                else { db.saveExercise(updated); result("entry updated (was ${fmt(old.minutes)} min, ${fmt(old.kcal)} kcal)", true) }
+                if (updated == old) {
+                    result("unchanged", false)
+                } else {
+                    db.saveExercise(updated)
+                    result("entry updated (was ${fmt(old.minutes)} min, ${fmt(old.kcal)} kcal)", true)
+                }
             }
         }
     }

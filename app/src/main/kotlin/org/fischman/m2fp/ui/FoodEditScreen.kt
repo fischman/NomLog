@@ -30,8 +30,8 @@ import org.fischman.m2fp.App
 import org.fischman.m2fp.Food
 import org.fischman.m2fp.FoodJson
 import org.fischman.m2fp.Nav
-import org.fischman.m2fp.Screen
 import org.fischman.m2fp.Nutrients
+import org.fischman.m2fp.Screen
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.toNumber
 
@@ -66,18 +66,33 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
     var chol by remember { mutableStateOf(food?.let { fmt(it.per.cholesterol) } ?: "") }
     fun paste() {
         val text = photos.clipboardText()
-        pasteError = if (text.isNullOrBlank()) "The clipboard is empty" else try {
-            val p = FoodJson.parse(text)
-            name = p.name; brand = p.brand; servingDesc = p.serving
-            amount = p.servingAmount?.let { fmt(it) } ?: ""; unit = p.servingUnit
-            kcal = fmt(p.per.kcal); carb = fmt(p.per.carb); fat = fmt(p.per.fat); protein = fmt(p.per.protein)
-            sodium = fmt(p.per.sodium); sat = fmt(p.per.satFat); trans = fmt(p.per.transFat); poly = fmt(p.per.polyFat)
-            mono = fmt(p.per.monoFat); chol = fmt(p.per.cholesterol); more = p.per.more
-            if (code == null) code = p.barcode
-            photos.discard()
-            null
-        } catch (e: IllegalArgumentException) {
-            "Could not use the clipboard: ${e.message}"
+        pasteError = if (text.isNullOrBlank()) {
+            "The clipboard is empty"
+        } else {
+            try {
+                val p = FoodJson.parse(text)
+                name = p.name
+                brand = p.brand
+                servingDesc = p.serving
+                amount = p.servingAmount?.let { fmt(it) } ?: ""
+                unit = p.servingUnit
+                kcal = fmt(p.per.kcal)
+                carb = fmt(p.per.carb)
+                fat = fmt(p.per.fat)
+                protein = fmt(p.per.protein)
+                sodium = fmt(p.per.sodium)
+                sat = fmt(p.per.satFat)
+                trans = fmt(p.per.transFat)
+                poly = fmt(p.per.polyFat)
+                mono = fmt(p.per.monoFat)
+                chol = fmt(p.per.cholesterol)
+                more = p.per.more
+                if (code == null) code = p.barcode
+                photos.discard()
+                null
+            } catch (e: IllegalArgumentException) {
+                "Could not use the clipboard: ${e.message}"
+            }
         }
     }
     val k = kcal.toNumber()
@@ -85,22 +100,40 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
 
     Scaffold(topBar = {
         TopBar(if (food == null) "New food" else "Edit food", onBack = { nav.pop() }, actions = {
-            if (food != null) TextButton(onClick = { app.deleted(food.name, app.userDb.hideFood(food.id)); nav.pop() }) { Text("Delete") }
-            else LabelPhotoButton(photos)
+            if (food != null) {
+                TextButton(onClick = {
+                    app.deleted(food.name, app.userDb.hideFood(food.id))
+                    nav.pop()
+                }) { Text("Delete") }
+            } else {
+                LabelPhotoButton(photos)
+            }
         })
     }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (food == null) {
                 // Claude's answer, once the photos are sent: prominent then.
-                if (photos.sent) Button(onClick = ::paste) { Text("Paste Claude's JSON") }
-                else OutlinedButton(onClick = ::paste) { Text("Paste food JSON") }
+                if (photos.sent) {
+                    Button(onClick = ::paste) { Text("Paste Claude's JSON") }
+                } else {
+                    OutlinedButton(onClick = ::paste) { Text("Paste food JSON") }
+                }
                 pasteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(brand, { brand = it }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(servingDesc, { servingDesc = it }, label = { Text("Serving, e.g. 1 cup") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(brand, {
+                brand = it
+            }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                servingDesc,
+                { servingDesc = it },
+                label = { Text("Serving, e.g. 1 cup") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField("Serving size (optional)", amount, { amount = it }, Modifier.weight(1f))
                 FilterChip(selected = unit == "g", onClick = { unit = "g" }, label = { Text("g") })
@@ -131,10 +164,14 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
                 val saved = Food(
                     id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),
                     servingAmount = amount.toNumber()?.takeIf { it > 0 }, servingUnit = unit,
-                    per = Nutrients(k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0,
-                        sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0, chol.toNumber() ?: 0.0,
-                        more),
-                    custom = true, barcode = code)
+                    per = Nutrients(
+                        k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0,
+                        sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0,
+                        chol.toNumber() ?: 0.0,
+                        more,
+                    ),
+                    custom = true, barcode = code,
+                )
                 val id = app.userDb.saveCustomFood(saved)
                 if (food == null && s.date != null && s.meal != null) {
                     app.userDb.addEntry(s.date, s.meal, saved.copy(id = id), 1.0)

@@ -53,19 +53,30 @@ fun WeekScreen(app: App, nav: Nav) {
             TopBar("${days.first().format(SHORT)} – ${days.last().format(SHORT)}", onBack = { nav.pop() }, actions = {
                 TextButton(onClick = { app.day = app.day.minusDays(7) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
                 // The week shown becomes the seven days ending on the picked day, and stays aligned so.
-                CalendarButton(days.last()) { app.pickedWeekEnd = it.dayOfWeek; app.day = it }
+                CalendarButton(days.last()) {
+                    app.pickedWeekEnd = it.dayOfWeek
+                    app.day = it
+                }
                 TextButton(onClick = { app.day = app.day.plusDays(7) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
             })
         },
     ) { pad ->
         // The week's content slides when the week changes; a week is told by its last day.
-        DaySlide(days.last(), Modifier.fillMaxSize().padding(pad)
-            .swipe(next = { app.day = app.day.plusDays(7) }, previous = { app.day = app.day.minusDays(7) })) { end ->
+        DaySlide(
+            days.last(),
+            Modifier.fillMaxSize().padding(pad)
+                .swipe(next = { app.day = app.day.plusDays(7) }, previous = { app.day = app.day.minusDays(7) }),
+        ) { end ->
             val days = (6L downTo 0L).map { end.minusDays(it) }
             val food = remember(days, version) { db.foodTotals(days.first(), days.last()) }
             val rules = remember(version) { db.multipliers() }
             val burned = remember(days, version) {
-                db.exercises(days.first(), days.last()).groupBy { it.date }.mapValues { (_, l) -> l.sumOf { it.kcal * multiplierFor(it, rules) } }
+                db.exercises(days.first(), days.last()).groupBy { it.date }.mapValues { (_, l) ->
+                    l.sumOf {
+                        it.kcal *
+                            multiplierFor(it, rules)
+                    }
+                }
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 // Per day: actual and target. Net calories compare with the plain goal; the other targets follow the
@@ -76,6 +87,7 @@ fun WeekScreen(app: App, nav: Nav) {
                     val eaten = food[d] ?: Nutrients()
                     Triple(d, eaten.copy(kcal = eaten.kcal - ex), goal.targets(ex).copy(kcal = goal.kcal))
                 }
+
                 // A day without food logged is taken as not tracked, whatever exercise it has.
                 fun counts(d: LocalDate) = d <= today && d in food
                 val counted = rows.filter { counts(it.first) }
@@ -85,7 +97,12 @@ fun WeekScreen(app: App, nav: Nav) {
                     Line(listOf("") + columns.map { it.label }, bold = true)
                     HorizontalDivider()
                     for ((d, net, t) in rows) {
-                        Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.home() }) {
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                app.day = d
+                                nav.home()
+                            },
+                        ) {
                             Cells(columns, d.format(DOW), net, t, dim = !counts(d), bold = d == app.day)
                         }
                         HorizontalDivider()
@@ -95,11 +112,18 @@ fun WeekScreen(app: App, nav: Nav) {
                         val f = 1.0 / counted.size
                         Row(Modifier.fillMaxWidth()) { Cells(columns, "Average", actual * f, target * f) }
                     }
-                    Text(if (columns === MACROS) "Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg. " +
-                            "Days without food logged are grey and are left out of the total and the average."
-                        else "Kinds of fat in g; cholesterol in mg. Trans, polyunsaturated and monounsaturated fat have no target. " +
-                            "Foods that do not list a value count as 0.",
-                        Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (columns === MACROS) {
+                            "Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; " +
+                                "sodium in mg. Days without food logged are grey and are left out of the total and the average."
+                        } else {
+                            "Kinds of fat in g; cholesterol in mg. Trans, polyunsaturated and monounsaturated fat have no target. " +
+                                "Foods that do not list a value count as 0."
+                        },
+                        Modifier.padding(16.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -116,18 +140,31 @@ private fun Line(cells: List<String>, bold: Boolean = false) {
 /** A column of the week tables. Without [hasTarget] only the actual value is shown. */
 private class Col(val label: String, val hasTarget: Boolean = true, val value: (Nutrients) -> Double)
 
-private val MACROS = listOf(Col("Net kcal") { it.kcal }, Col("Carbs") { it.carb }, Col("Fat") { it.fat },
-    Col("Protein") { it.protein }, Col("Sodium") { it.sodium })
-private val FATS = listOf(Col("Sat fat") { it.satFat }, Col("Trans", false) { it.transFat },
-    Col("Poly", false) { it.polyFat }, Col("Mono", false) { it.monoFat }, Col("Chol") { it.cholesterol })
+private val MACROS = listOf(
+    Col("Net kcal") { it.kcal },
+    Col("Carbs") { it.carb },
+    Col("Fat") { it.fat },
+    Col("Protein") { it.protein },
+    Col("Sodium") { it.sodium },
+)
+private val FATS = listOf(
+    Col("Sat fat") { it.satFat },
+    Col("Trans", false) { it.transFat },
+    Col("Poly", false) { it.polyFat },
+    Col("Mono", false) { it.monoFat },
+    Col("Chol") { it.cholesterol },
+)
 
 @Composable
 private fun RowScope.Cells(columns: List<Col>, label: String, a: Nutrients, t: Nutrients, dim: Boolean = false, bold: Boolean = false) {
     Cell(label, null, 1.3f, dim, bold)
     for (c in columns) {
         val v = c.value(a)
-        if (c.hasTarget) Cell(fmt0(v), fmt0(c.value(t)), 1f, dim, bold, over = v > c.value(t))
-        else Cell(fmt(v), "", 1f, dim, bold)
+        if (c.hasTarget) {
+            Cell(fmt0(v), fmt0(c.value(t)), 1f, dim, bold, over = v > c.value(t))
+        } else {
+            Cell(fmt(v), "", 1f, dim, bold)
+        }
     }
 }
 
@@ -141,9 +178,24 @@ private fun RowScope.Cell(top: String, bottom: String?, weight: Float, dim: Bool
         else -> Color.Unspecified
     }
     Column(Modifier.weight(weight).padding(horizontal = 4.dp, vertical = 6.dp)) {
-        Text(top, Modifier.fillMaxWidth(), textAlign = if (bottom == null && weight > 1f) TextAlign.Start else TextAlign.End,
-            style = MaterialTheme.typography.bodyMedium, fontWeight = if (bold) FontWeight.Bold else null, color = color, maxLines = 1)
-        if (bottom != null) Text(bottom, Modifier.fillMaxWidth(), textAlign = TextAlign.End,
-            style = MaterialTheme.typography.labelSmall, color = if (dim) grey else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Text(
+            top,
+            Modifier.fillMaxWidth(),
+            textAlign = if (bottom == null && weight > 1f) TextAlign.Start else TextAlign.End,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (bold) FontWeight.Bold else null,
+            color = color,
+            maxLines = 1,
+        )
+        if (bottom != null) {
+            Text(
+                bottom,
+                Modifier.fillMaxWidth(),
+                textAlign = TextAlign.End,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (dim) grey else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }

@@ -62,12 +62,16 @@ class App : Application() {
     /** Picks up a backup file that is newer than the data here; see [Backup]. */
     fun checkBackup() {
         backupFolderName = backupFolder()?.label
-        backup.restoreIfNewer()?.let { backupNote = it; dataVersion.intValue++ }
+        backup.restoreIfNewer()?.let {
+            backupNote = it
+            dataVersion.intValue++
+        }
     }
 
     /** The folder the user picked for the backup file: the one folder this app holds a lasting grant for. */
-    private fun backupFolder(): BackupFolder? =
-        contentResolver.persistedUriPermissions.firstOrNull { it.isReadPermission && it.isWritePermission }?.let { TreeFolder(this, it.uri) }
+    private fun backupFolder(): BackupFolder? = contentResolver.persistedUriPermissions.firstOrNull {
+        it.isReadPermission && it.isWritePermission
+    }?.let { TreeFolder(this, it.uri) }
 
     /** Takes the folder the user just picked: restores from it if it holds newer data, else writes the data to it. */
     fun useBackupFolder(tree: android.net.Uri) {
