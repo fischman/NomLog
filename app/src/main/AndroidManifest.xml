@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <!-- Optional: only listed in the sync log so far, to see whether moving time can be derived from them. -->
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_SPEED" />
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
 
     <!-- The barcode scanner library pulls in Google's telemetry upload libraries, which ask for these. Scanning
          works without them (tried on a phone, 2026-11-28): the scan itself runs inside Google Play services. -->

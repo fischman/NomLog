@@ -28,7 +28,9 @@ Still unverified:
   time span, and falls back to its total-calorie records if there are none.
 - TODO: exercise duration as Strava's "moving time" (asked 2026-11-29). Health Connect sessions have no such field;
   the sync log now lists each session's segments, laps and calorie-record spans to see whether Strava's data
-  allows deriving it. Waiting for a log of a Strava activity with pauses. A forced sync (Debug sync, hours)
+  allows deriving it. A Strava hike (2026-11-29) had no segments, no laps and one total-calorie record over
+  the whole span, so those do not. The log now also lists the app's distance, speed and step records (new
+  optional permissions). Waiting for that log. A forced sync (Debug sync, hours)
   rewrites unedited entries, so a new rule can be applied to past activities that way.
 - TODO: Auto Backup against Google's servers, and device transfer.
 
