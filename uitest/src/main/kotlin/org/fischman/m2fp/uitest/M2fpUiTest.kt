@@ -191,6 +191,51 @@ class M2fpUiTest {
         waitUntil("360 kcal for today, total and average") { device.findObjects(By.text("360")).size == 3 }
     }
 
+    /**
+     * A new food from photos of its package: the system camera app takes them, they go out with the prompt (to the
+     * share sheet: the emulator has no Claude app), and the JSON answer pasted from the clipboard fills the form.
+     */
+    @Test
+    fun fillsANewFoodFromLabelPhotos() {
+        start()
+        addFoodTo("Breakfast")
+        click(By.text("New food"))
+        waitFor(By.text("Paste food JSON"))
+
+        for (n in 1..2) {
+            if (n == 1) click(By.desc("Photograph the label")) else click(By.text("Another photo"))
+            // The camera app asks about photo locations on its first start.
+            waitUntil("camera ready") {
+                find(By.text(Pattern.compile("(?i)no thanks")))?.tap()
+                find(By.desc("Shutter")) != null
+            }
+            tapTo(By.desc("Shutter"), By.desc("Done"))
+            tapTo(By.desc("Done"), By.text("$n photo" + if (n == 1) "" else "s"))
+        }
+        tapTo(By.text("Send"), By.text("Sharing 2 images"))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        waitGone(By.text("Sharing 2 images"))
+
+        // What Claude would answer, copied.
+        val answer = "```json\n{\"name\": \"Label oats\", \"brand\": \"Uitest\", \"serving\": \"1/2 cup (40g)\", " +
+            "\"serving_amount\": 40, \"serving_unit\": \"g\", \"calories\": 150, \"carbs_g\": 27, \"fat_g\": 3, " +
+            "\"protein_g\": 5, \"sodium_mg\": 0, \"other\": {\"fiber\": 4}, \"barcode\": null}\n```"
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            InstrumentationRegistry.getInstrumentation().context.getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("answer", answer))
+        }
+        click(By.text("Paste Claude's JSON"))
+        waitUntil("form filled") { field(0).text == "Label oats" }
+        assertEquals("Uitest", field(1).text)
+        assertEquals("1/2 cup (40g)", field(2).text)
+        assertEquals("40", field(3).text)
+        assertEquals("150", field(4).text)
+        waitFor(By.text("Also: Fiber 4 g"))
+        click(By.text("Save"))
+        waitFor(By.text("Add to Breakfast, Today"))
+        tapTo(By.text("Label oats"), By.text("150 kcal"))
+    }
+
     /** A food whose serving is "1.5 cups" takes an amount in cups, and the diary entry keeps it in cups. */
     @Test
     fun entersAnAmountInTheServingsUnit() {

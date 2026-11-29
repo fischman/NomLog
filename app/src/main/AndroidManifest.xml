@@ -40,6 +40,15 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Hands photos of food labels to the camera app, which writes them, and to Claude, which reads them. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/photo_paths" />
+        </provider>
+
         <!-- Health Connect requires an activity that explains the app's use of health data. -->
         <activity-alias
             android:name=".HealthRationale"

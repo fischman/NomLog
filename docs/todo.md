@@ -211,6 +211,11 @@ Still unverified:
   them, the fallback is a SQLite extension loaded with `BundledSQLiteDriver.addExtension` that registers the VFS
   (an in-memory connection opened first would register it before the real open). The screenshot renderer
   (Robolectric) cannot load native code, so it reads its fixture with androidx.sqlite's framework driver.
+- **Food from label photos** (C5, 2026-11-29). Verified on the emulator: the camera app's capture, two photos,
+  the share sheet with both images and the prompt, and pasting a JSON answer. Not verified: the Claude app as
+  the target (not on the emulator; package `com.anthropic.claude` assumed), whether it takes the prompt text
+  along with the images, and whether a share can start an incognito chat (no known way; the user switches).
+  The photos and the screen's state are lost if Android kills the app while the camera or Claude is open.
 - **Test-only dependencies**: JUnit, AndroidX Test, and for the screenshot renderer Robolectric and Compose UI
   test. They are not in the APK.
 

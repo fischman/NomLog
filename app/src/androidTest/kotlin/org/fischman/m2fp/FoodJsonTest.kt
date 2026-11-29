@@ -1,0 +1,65 @@
+package org.fischman.m2fp
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Claude's answers, as the "New food" screen parses them (org.json runs only on Android, hence a device test). */
+@RunWith(AndroidJUnit4::class)
+class FoodJsonTest {
+    @Test
+    fun parsesAnAnswerInACodeBlock() {
+        val p = FoodJson.parse("""
+            Here is the JSON:
+            ```json
+            {
+              "name": "Honey Nut Cheerios", "brand": "General Mills", "serving": "1 cup (37g)",
+              "serving_amount": 37, "serving_unit": "g", "calories": 140,
+              "carbs_g": 30, "fat_g": "2g", "protein_g": 3, "sodium_mg": 210,
+              "saturated_fat_g": 0.5, "trans_fat_g": 0, "polyunsaturated_fat_g": null, "monounsaturated_fat_g": null,
+              "cholesterol_mg": 0,
+              "other": { "sugars": 12, "fiber": 3, "added_sugars": 12, "vitamin_d": 4, "not_a_nutrient": 1 },
+              "barcode": "0 16000 12345 6"
+            }
+            ```
+            Let me know if anything looks off.
+            """.trimIndent())
+        assertEquals("Honey Nut Cheerios", p.name)
+        assertEquals("General Mills", p.brand)
+        assertEquals("1 cup (37g)", p.serving)
+        assertEquals(37.0, p.servingAmount)
+        assertEquals("g", p.servingUnit)
+        assertEquals(Nutrients(140.0, 30.0, 2.0, 3.0, 210.0, 0.5, 0.0, 0.0, 0.0, 0.0,
+            mapOf(Nutrient.SUGARS to 12.0, Nutrient.FIBER to 3.0, Nutrient.ADDED_SUGARS to 12.0, Nutrient.VITAMIN_D to 4.0)), p.per)
+        assertEquals(16000123456L, p.barcode)
+    }
+
+    @Test
+    fun fillsInWhatIsMissing() {
+        val p = FoodJson.parse("""{"name": "Soup", "brand": null, "serving": null, "serving_amount": null, "serving_unit": "ml", "calories": 90}""")
+        assertEquals("", p.brand)
+        assertEquals("1 serving", p.serving)
+        assertNull(p.servingAmount)
+        assertEquals("ml", p.servingUnit)
+        assertEquals(Nutrients(90.0), p.per)
+        assertNull(p.barcode)
+    }
+
+    @Test
+    fun saysWhatIsWrong() {
+        fun error(text: String) = assertThrows(IllegalArgumentException::class.java) { FoodJson.parse(text) }.message!!
+        assertEquals("No JSON object found", error("I need a clearer photo of the label."))
+        assertTrue(error("{\"name\": \"Soup\", }x}").startsWith("Not valid JSON"))
+        assertEquals("No \"calories\"", error("{\"name\": \"Soup\"}"))
+        assertEquals("No \"name\"", error("{\"calories\": 90}"))
+    }
+
+    @Test
+    fun promptListsEveryNutrientKey() {
+        for (n in Nutrient.entries) assertTrue(n.key, FoodJson.prompt.contains("${n.key} (${n.unit})"))
+    }
+}

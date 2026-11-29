@@ -129,6 +129,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 ### Custom foods and saved meals (C)
 
 - C1. The user can create custom foods by entering calories and macros, for foods missing from the database.
+- C5. A new food can be filled in from photos of its package (decided 2026-11-29): a camera button on "New
+  food" takes photos with the system camera app (no camera permission), then sends them with a prompt asking
+  for a JSON description (schema in FoodJson) to the Claude app, or through the share sheet if it is not
+  installed. The prompt also goes to the clipboard. The user copies Claude's JSON, comes back, and pastes it:
+  the form is filled in for review before saving, including other nutrients and a barcode Claude read.
 - C2. The user can create saved meals: named combinations of foods and quantities.
 - C4. Logging a saved meal inserts its foods as separate entries.
 - C3. Custom foods and saved meals are user data (backed up, exported), not part of the food database file.

@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -22,17 +24,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import org.fischman.m2fp.App
 import org.fischman.m2fp.Food
+import org.fischman.m2fp.FoodJson
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Nutrients
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.toNumber
 
-/** Creates or edits a custom food. Values are per serving, as on a food label. */
+/**
+ * Creates or edits a custom food. Values are per serving, as on a food label. A new food can be filled in from
+ * photos of its package: the camera button sends them to Claude (see [LabelPhotos]), and its JSON answer is pasted.
+ */
 @Composable
 fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
+    val context = LocalContext.current
+    val photos = remember { LabelPhotos(context) }
+    var pasteError by remember { mutableStateOf<String?>(null) }
+    var code by remember { mutableStateOf(barcode ?: food?.barcode) }
+    var more by remember { mutableStateOf(food?.per?.more ?: emptyMap()) }
     var name by remember { mutableStateOf(food?.name ?: "") }
     var brand by remember { mutableStateOf(food?.brand ?: "") }
     var servingDesc by remember { mutableStateOf(food?.servingDesc ?: "1 serving") }
@@ -48,16 +60,39 @@ fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
     var poly by remember { mutableStateOf(food?.let { fmt(it.per.polyFat) } ?: "") }
     var mono by remember { mutableStateOf(food?.let { fmt(it.per.monoFat) } ?: "") }
     var chol by remember { mutableStateOf(food?.let { fmt(it.per.cholesterol) } ?: "") }
+    fun paste() {
+        val text = photos.clipboardText()
+        pasteError = if (text.isNullOrBlank()) "The clipboard is empty" else try {
+            val p = FoodJson.parse(text)
+            name = p.name; brand = p.brand; servingDesc = p.serving
+            amount = p.servingAmount?.let { fmt(it) } ?: ""; unit = p.servingUnit
+            kcal = fmt(p.per.kcal); carb = fmt(p.per.carb); fat = fmt(p.per.fat); protein = fmt(p.per.protein)
+            sodium = fmt(p.per.sodium); sat = fmt(p.per.satFat); trans = fmt(p.per.transFat); poly = fmt(p.per.polyFat)
+            mono = fmt(p.per.monoFat); chol = fmt(p.per.cholesterol); more = p.per.more
+            if (code == null) code = p.barcode
+            photos.discard()
+            null
+        } catch (e: IllegalArgumentException) {
+            "Could not use the clipboard: ${e.message}"
+        }
+    }
     val k = kcal.toNumber()
     val valid = name.isNotBlank() && servingDesc.isNotBlank() && k != null && k >= 0
 
     Scaffold(topBar = {
         TopBar(if (food == null) "New food" else "Edit food", onBack = { nav.pop() }, actions = {
             if (food != null) TextButton(onClick = { app.deleted(food.name, app.userDb.hideFood(food.id)); nav.pop() }) { Text("Delete") }
+            else LabelPhotoButton(photos)
         })
     }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (food == null) {
+                // Claude's answer, once the photos are sent: prominent then.
+                if (photos.sent) Button(onClick = ::paste) { Text("Paste Claude's JSON") }
+                else OutlinedButton(onClick = ::paste) { Text("Paste food JSON") }
+                pasteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
             OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(brand, { brand = it }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(servingDesc, { servingDesc = it }, label = { Text("Serving, e.g. 1 cup") }, singleLine = true,
@@ -86,14 +121,16 @@ fun FoodEditScreen(app: App, nav: Nav, food: Food?, barcode: Long?) {
                 NumberField("Monounsat. fat", mono, { mono = it }, Modifier.weight(1f), suffix = "g")
             }
             NumberField("Cholesterol", chol, { chol = it }, Modifier.fillMaxWidth(), suffix = "mg")
-            if (barcode != null || food?.barcode != null) Text("Barcode ${barcode ?: food?.barcode}")
+            if (more.isNotEmpty()) Text("Also: " + moreLine(Nutrients(more = more)), style = MaterialTheme.typography.bodySmall)
+            code?.let { Text("Barcode $it") }
             Button(enabled = valid, onClick = {
                 app.userDb.saveCustomFood(Food(
                     id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),
                     servingAmount = amount.toNumber()?.takeIf { it > 0 }, servingUnit = unit,
                     per = Nutrients(k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0,
-                        sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0, chol.toNumber() ?: 0.0),
-                    custom = true, barcode = barcode ?: food?.barcode))
+                        sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0, chol.toNumber() ?: 0.0,
+                        more),
+                    custom = true, barcode = code))
                 app.changed()
                 nav.pop()
             }) { Text("Save") }
