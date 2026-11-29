@@ -1,9 +1,9 @@
 # m2fp
 
-Personal food and exercise diary for Android (a MyFitnessPal replacement). Kotlin, Jetpack Compose, no server.
+Personal food and exercise diary for Android (a MyFitnessPal replacement). Offline-first, no servers.
 
 - Requirements: [docs/requirements.md](docs/requirements.md)
-- Decisions taken along the way and open TODOs: [docs/todo.md](docs/todo.md)
+- Open TODOs: [docs/todo.md](docs/todo.md)
 - Food database build: [tools/fooddb/README.md](tools/fooddb/README.md)
 
 ## Build
@@ -14,11 +14,13 @@ git submodule update --init
 .headless/build-and-deploy.sh --build-only         # debug APK: app/build/outputs/apk/debug/
 .headless/build-and-deploy.sh --release --build-only   # optimised APK: app/build/outputs/apk/debugRelease/
 ./gradlew :app:testDebugUnitTest                   # unit tests (plain JVM, no device)
+./gradlew ktlintFormat ktlintCheck                 # format and lint Kotlin (build-and-deploy.sh runs both)
 ```
 
 Drop `--build-only` to install and launch on a phone reachable over adb.
 
-Tests on a running emulator:
+Tests run only on an emulator, never on a phone (the scripts pick the running emulator, and the test APKs refuse
+other hardware):
 
 ```sh
 .headless-local/device-test.sh            # database and backup tests, inside the debug app; leave the app's data alone
