@@ -78,7 +78,10 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.maxHeapSize = "3g"
-                // The screenshot renderer is a tool, and Robolectric takes about 10 s to start.
+                // Only the quick JIT: the screenshot renderer is mostly startup, and this takes about 1.5 s off its 15 s.
+                it.jvmArgs("-XX:TieredStopAtLevel=1")
+                // The screenshot renderer is a tool, and takes about 6 s to start: Robolectric about 3 s, the first
+                // Compose screen about 3 s more.
                 if (!project.hasProperty("screenshots")) it.exclude("**/ScreenshotTest*")
             }
         }

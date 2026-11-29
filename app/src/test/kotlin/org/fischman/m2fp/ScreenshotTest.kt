@@ -22,7 +22,8 @@ import java.time.LocalDate
 
 /**
  * Renders the main screens, light and dark, to app/build/screenshots/, for looking at layouts without a device. Pixel 8-like size.
- * A tool more than a test, and slow to start (Robolectric): it runs only with `./gradlew :app:testDebugUnitTest -Pscreenshots`.
+ * A tool more than a test, and slow (about 13 s for both themes, 6 s of it starting Robolectric and the first Compose
+ * screen): it runs only with `./gradlew :app:testDebugUnitTest -Pscreenshots`.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
