@@ -29,8 +29,8 @@ Still unverified:
 - Exercise duration as Strava's "moving time" (asked 2026-11-29): not available through Health Connect. For a
   Strava hike with pauses (2026-11-29), Strava wrote a session with no segments or laps, one total-calorie record
   and one distance record (4123 m) each spanning the whole 127 min session, and no speed or step records; Strava
-  itself reported 46 min 44 s moving time. Getting moving time
-  would mean reading Strava's own web API (network access and a Strava login in the app); not decided.
+  itself reported 46 min 44 s moving time. Decided 2026-11-29: no Strava web API (it would need network access
+  and a Strava login); durations stay start to end.
 - TODO: Auto Backup against Google's servers, and device transfer.
 
 ## Decisions
