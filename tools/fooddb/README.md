@@ -1,10 +1,10 @@
-# fooddb — offline food DB size prototype
+# fooddb — the app's food database
 
-Builds a SQLite food DB (US products) from Open Food Facts + USDA FoodData Central and
-measures size/speed of schema variants. Prototype only; not the final schema.
+Builds the SQLite food DB (US products) that the APK ships, from Open Food Facts + USDA FoodData Central.
+`measure.py` measures size/speed of schema variants (the original size experiment); `make_fixture.py` makes the
+small database the tests use.
 
-Stdlib Python only (`build.py`, `measure.py`, `query.py`); `measure.py` also calls the
-`gzip` and `zstd` binaries. Inputs are untrusted downloads: keep them outside this repo
+Stdlib Python only; `measure.py` also calls the `gzip` and `zstd` binaries. Inputs are untrusted downloads: keep them outside this repo
 and run with `python3 -I`.
 
 ## Reproduce
@@ -23,15 +23,14 @@ python3 -I build.py --off $D/dl/off/en.openfoodfacts.org.products.csv.gz \
   --usda-dir $D/dl/usda --out $D/out/foods.sqlite --stats $D/out/stats.json   # ~2.5 min
 python3 -I measure.py --base $D/out/foods.sqlite --outdir $D/out/variants \
   > $D/out/measure.json                                                        # ~20 min
-python3 -I query.py $D/out/variants/real_fts_ext.sqlite 'chobani yog*' 016000275287
 ```
 
-App-shaped DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with FTS4 index) and a search-as-you-type page:
+The app's DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with FTS4 index), which the app build
+copies into the APK:
 
 ```sh
 python3 -I build.py --off data/off/en.openfoodfacts.org.products.csv.gz --usda-dir data/usda \
   --out out/foods.sqlite --stats out/stats.json --prune --index      # ~3.5 min, 111 MB
-python3 -I serve.py out/foods.sqlite 8000                             # http://localhost:8000
 ```
 
 A serving of exactly 100 g/ml with no household text is cleared (treated as per-100, not a serving).
