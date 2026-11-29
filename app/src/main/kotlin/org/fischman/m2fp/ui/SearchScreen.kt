@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.fischman.m2fp.App
 import org.fischman.m2fp.Food
+import org.fischman.m2fp.IN_SERVINGS
 import org.fischman.m2fp.MEALS
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Screen
@@ -56,7 +57,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     val recents = remember(query, version) { db.recentFoods(query, 30) }
     val meals = remember(query, version) { db.savedMeals(query) }
     val focus = remember { FocusRequester() }
-    fun choose(f: Food) = nav.push(Screen.Quantity(f, 1.0, false, null, date, meal))
+    fun choose(f: Food) = nav.push(Screen.Quantity(f, 1.0, IN_SERVINGS, null, date, meal))
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     var missingBarcode by remember { mutableStateOf<Long?>(null) }

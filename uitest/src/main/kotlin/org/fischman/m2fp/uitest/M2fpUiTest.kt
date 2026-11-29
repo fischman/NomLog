@@ -147,8 +147,9 @@ class M2fpUiTest {
 
         // Edit: by weight when the food has a serving size; then delete.
         tapTo(By.text(name), By.text("Edit entry"))
-        find(By.text("g"))?.let { g ->
-            g.tap()
+        find(By.text("servings"))?.let { unit ->
+            tapTo(By.text("servings"), By.text("g")).tap()
+            waitGone(By.text("servings"))
             field(0).text = "10"
             waitUntil("kcal for 10 g") { kcalShown() in 1 until perServing }
         }
@@ -189,6 +190,35 @@ class M2fpUiTest {
         click(By.text("Week"))
         waitFor(By.text("Average"))
         waitUntil("360 kcal for today, total and average") { device.findObjects(By.text("360")).size == 3 }
+    }
+
+    /** A food whose serving is "1.5 cups" takes an amount in cups, and the diary entry keeps it in cups. */
+    @Test
+    fun entersAnAmountInTheServingsUnit() {
+        start()
+        addFoodTo("Breakfast")
+        click(By.text("New food"))
+        waitFor(By.text("Per serving:"))
+        field(0).text = "Test cereal"
+        field(2).text = "1.5 cups"
+        field(4).text = "150"
+        click(By.text("Save"))
+        waitFor(By.text("Add to Breakfast, Today"))
+        tapTo(By.text("Test cereal"), By.text("150 kcal"))
+
+        // Picking the unit restates the amount in it: one serving is 1.5 cups.
+        tapTo(By.text("servings"), By.text("cups")).tap()
+        waitUntil("1.5 cups") { field(0).text == "1.5" }
+        field(0).text = "0.85"
+        waitFor(By.text("85 kcal"))
+        click(By.text("Save"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text("−85"))
+
+        tapTo(By.text("0.85 cups"), By.text("Edit entry"))
+        assertEquals("0.85", field(0).text)
+        waitFor(By.text("cups"))
+        waitFor(By.text("85 kcal"))
     }
 
     /** A meal is copied to another day and meal, and copied from the day before. */
@@ -313,10 +343,10 @@ class M2fpUiTest {
         // and the arrows keep that alignment.
         val short = DateTimeFormatter.ofPattern("MMM d")
         fun week(end: LocalDate) = By.text("${end.minusDays(6).format(short)} – ${end.format(short)}")
-        // The calendar opens on the month of the week's last day (weeks end on Sunday by default). Pick a day of
-        // that month that is still in today's week or just after it.
+        // The calendar opens on the month of the week's last day (weeks end on Sunday by default). Pick another day
+        // of that month whose week still has today in it; there is none when today is a Sunday that ends a month.
         val sunday = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
-        val end = if (sunday.dayOfMonth > 1) sunday.minusDays(1) else sunday.plusDays(1)
+        val end = (0L..6L).map { today.plusDays(it) }.firstOrNull { it != sunday && it.month == sunday.month } ?: sunday
         tapTo(By.desc("Pick a date"), By.text("OK"))
         click(By.text(Pattern.compile("(Today, )?" + Pattern.quote(end.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy"))))))
         click(By.text("OK"))
@@ -328,7 +358,7 @@ class M2fpUiTest {
         // The diary has the same calendar; the week keeps its alignment meanwhile.
         click(By.text("Diary"))
         tapTo(By.desc("Pick a date"), By.text("Cancel")).tap()
-        waitFor(By.text("Today"))
+        waitFor(By.text("Remaining"))
         click(By.text("Week"))
         waitFor(week(end))
         // Net calories for today: no food, 400 burned. A day without food does not count, so there is no average.

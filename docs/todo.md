@@ -209,6 +209,18 @@ Still unverified:
   screenshot renderer (Robolectric) needs the JVM build of the library. Left on FTS4 for now (decided
   2026-11-26).
 
+- Names in capitals (2026-11-29): the title-casing keeps a list of abbreviations in capitals (`CAPITALS` in
+  `Model.kt`: BBQ, PB, USDA, ...), reviewed by the user. It came from the food database: words that names written
+  in mixed case keep in capitals at least twice as often as not. Left out because they are also ordinary words or
+  name parts: US, LA, CO, NO, AM, PC, AA, IF, ID, ACT, PAM, OJ. Units after a number are lower-case ("12 fl oz").
+  User database version 5 renames the foods version 4 had title-cased.
+
+- Quantity units (2026-11-29, D7): the units come from the serving text when a food is shown (`labelMeasures`):
+  the amount at its start and each amount in brackets. Nothing is stored for them; an entry stores the unit's
+  code in `in_units` (0 servings, 1 g/ml, 2 and up the part of the serving text), and falls back to servings when
+  the text no longer has that part. A unit of which one makes a serving ("1 cup") is not offered. Units are not
+  converted into each other (no cups from fl oz). Amounts show up to three decimals.
+
 - TODO: MyFitnessPal history import (L3): offline converter to the export JSON format (`ExportImport.kt`).
 - TODO: weight tracking from Health Connect (L2).
 - TODO: food database: quality filters (macros inconsistent with calories), stale rows, non-US coverage (L4).

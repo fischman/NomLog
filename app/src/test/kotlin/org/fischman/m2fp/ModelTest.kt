@@ -132,10 +132,45 @@ class ModelTest {
         assertEquals("100% Real Ice Cream, Strawberry", properCase("100% REAL ICE CREAM, STRAWBERRY"))
         assertEquals("Chopped in Natural Juices Pork and Pork Skin", properCase("CHOPPED IN NATURAL JUICES PORK AND PORK SKIN"))
         assertEquals("The Bar 12oz (Mint/Lime)", properCase("THE BAR 12OZ (MINT/LIME)"))
+        // Some abbreviations keep their capitals; units after a number are lower-case.
+        assertEquals("BBQ Sauce, KC's BBQ's Best", properCase("BBQ SAUCE, KC'S BBQ'S BEST"))
+        assertEquals("PB&J XL, USDA II", properCase("PB&J XL, USDA II"))
+        assertEquals("Cola 12 fl oz Can, 8.5 oz, 6 ct, 1-lb", properCase("COLA 12 FL OZ CAN, 8.5 OZ, 6 CT, 1-LB"))
+        assertEquals("Oz the Great, 3. G Fuel, Fl Oranges", properCase("OZ THE GREAT, 3. G FUEL, FL ORANGES"))
+        assertEquals("Bbq 12 Oz", plainTitleCase("BBQ 12 OZ"))
         // Anything with a lower-case letter is left alone, as is text without letters.
         assertEquals("Cheerios Cereal", properCase("Cheerios Cereal"))
         assertEquals("iPhone CASE", properCase("iPhone CASE"))
         assertEquals("100%", properCase("100%"))
         assertEquals("", properCase(""))
+    }
+
+    @Test
+    fun measuresComeFromTheServingText() {
+        fun units(desc: String, amount: Double? = null, unit: String = "g") =
+            Food(name = "x", servingDesc = desc, servingAmount = amount, servingUnit = unit, per = Nutrients()).measures
+                .joinToString { "${fmtQty(it.perServing)} ${it.unit}" }
+        assertEquals("1 servings, 240 g, 1.5 cups", units("1.5 cups", 240.0))
+        assertEquals("1 servings, 40 g, 0.5 cup", units("1/2 cup (40 g)", 40.0))
+        assertEquals("1 servings, 1.5 cup, 40 g", units("1 1/2 cup (40g)"))
+        assertEquals("1 servings, 240 ml, 8 fl oz", units("240 ml (8 fl oz)", 240.0, "ml"))
+        assertEquals("1 servings, 30 g, 12 chips", units("12 chips | about (30 g)", 30.0))
+        assertEquals("1 servings, 0,5 l".replace(",5 l", ".5 l"), units("0,5 l"))
+        // A unit that is one serving, and text without a number, add nothing.
+        assertEquals("1 servings, 28 g", units("1 oz. (28 g)", 28.0))
+        assertEquals("1 servings", units("about 10 chips"))
+        assertEquals("1 servings", units("1 serving"))
+        assertEquals("100 g/ml", Food(name = "x", servingDesc = "100 g/ml", servingAmount = 100.0, per = Nutrients(), per100 = true).measures
+            .joinToString { "${fmtQty(it.perServing)} ${it.unit}" })
+
+        // The code of a unit does not depend on which other parts parse, and an unknown code means servings.
+        val f = Food(name = "x", servingDesc = "1.5 cups (8 fl oz)", per = Nutrients(kcal = 150.0))
+        assertEquals(listOf(0, 2, 3), f.measures.map { it.code })
+        val e = Entry(date = java.time.LocalDate.MIN, meal = 0, food = f, servings = 0.85 / 1.5, unit = 2)
+        assertEquals("0.85 cups", e.quantityText)
+        assertEquals("4.533 fl oz", e.copy(unit = 3).quantityText)
+        assertEquals("0.567 × 1.5 cups (8 fl oz)", e.copy(unit = 0).quantityText)
+        assertEquals("0.567 × 1.5 cups (8 fl oz)", e.copy(unit = 1).quantityText)
+        assertEquals(85.0, e.nutrients.kcal, 1e-9)
     }
 }

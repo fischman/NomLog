@@ -57,7 +57,7 @@ sealed interface Screen {
     data class Search(val date: LocalDate, val meal: Int) : Screen
     data class FoodEdit(val food: Food?, val barcode: Long? = null) : Screen
     /** Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. */
-    data class Quantity(val food: Food, val servings: Double, val inUnits: Boolean, val entryId: Long?, val date: LocalDate, val meal: Int) : Screen
+    data class Quantity(val food: Food, val servings: Double, val unit: Int, val entryId: Long?, val date: LocalDate, val meal: Int) : Screen
     data class ExerciseEdit(val exercise: Exercise) : Screen
 }
 

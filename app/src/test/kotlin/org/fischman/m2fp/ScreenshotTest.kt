@@ -58,11 +58,11 @@ class ScreenshotTest {
         val today = LocalDate.now()
         val db = app.userDb
         fun food(q: String) = app.foodDb.search(q).first()
-        db.addEntry(today, 0, food("cheerios"), 1.0, false)
-        db.addEntry(today, 0, food("banana"), 1.2, true)
-        db.addEntry(today, 1, food("chob"), 2.0, false)
-        db.addEntry(today, 1, food("cola"), 1.0, false)
-        db.addEntry(today.minusDays(1), 2, food("yoplait"), 3.0, false)
+        db.addEntry(today, 0, food("cheerios"), 1.0)
+        db.addEntry(today, 0, food("banana"), 1.2, IN_WEIGHT)
+        db.addEntry(today, 1, food("chob"), 2.0)
+        db.addEntry(today, 1, food("cola"), 1.0)
+        db.addEntry(today.minusDays(1), 2, food("yoplait"), 3.0)
         db.saveMealAs("Usual breakfast", today, 0)
         db.saveExercise(Exercise(date = today, name = "Morning Run", minutes = 42.0, kcal = 480.0, source = "com.strava", type = "Running",
             hcId = "x", startMs = 1000, endMs = 2000))

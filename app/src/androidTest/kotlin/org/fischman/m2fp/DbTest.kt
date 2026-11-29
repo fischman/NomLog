@@ -56,8 +56,8 @@ class DbTest {
         assertTrue(foodDb.search("banana").single().per.more.isEmpty())
         // A food whose source gives none of them reads as 0.
         assertFalse(foodDb.search("banana").single().per.hasFatDetail)
-        db.addEntry(day, 0, cheerios, 2.0, false)
-        db.addEntry(day, 0, oats.copy(per = oats.per.copy(satFat = 0.5, transFat = 0.1, cholesterol = 4.0)), 1.0, false)
+        db.addEntry(day, 0, cheerios, 2.0)
+        db.addEntry(day, 0, oats.copy(per = oats.per.copy(satFat = 0.5, transFat = 0.1, cholesterol = 4.0)), 1.0)
         val t = db.foodTotals(day, day).getValue(day)
         assertEquals(1.3 * 0.78 + 0.5, t.satFat, 1e-9)
         assertEquals(0.1, t.transFat, 1e-9)
@@ -91,13 +91,17 @@ class DbTest {
             for ((id, custom) in listOf(8 to 0, 9 to 1)) old.execSQL("INSERT INTO food(id, name, brand, serving_desc, kcal, carb, fat, protein, " +
                 "sodium, custom, last_used, dedupe_key) VALUES(?, ?, ?, ?, 140, 35, 0, 0, 40, ?, ?, ?)",
                 arrayOf<Any>(id, ale.name, ale.brand, ale.servingDesc, custom, id, ale.key + if (custom == 1) "c" else ""))
+            // A food as version 4 renamed it, before names kept abbreviations in capitals and units lower-case.
+            val sauce = Food(name = "Bbq Sauce 12 Oz", servingDesc = "2 tbsp", per = Nutrients(60.0, 15.0, 0.0, 0.0, 300.0))
+            old.execSQL("INSERT INTO food(id, name, serving_desc, kcal, carb, fat, protein, sodium, last_used, dedupe_key) VALUES(10, ?, ?, 60, 15, 0, 0, 300, 10, ?)",
+                arrayOf<Any>(sauce.name, sauce.servingDesc, sauce.key))
             old.version = 1
         }
         UserDb(app, "v1.db").use { up ->
             assertEquals(Goal(1800.0, 40.0, 30.0, 30.0, 2000.0, 10.0, 300.0), up.goalFor(day))
             assertEquals(0.0, up.entries(day).single().food.per.satFat, 0.0)
             // Logging the food again from the food database fills in what the old copy lacks.
-            up.addEntry(day, 1, cheerios, 1.0, false)
+            up.addEntry(day, 1, cheerios, 1.0)
             assertEquals(listOf(7L, 7L), up.entries(day).map { it.food.id })
             assertEquals(1.3 * 0.39 * 2, up.foodTotals(day, day).getValue(day).satFat, 1e-9)
             assertEquals(3.6 * 0.39, up.entries(day).first().food.per.more.getValue(Nutrient.SUGARS), 1e-9)
@@ -105,6 +109,10 @@ class DbTest {
             assertEquals(listOf("GINGER ALE" to "BOOTS BEVERAGES", "Ginger Ale" to "Boots Beverages"),
                 up.recentFoods("ginger").map { it.name to it.brand })
             assertEquals(8L, up.internFood(Food(name = "Ginger Ale", brand = "Boots Beverages", servingDesc = "1 can", per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0))))
+        }
+        UserDb(app, "v1.db").use { up ->
+            assertEquals("BBQ Sauce 12 oz", up.recentFoods("sauce").single().name)
+            assertEquals(10L, up.internFood(Food(name = "BBQ Sauce 12 oz", servingDesc = "2 tbsp", per = Nutrients(60.0, 15.0, 0.0, 0.0, 300.0))))
         }
         app.deleteDatabase("v1.db")
     }
@@ -144,9 +152,9 @@ class DbTest {
 
     @Test
     fun diaryAndCopy() {
-        db.addEntry(day, 0, oats, 1.5, false)
-        db.addEntry(day, 0, oats, 0.5, true)
-        db.addEntry(day, 2, foodDb.search("cheerios").single(), 2.0, false)
+        db.addEntry(day, 0, oats, 1.5)
+        db.addEntry(day, 0, oats, 0.5, IN_WEIGHT)
+        db.addEntry(day, 2, foodDb.search("cheerios").single(), 2.0)
         val entries = db.entries(day)
         assertEquals(3, entries.size)
         assertEquals(225.0, entries[0].nutrients.kcal, 1e-9)
@@ -155,7 +163,7 @@ class DbTest {
         assertEquals(2, db.copyMeal(day, 0, day.plusDays(1), 3))
         assertEquals(listOf(3, 3), db.entries(day.plusDays(1)).map { it.meal })
         assertEquals(0, db.copyMeal(day.minusDays(1), 0, day, 0))
-        db.updateEntry(entries[0].id, 2.0, false)
+        db.updateEntry(entries[0].id, 2.0)
         db.deleteEntry(entries[1].id)
         assertEquals(300.0 + 280.0, db.foodTotals(day, day).getValue(day).kcal, 0.5)
         assertEquals(listOf("Cheerios Cereal", "Oats"), db.recentFoods("").map { it.name })
@@ -178,8 +186,8 @@ class DbTest {
         val id = db.saveCustomFood(oats)
         db.saveCustomFood(db.food(id)!!.copy(name = "Rolled oats", barcode = 99999999L))
         assertEquals("Rolled oats", db.foodByBarcode(99999999L)?.name)
-        db.addEntry(day, 1, db.food(id)!!, 1.0, false)
-        db.addEntry(day, 1, foodDb.search("banana").single(), 1.2, true)
+        db.addEntry(day, 1, db.food(id)!!, 1.0)
+        db.addEntry(day, 1, foodDb.search("banana").single(), 1.2, IN_WEIGHT)
         db.saveMealAs("Porridge", day, 1)
         val meal = db.savedMeals("porr").single()
         assertEquals(2, meal.items.size)
@@ -228,7 +236,7 @@ class DbTest {
     @Test
     fun exportImport() {
         db.setGoal(Goal(kcal = 1900.0), day)
-        db.addEntry(day, 0, oats, 1.0, false)
+        db.addEntry(day, 0, oats, 1.0)
         db.saveMealAs("Breakfast usual", day, 0)
         db.saveExercise(Exercise(date = day, name = "Run", kcal = 300.0))
         db.setMultiplier(Multiplier("name", "Run", 0.9))
@@ -236,7 +244,7 @@ class DbTest {
         val json = ExportImport.export(db)
 
         val other = UserDb(app, null)
-        other.addEntry(day, 1, oats.copy(name = "Rice"), 1.0, false)
+        other.addEntry(day, 1, oats.copy(name = "Rice"), 1.0)
         ExportImport.import(other, json, replace = false)
         assertEquals(listOf("Oats", "Rice"), other.entries(day).map { it.food.name })
         assertEquals(1900.0, other.goalFor(day).kcal, 0.0)
@@ -257,8 +265,8 @@ class DbTest {
 
     @Test
     fun deletionsCanBeUndone() {
-        db.addEntry(day, 0, oats, 2.0, false)
-        db.addEntry(day, 0, oats, 1.0, true)
+        db.addEntry(day, 0, oats, 2.0)
+        db.addEntry(day, 0, oats, 1.0, IN_WEIGHT)
         db.saveMealAs("Porridge", day, 0)
         val before = db.entries(day)
         val undoEntry = db.deleteEntry(before[0].id)

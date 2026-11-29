@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 4) {
+class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 5) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -19,20 +19,22 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) for (sql in V2) db.execSQL(sql)
         if (oldVersion < 3) db.execSQL(V3)
-        if (oldVersion < 4) properCaseFoods(db)
+        if (oldVersion < 4) renameFoods(db, ::properCase)
+        // Version 5: names version 4 put in title case get the abbreviations and units properCase has learned since.
+        if (oldVersion < 5) renameFoods(db) { if (plainTitleCase(it.uppercase()) == it) properCase(it.uppercase()) else it }
     }
 
     /**
      * Version 4: foods copied from the food database while it still gave names in capitals get the names it gives
      * now (see [properCase]), so that they look the same and are found as the same food when logged again.
      */
-    private fun properCaseFoods(db: SQLiteDatabase) {
+    private fun renameFoods(db: SQLiteDatabase, rename: (String) -> String) {
         val rows = db.rawQuery("SELECT id, name, brand, dedupe_key FROM food WHERE custom = 0", null).use { c ->
             List(c.count) { c.moveToPosition(it); listOf(c.getString(0), c.getString(1), c.getString(2), c.getString(3)) }
         }
         for ((id, name, brand, key) in rows) {
-            val newName = properCase(name)
-            val newBrand = properCase(brand)
+            val newName = rename(name)
+            val newBrand = rename(brand)
             if (newName == name && newBrand == brand) continue
             // The key starts with the name and the brand (Food.key).
             val newKey = if (key.startsWith("$name\u0001$brand\u0001")) "$newName\u0001$newBrand\u0001" + key.substring(name.length + brand.length + 2) else key
@@ -147,18 +149,18 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun entries(date: LocalDate): List<Entry> =
         db.rawQuery("SELECT e.id, e.meal, e.servings, e.in_units, $FOOD_COLS FROM entry e JOIN food f ON f.id = e.food_id " +
             "WHERE e.date = ? ORDER BY e.meal, e.id", arrayOf(date.toString())).use { c ->
-            List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), date, c.getInt(1), food(c, 4), c.getDouble(2), c.getInt(3) != 0) }
+            List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), date, c.getInt(1), food(c, 4), c.getDouble(2), c.getInt(3)) }
         }
 
-    fun addEntry(date: LocalDate, meal: Int, food: Food, servings: Double, inUnits: Boolean) {
+    fun addEntry(date: LocalDate, meal: Int, food: Food, servings: Double, unit: Int = IN_SERVINGS) {
         val foodId = internFood(food)
         db.execSQL("INSERT INTO entry(date, meal, food_id, servings, in_units) VALUES(?,?,?,?,?)",
-            arrayOf<Any>(date.toString(), meal, foodId, servings, if (inUnits) 1 else 0))
+            arrayOf<Any>(date.toString(), meal, foodId, servings, unit))
         db.execSQL("UPDATE food SET last_used = ? WHERE id = ?", arrayOf<Any>(System.currentTimeMillis(), foodId))
     }
 
-    fun updateEntry(id: Long, servings: Double, inUnits: Boolean) =
-        db.execSQL("UPDATE entry SET servings = ?, in_units = ? WHERE id = ?", arrayOf<Any>(servings, if (inUnits) 1 else 0, id))
+    fun updateEntry(id: Long, servings: Double, unit: Int = IN_SERVINGS) =
+        db.execSQL("UPDATE entry SET servings = ?, in_units = ? WHERE id = ?", arrayOf<Any>(servings, unit, id))
 
     fun deleteEntry(id: Long): () -> Unit = delete("entry", "id = ?", id.toString())
 
@@ -198,7 +200,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         }.map { (id, name) ->
             SavedMeal(id, name, db.rawQuery("SELECT i.id, i.servings, i.in_units, $FOOD_COLS FROM saved_meal_item i " +
                 "JOIN food f ON f.id = i.food_id WHERE i.meal_id = ? ORDER BY i.id", arrayOf(id.toString())).use { c ->
-                List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2) != 0) }
+                List(c.count) { c.moveToPosition(it); Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2)) }
             })
         }
     }
@@ -340,7 +342,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
                 "more TEXT NOT NULL DEFAULT '')",
             "CREATE INDEX food_key ON food(dedupe_key)",
             "CREATE INDEX food_barcode ON food(barcode)",
-            // servings is always a number of servings; in_units records that it was typed as g/ml.
+            // servings is always a number of servings; in_units is the code of the Measure it was typed in (0 servings, 1 g/ml).
             "CREATE TABLE entry(id INTEGER PRIMARY KEY, date TEXT NOT NULL, meal INTEGER NOT NULL, " +
                 "food_id INTEGER NOT NULL REFERENCES food(id), servings REAL NOT NULL, in_units INTEGER NOT NULL DEFAULT 0)",
             "CREATE INDEX entry_date ON entry(date)",

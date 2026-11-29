@@ -102,26 +102,71 @@ data class Food(
     /** True for a food-database row with no serving size: its "serving" is 100 g/ml. */
     val per100: Boolean = false,
 ) {
+    /**
+     * The units an amount of this food can be given in: servings, g or ml when the serving's size is known, and
+     * the units the serving is described in ("1 1/2 cups (8 fl oz)" gives cups and fl oz). A food without a serving
+     * size has g/ml only.
+     */
+    val measures: List<Measure>
+        get() {
+            if (per100) return listOf(Measure(IN_WEIGHT, "g/ml", 100.0))
+            val out = mutableListOf(Measure(IN_SERVINGS, "servings", 1.0))
+            if (servingAmount != null) out += Measure(IN_WEIGHT, servingUnit, servingAmount)
+            // "1 cup" is left out: it is the same as a serving.
+            for (m in labelMeasures(servingDesc)) if (m.perServing != 1.0 && out.none { it.unit.equals(m.unit, ignoreCase = true) }) out += m
+            return out
+        }
+
+    /** The measure with the given code, or this food's first when it has none such (its serving text has changed). */
+    fun measure(code: Int): Measure = measures.firstOrNull { it.code == code } ?: measures.first()
+
     /** Identity for de-duplicating copies of the same food. Fat kinds and cholesterol are not part of it (see UserDb.internFood). */
     val key: String
         get() = listOf(name, brand, servingDesc, per.kcal.roundToLong(), (per.carb * 10).roundToLong(),
             (per.fat * 10).roundToLong(), (per.protein * 10).roundToLong(), per.sodium.roundToLong()).joinToString("\u0001")
 }
 
-/** A diary line. [servings] is always in servings; [inUnits] records that the user typed g/ml instead. */
+/** A unit an amount of a food can be given in. [perServing] of it make one serving; [code] is what a diary line stores. */
+data class Measure(val code: Int, val unit: String, val perServing: Double)
+
+const val IN_SERVINGS = 0
+/** In g or ml. */
+const val IN_WEIGHT = 1
+
+private val MEASURE = Regex("""^\s*(?:(\d+)\s+(\d+)/(\d+)|(\d+)/(\d+)|(\d+(?:[.,]\d+)?|[.,]\d+))\s*(\p{L}[^|,;]*)""")
+
+/**
+ * The amounts a serving text states, each a number and a unit: its start, and each part in brackets.
+ * "1 1/2 cups (8 fl oz)" gives 1.5 cups and 8 fl oz. Codes count the parts from 2, whether or not they parse.
+ */
+fun labelMeasures(desc: String): List<Measure> {
+    val parts = listOf(desc.substringBefore('(')) + Regex("""\(([^)]*)\)""").findAll(desc).map { it.groupValues[1] }
+    return parts.mapIndexedNotNull { i, part ->
+        val g = MEASURE.find(part)?.groupValues ?: return@mapIndexedNotNull null
+        val n = when {
+            g[1].isNotEmpty() -> g[1].toDouble() + g[2].toDouble() / g[3].toDouble()
+            g[4].isNotEmpty() -> g[4].toDouble() / g[5].toDouble()
+            else -> g[6].replace(',', '.').toDouble()
+        }
+        val unit = g[7].trim().trimEnd('.')
+        if (n > 0 && n.isFinite() && unit.isNotEmpty() && unit.length <= 24) Measure(2 + i, unit, n) else null
+    }
+}
+
+/** A diary line. [servings] is always in servings; [unit] is the code of the [Measure] the user typed the amount in. */
 data class Entry(
     val id: Long = 0,
     val date: LocalDate,
     val meal: Int,
     val food: Food,
     val servings: Double,
-    val inUnits: Boolean = false,
+    val unit: Int = IN_SERVINGS,
 ) {
     val nutrients get() = food.per * servings
     val quantityText: String
-        get() = if (food.per100) "${fmt(servings * 100)} g/ml"
-        else if (inUnits && food.servingAmount != null) "${fmt(servings * food.servingAmount)} ${food.servingUnit}"
-        else "${fmt(servings)} × ${food.servingDesc}"
+        get() = food.measure(unit).let {
+            if (it.code == IN_SERVINGS) "${fmtQty(servings)} × ${food.servingDesc}" else "${fmtQty(servings * it.perServing)} ${it.unit}"
+        }
 }
 
 const val CARDIO = 0
@@ -280,21 +325,55 @@ fun barcodeNumbers(raw: String, upcE: Boolean = false): List<Long> {
 
 private val SMALL_WORDS = setOf("a", "an", "and", "for", "in", "of", "or", "the", "to", "with")
 
+/** Abbreviations that stay in capitals in a name. Chosen with the user from those the food database's mixed-case names keep in capitals. */
+private val CAPITALS = setOf(
+    "BBQ", "PB", "BLT", "IPA", "EVOO", "TVP", "MSG", "ACV",
+    "IQF", "GF", "USDA", "MRE", "PDO", "DOP", "AOP", "GMO", "IGP", "UHT", "RTD",
+    "CBD", "MCT", "BCAA", "DHA", "MGO", "EAA", "THC", "UMF", "CLA", "HMB",
+    "USA", "KC", "NY", "NZ", "NYC", "UK", "XL", "XXL", "II", "III", "IV",
+    "CVS", "HEB", "IHOP", "GNC", "PB2", "AG1", "LMNT", "TGI", "KFC",
+    // Food-service codes.
+    "CN", "WG", "PF", "IW", "FC", "SS",
+)
+
+/** Units, lower-case after a number ("12 oz", "8 fl oz"). */
+private val UNITS = setOf("oz", "fl", "lb", "lbs", "ct", "ml", "g", "kg", "mg", "pk", "pc", "pcs", "qt", "pt", "gal")
+
 /**
  * A food or brand name that came in capitals throughout (as most of USDA's do), in title case: "TUNA SALAD, TUNA"
- * becomes "Tuna Salad, Tuna". Names with any lower-case letter are left as they are.
+ * becomes "Tuna Salad, Tuna". Small words and units after a number are lower-case, and some abbreviations keep
+ * their capitals: "BBQ'S 12 OZ" becomes "BBQ's 12 oz". Names with any lower-case letter are left as they are.
  */
-fun properCase(s: String): String {
+fun properCase(s: String): String = titleCase(s, plain = false)
+
+/** [properCase] as it was before it knew abbreviations and units; kept to recognise the names it produced. */
+fun plainTitleCase(s: String): String = titleCase(s, plain = true)
+
+private fun titleCase(s: String, plain: Boolean): String {
     if (s.none { it.isLetter() } || s.any { it.isLowerCase() }) return s
     val out = StringBuilder(s.length)
     // A word is a run of letters, digits and apostrophes ("JOE'S", "12OZ"); its first character is capitalised.
     var start = 0
+    // Whether a number, or a number and units, came just before, with only spaces or a hyphen since.
+    var afterNumber = false
     while (start < s.length) {
         var end = start
         while (end < s.length && (s[end].isLetterOrDigit() || s[end] == '\'' || s[end] == '’')) end++
-        if (end == start) { out.append(s[start]); start++; continue }
-        val word = s.substring(start, end).lowercase()
-        out.append(if (start > 0 && word in SMALL_WORDS) word else word.replaceFirstChar { it.uppercase() })
+        if (end == start) {
+            if (s[start] != ' ' && s[start] != '-') afterNumber = false
+            out.append(s[start]); start++; continue
+        }
+        val upper = s.substring(start, end)
+        val word = upper.lowercase()
+        val stem = upper.takeWhile { it != '\'' && it != '’' }
+        val unit = !plain && afterNumber && word in UNITS
+        out.append(when {
+            !plain && stem in CAPITALS -> stem + word.substring(stem.length)
+            unit -> word
+            start > 0 && word in SMALL_WORDS -> word
+            else -> word.replaceFirstChar { it.uppercase() }
+        })
+        afterNumber = unit || upper.all { it.isDigit() }
         start = end
     }
     return out.toString()
@@ -313,6 +392,10 @@ fun fmt(v: Double): String {
     val r = (v * 10).roundToLong() / 10.0
     return if (abs(r - r.roundToLong()) < 1e-9) r.roundToLong().toString() else r.toString()
 }
+
+/** An amount of food for display: up to three decimals ("0.85", "113.398", "2"). */
+fun fmtQty(v: Double): String =
+    if (!v.isFinite()) "0" else java.math.BigDecimal(v).setScale(3, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 fun fmt0(v: Double): String = v.roundToLong().toString()
 

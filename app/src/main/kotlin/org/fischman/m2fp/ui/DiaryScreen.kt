@@ -129,7 +129,7 @@ fun DiaryScreen(app: App, nav: Nav) {
                 }
                 items(list, key = { "e${it.id}" }) { e ->
                     ListRow(e.food.name, listOf(e.food.brand, e.quantityText).filter { it.isNotEmpty() }.joinToString(" · "),
-                        fmt0(e.nutrients.kcal)) { nav.push(Screen.Quantity(e.food, e.servings, e.inUnits, e.id, day, m)) }
+                        fmt0(e.nutrients.kcal)) { nav.push(Screen.Quantity(e.food, e.servings, e.unit, e.id, day, m)) }
                 }
                 item(key = "add$m") {
                     TextButton(onClick = { nav.push(Screen.Search(day, m)) }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Add food") }

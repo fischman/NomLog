@@ -10,7 +10,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import org.fischman.m2fp.IN_SERVINGS
+import org.fischman.m2fp.fmtQty
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.clickable
@@ -39,17 +47,18 @@ import org.fischman.m2fp.offered
 import org.fischman.m2fp.toNumber
 
 /**
- * Asks how much of a food: a number of servings, or (when the serving's size is known) an amount in g/ml.
+ * Asks how much of a food, in any of its [Food.measures]: servings, g/ml, or a unit its serving is described in.
  * Saving adds a diary entry, or updates the one being edited, and returns to the diary.
  */
 @Composable
 fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
     val food = s.food
-    val amount = food.servingAmount
-    var units by remember { mutableStateOf(amount != null && (s.inUnits || food.per100)) }
-    var text by remember { mutableStateOf(fmt(if (units && amount != null) s.servings * amount else s.servings)) }
+    val measures = remember { food.measures }
+    var measure by remember { mutableStateOf(food.measure(s.unit)) }
+    var text by remember { mutableStateOf(fmtQty(s.servings * measure.perServing)) }
+    var choosing by remember { mutableStateOf(false) }
     val typed = text.toNumber()
-    val result = typed?.let { if (units && amount != null) it / amount else it }?.takeIf { it > 0 }
+    val result = typed?.let { it / measure.perServing }?.takeIf { it > 0 }
 
     Scaffold(topBar = {
         TopBar(if (s.entryId == null) "Add to ${MEALS[s.meal]}" else "Edit entry", onBack = { nav.pop() }, actions = {
@@ -60,22 +69,32 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(food.name, style = MaterialTheme.typography.titleLarge)
             if (food.brand.isNotEmpty()) Text(food.brand, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (amount != null && !food.per100) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !units, onClick = { if (units) { units = false; text = fmt((typed ?: 0.0) / amount) } },
-                    label = { Text("Servings") })
-                FilterChip(selected = units, onClick = { if (!units) { units = true; text = fmt((typed ?: 0.0) * amount) } },
-                    label = { Text(food.servingUnit) })
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField(if (measure.code == IN_SERVINGS) "Servings of ${food.servingDesc}" else "Amount", text, { text = it },
+                    Modifier.weight(1f), suffix = if (measures.size == 1) measure.unit else null)
+                // The unit; picking another restates the amount typed in it.
+                if (measures.size > 1) Box {
+                    OutlinedButton(onClick = { choosing = true }) {
+                        Text(measure.unit)
+                        Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change unit")
+                    }
+                    DropdownMenu(choosing, { choosing = false }) {
+                        for (m in measures) DropdownMenuItem(text = { Text(m.unit) }, onClick = {
+                            choosing = false
+                            if (typed != null) text = fmtQty(typed / measure.perServing * m.perServing)
+                            measure = m
+                        })
+                    }
+                }
             }
-            NumberField(if (units) "Amount" else "Servings of ${food.servingDesc}", text, { text = it }, Modifier.fillMaxWidth(),
-                suffix = if (units) (if (food.per100) "g/ml" else food.servingUnit) else null)
             val n = food.per * (result ?: 0.0)
             Text("${fmt0(n.kcal)} kcal", style = MaterialTheme.typography.headlineSmall)
             Text(macroLine(n))
             if (food.per.hasFatDetail) Text(fatLine(n))
             if (n.more.isNotEmpty()) Text(moreLine(n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(enabled = result != null, onClick = {
-                if (s.entryId == null) app.userDb.addEntry(s.date, s.meal, food, result!!, units)
-                else app.userDb.updateEntry(s.entryId, result!!, units)
+                if (s.entryId == null) app.userDb.addEntry(s.date, s.meal, food, result!!, measure.code)
+                else app.userDb.updateEntry(s.entryId, result!!, measure.code)
                 app.changed()
                 nav.home()
             }) { Text("Save") }

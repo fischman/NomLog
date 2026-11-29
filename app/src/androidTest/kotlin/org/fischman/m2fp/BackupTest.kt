@@ -39,7 +39,7 @@ class BackupTest {
         // Nothing changed yet: nothing to write.
         assertNull(backup.write())
         assertFalse(File(dir, Backup.NAME).exists())
-        db.addEntry(day, 0, oats, 2.0, false)
+        db.addEntry(day, 0, oats, 2.0)
         db.setSetting("hc_token", "t")
         db.modified = 1000
         assertNull(backup.write())
