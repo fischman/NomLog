@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plus sign on the launcher icon's green, inside the adaptive icon's 66dp safe zone. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_bg" />
+    <foreground>
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:fillColor="#FFFFFF" android:pathData="M50,34h8v16h16v8h-16v16h-8v-16h-16v-8h16z" />
+        </vector>
+    </foreground>
+</adaptive-icon>

@@ -295,6 +295,34 @@ class M2fpUiTest {
     }
 
     /**
+     * The launcher shortcut asks what to log and opens that "add" screen for today; back from there is the diary,
+     * with the app still in front.
+     * Started the way a launcher starts a shortcut: its intent, in a cleared task.
+     */
+    @Test
+    fun launcherShortcutAsksWhatToLog() {
+        start()
+        assertTrue("shortcut published", shell("dumpsys shortcut").contains("ShortcutInfo {id=log,"))
+        toSettings()
+
+        shell("am start -n $APP/.MainActivity -a $APP.LOG -f 0x10008000")
+        tapTo(By.text("Lunch"), By.text("Add to Lunch, Today"))
+        // The search box takes focus and brings the keyboard up; the first back closes that.
+        waitUntil("keyboard up") { keyboardShown() }
+        device.pressBack()
+        waitUntil("keyboard down") { !keyboardShown() }
+        waitFor(By.text("Add to Lunch, Today"))
+        device.pressBack()
+        waitFor(By.text("Remaining"))
+
+        shell("am start -n $APP/.MainActivity -a $APP.LOG -f 0x10008000")
+        waitFor(By.text("Log to"))
+        tapTo(By.text("Exercise"), By.text("Add exercise"))
+        device.pressBack()
+        waitFor(By.text("Remaining"))
+    }
+
+    /**
      * An activity entered by hand is offered for the next entry with its minutes and calories; calories follow
      * minutes at its rate, and typing calories changes the rate, which the entry after that starts from.
      */
@@ -805,14 +833,15 @@ class M2fpUiTest {
 
     /**
      * Taps [sel] once it is there and enabled: a button that depends on what was just typed (Save) is enabled a
-     * frame after the text arrives, and a tap before that is ignored.
+     * frame after the text arrives, and a tap before that is ignored. Where to tap is read in the same look that
+     * finds it: a screen that redraws (the sync log) replaces its nodes, and one found a moment ago is then stale.
      */
     private fun click(sel: BySelector, last: Boolean = false) {
-        val o = waitUntilNotNull("enabled: $sel") {
+        val at = waitUntilNotNull("enabled: $sel") {
             val all = device.findObjects(sel)
-            (if (last) all.maxByOrNull { it.visibleBounds.top } else all.minByOrNull { it.visibleBounds.top })?.takeIf { enabled(it) }
+            (if (last) all.maxByOrNull { it.visibleBounds.top } else all.minByOrNull { it.visibleBounds.top })?.takeIf { enabled(it) }?.visibleCenter
         }
-        o.tap()
+        tapAt(at)
     }
 
     private fun click(o: UiObject2) = o.tap()
@@ -843,8 +872,9 @@ class M2fpUiTest {
      * A finger tap in the middle of this object. (A finger, because the system file picker ignores touches of an
      * unknown tool.)
      */
-    private fun UiObject2.tap() {
-        val at = visibleCenter
+    private fun UiObject2.tap() = tapAt(visibleCenter)
+
+    private fun tapAt(at: android.graphics.Point) {
         val t = android.os.SystemClock.uptimeMillis()
         val finger = arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_FINGER })
         val where = arrayOf(android.view.MotionEvent.PointerCoords().apply { x = at.x.toFloat(); y = at.y.toFloat(); pressure = 1f; size = 1f })
@@ -891,9 +921,13 @@ class M2fpUiTest {
      * and tapped again made tests fail (a repeat counts as a failure) whenever the machine was busy.
      */
     private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 = timed("tapTo $sel -> $expect") {
-        (if (scroll) scrollTo(sel) else waitFor(sel)).tap()
+        if (scroll) scrollTo(sel)
+        tapAt(waitUntilNotNull("on screen: $sel") { device.findObject(sel)?.visibleCenter })
         poll { device.findObject(expect) } ?: throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
     }
+
+    /** Whether the soft keyboard is up. (Disabling the input methods, as the setup does, does not keep it down.) */
+    private fun keyboardShown(): Boolean = shell("dumpsys input_method").contains("mInputShown=true")
 
     /** Presses a dialog button and waits for the dialog to go. */
     private fun dismiss(button: String) {

@@ -88,6 +88,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   (goal, exercise, food, remaining) opens the weekly view. Back returns from the weekly view and from Settings.
 - D9. Swiping sideways over the diary goes to the next or previous day; over the weekly view, to the next or
   previous week with the same last day. The content slides in from the side it comes from.
+- D10. A launcher shortcut, "Log food or exercise" (long-press the app icon; it can be dragged to the home
+  screen): asks which meal, or exercise, and opens that "add" screen for today. Back from there is the diary.
 
 ### Food database (F)
 

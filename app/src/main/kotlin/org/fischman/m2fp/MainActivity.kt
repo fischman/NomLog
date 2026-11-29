@@ -6,7 +6,16 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -71,9 +80,15 @@ class Nav {
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 }
 
+/** The launcher shortcut's intent action: ask what to log, then open its "add" screen for today. */
+const val ACTION_LOG = "org.fischman.m2fp.LOG"
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Launchers start a shortcut in a cleared task, so it always arrives here. Not again when Android
+        // recreates the activity.
+        val asksWhatToLog = savedInstanceState == null && intent?.action == ACTION_LOG
         enableEdgeToEdge()
         val app = application as App
         // Sync exercise on open and every minute while the app is in front.
@@ -95,7 +110,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(colorScheme = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)) {
-                Root(app)
+                Root(app, asksWhatToLog)
             }
         }
     }
@@ -108,8 +123,15 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Root(app: App) {
+private fun Root(app: App, asksWhatToLog: Boolean) {
     val nav = remember { Nav() }
+    var asking by remember { mutableStateOf(asksWhatToLog) }
+    if (asking) LogDialog({ asking = false }) { screen ->
+        asking = false
+        app.day = LocalDate.now()
+        nav.home()
+        nav.push(screen(app.day))
+    }
     BackHandler(enabled = nav.stack.size > 1) { nav.pop() }
     val snack = remember { SnackbarHostState() }
     val undo = app.undo
@@ -125,6 +147,24 @@ private fun Root(app: App) {
         Screens(app, nav)
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp))
     }
+}
+
+/** Asks which meal, or exercise, to log to; [onPick] gets the "add" screen for a day. */
+@Composable
+private fun LogDialog(onDismiss: () -> Unit, onPick: ((LocalDate) -> Screen) -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Log to") },
+        text = {
+            Column {
+                MEALS.forEachIndexed { i, name -> LogChoice(name) { onPick { Screen.Search(it, i) } } }
+                LogChoice("Exercise") { onPick { Screen.ExerciseEdit(Exercise(date = it, name = "", kcal = 0.0)) } }
+            }
+        },
+        confirmButton = {}, dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+@Composable
+private fun LogChoice(name: String, onClick: () -> Unit) {
+    Text(name, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp), style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
