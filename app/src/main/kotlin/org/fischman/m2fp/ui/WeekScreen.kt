@@ -46,11 +46,6 @@ fun WeekScreen(app: App, nav: Nav) {
     val db = app.userDb
     val weekEnd = app.pickedWeekEnd ?: app.weekEndDay
     val days = remember(app.day, weekEnd, version) { weekOf(app.day, weekEnd) }
-    val food = remember(days, version) { db.foodTotals(days.first(), days.last()) }
-    val rules = remember(version) { db.multipliers() }
-    val burned = remember(days, version) {
-        db.exercises(days.first(), days.last()).groupBy { it.date }.mapValues { (_, l) -> l.sumOf { it.kcal * multiplierFor(it, rules) } }
-    }
     val today = LocalDate.now()
 
     Scaffold(
@@ -63,41 +58,49 @@ fun WeekScreen(app: App, nav: Nav) {
             })
         },
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)
-            .swipe(next = { app.day = app.day.plusDays(7) }, previous = { app.day = app.day.minusDays(7) })
-            .verticalScroll(rememberScrollState())) {
-            // Per day: actual and target. Net calories compare with the plain goal; the other targets follow the
-            // day's exercise-extended budget.
-            val rows = days.map { d ->
-                val goal = db.goalFor(d)
-                val ex = burned[d] ?: 0.0
-                val eaten = food[d] ?: Nutrients()
-                Triple(d, eaten.copy(kcal = eaten.kcal - ex), goal.targets(ex).copy(kcal = goal.kcal))
+        // The week's content slides when the week changes; a week is told by its last day.
+        DaySlide(days.last(), Modifier.fillMaxSize().padding(pad)
+            .swipe(next = { app.day = app.day.plusDays(7) }, previous = { app.day = app.day.minusDays(7) })) { end ->
+            val days = (6L downTo 0L).map { end.minusDays(it) }
+            val food = remember(days, version) { db.foodTotals(days.first(), days.last()) }
+            val rules = remember(version) { db.multipliers() }
+            val burned = remember(days, version) {
+                db.exercises(days.first(), days.last()).groupBy { it.date }.mapValues { (_, l) -> l.sumOf { it.kcal * multiplierFor(it, rules) } }
             }
-            // A day without food logged is taken as not tracked, whatever exercise it has.
-            fun counts(d: LocalDate) = d <= today && d in food
-            val counted = rows.filter { counts(it.first) }
-            val actual = counted.fold(Nutrients()) { a, r -> a + r.second }
-            val target = counted.fold(Nutrients()) { a, r -> a + r.third }
-            for (columns in listOf(MACROS, FATS)) {
-                Line(listOf("") + columns.map { it.label }, bold = true)
-                HorizontalDivider()
-                for ((d, net, t) in rows) {
-                    Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.home() }) {
-                        Cells(columns, d.format(DOW), net, t, dim = !counts(d), bold = d == app.day)
-                    }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                // Per day: actual and target. Net calories compare with the plain goal; the other targets follow the
+                // day's exercise-extended budget.
+                val rows = days.map { d ->
+                    val goal = db.goalFor(d)
+                    val ex = burned[d] ?: 0.0
+                    val eaten = food[d] ?: Nutrients()
+                    Triple(d, eaten.copy(kcal = eaten.kcal - ex), goal.targets(ex).copy(kcal = goal.kcal))
+                }
+                // A day without food logged is taken as not tracked, whatever exercise it has.
+                fun counts(d: LocalDate) = d <= today && d in food
+                val counted = rows.filter { counts(it.first) }
+                val actual = counted.fold(Nutrients()) { a, r -> a + r.second }
+                val target = counted.fold(Nutrients()) { a, r -> a + r.third }
+                for (columns in listOf(MACROS, FATS)) {
+                    Line(listOf("") + columns.map { it.label }, bold = true)
                     HorizontalDivider()
+                    for ((d, net, t) in rows) {
+                        Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.home() }) {
+                            Cells(columns, d.format(DOW), net, t, dim = !counts(d), bold = d == app.day)
+                        }
+                        HorizontalDivider()
+                    }
+                    Row(Modifier.fillMaxWidth()) { Cells(columns, "Total", actual, target, bold = true) }
+                    if (counted.isNotEmpty()) {
+                        val f = 1.0 / counted.size
+                        Row(Modifier.fillMaxWidth()) { Cells(columns, "Average", actual * f, target * f) }
+                    }
+                    Text(if (columns === MACROS) "Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg. " +
+                            "Days without food logged are grey and are left out of the total and the average."
+                        else "Kinds of fat in g; cholesterol in mg. Trans, polyunsaturated and monounsaturated fat have no target. " +
+                            "Foods that do not list a value count as 0.",
+                        Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Row(Modifier.fillMaxWidth()) { Cells(columns, "Total", actual, target, bold = true) }
-                if (counted.isNotEmpty()) {
-                    val f = 1.0 / counted.size
-                    Row(Modifier.fillMaxWidth()) { Cells(columns, "Average", actual * f, target * f) }
-                }
-                Text(if (columns === MACROS) "Each cell is actual over target. Net kcal is food minus exercise. Carbs, fat and protein in g; sodium in mg. " +
-                        "Days without food logged are grey and are left out of the total and the average."
-                    else "Kinds of fat in g; cholesterol in mg. Trans, polyunsaturated and monounsaturated fat have no target. " +
-                        "Foods that do not list a value count as 0.",
-                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

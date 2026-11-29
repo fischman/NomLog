@@ -58,14 +58,6 @@ fun DiaryScreen(app: App, nav: Nav) {
     val day = app.day
     val version = app.dataVersion.intValue
     val db = app.userDb
-    val entries = remember(day, version) { db.entries(day) }
-    val exercises = remember(day, version) { db.exercises(day) }
-    val rules = remember(version) { db.multipliers() }
-    val goal = remember(day, version) { db.goalFor(day) }
-    val eaten = entries.fold(Nutrients()) { a, e -> a + e.nutrients }
-    val burned = exercises.sumOf { it.kcal * multiplierFor(it, rules) }
-    val targets = goal.targets(burned)
-
     var copyMeal by remember { mutableStateOf<Int?>(null) }
     var copyCategory by remember { mutableStateOf<Int?>(null) }
     var saveMeal by remember { mutableStateOf<Int?>(null) }
@@ -105,77 +97,87 @@ fun DiaryScreen(app: App, nav: Nav) {
         },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad).swipe(next = { app.day = app.day.plusDays(1) }, previous = { app.day = app.day.minusDays(1) })) {
-            if (app.backupFolderName == null) item {
-                Card(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-                    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-                        Text("No backup folder. Without one, uninstalling the app can lose data. After a reinstall, choose the " +
-                            "folder used before to get the data back.", style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = pickBackupFolder) { Text("Choose backup folder") }
+        // The day's content slides when the day changes; the dialogs above act on the day shown when they opened.
+        DaySlide(app.day, Modifier.fillMaxSize().padding(pad).swipe(next = { app.day = app.day.plusDays(1) }, previous = { app.day = app.day.minusDays(1) })) { day ->
+            val entries = remember(day, version) { db.entries(day) }
+            val exercises = remember(day, version) { db.exercises(day) }
+            val rules = remember(version) { db.multipliers() }
+            val goal = remember(day, version) { db.goalFor(day) }
+            val eaten = entries.fold(Nutrients()) { a, e -> a + e.nutrients }
+            val burned = exercises.sumOf { it.kcal * multiplierFor(it, rules) }
+            val targets = goal.targets(burned)
+            LazyColumn(Modifier.fillMaxSize()) {
+                if (app.backupFolderName == null) item {
+                    Card(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                            Text("No backup folder. Without one, uninstalling the app can lose data. After a reinstall, choose the " +
+                                "folder used before to get the data back.", style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = pickBackupFolder) { Text("Choose backup folder") }
+                        }
                     }
                 }
-            }
-            app.backupNote?.let { note ->
-                item { Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall) }
-            }
-            item { Summary(goal.kcal, burned, eaten, targets, onWeek = { nav.push(Screen.Week) }) { nav.push(Screen.DayNutrients) } }
-            MEALS.forEachIndexed { m, mealName ->
-                val list = entries.filter { it.meal == m }
-                item(key = "meal$m") {
-                    SectionHeader(mealName, fmt0(list.sumOf { it.nutrients.kcal }), listOf(
-                        "Copy from yesterday" to {
-                            val n = db.copyMeal(day.minusDays(1), m, day, m); app.changed()
-                            say(if (n == 0) "Nothing in yesterday's $mealName" else "Copied $n from yesterday")
-                        },
-                        "Copy to…" to { copyMeal = m },
-                        "Save as meal…" to { if (list.isEmpty()) say("$mealName is empty") else saveMeal = m },
-                    ))
+                app.backupNote?.let { note ->
+                    item { Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall) }
                 }
-                items(list, key = { "e${it.id}" }) { e ->
-                    ListRow(e.food.name, listOf(e.food.brand, e.quantityText).filter { it.isNotEmpty() }.joinToString(" · "),
-                        fmt0(e.nutrients.kcal)) { nav.push(Screen.Quantity(e.food, e.servings, e.unit, e.id, day, m)) }
-                }
-                item(key = "add$m") {
-                    TextButton(onClick = { nav.push(Screen.Search(day, m)) }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Add food") }
-                    HorizontalDivider()
-                }
-            }
-            for (c in listOf(CARDIO, WEIGHTS)) {
-                val list = exercises.filter { it.category == c }
-                // Weightlifting is not implemented yet; the section only shows if a sync brought some in.
-                if (c == WEIGHTS && list.isEmpty()) continue
-                item(key = "cat$c") {
-                    SectionHeader(CATEGORY_NAMES.getValue(c), fmt0(list.sumOf { it.kcal * multiplierFor(it, rules) }), listOf(
-                        "Copy from yesterday" to {
-                            val n = db.copyExercises(day.minusDays(1), c, day); app.changed()
-                            say(if (n == 0) "Nothing in yesterday's ${CATEGORY_NAMES[c]}" else "Copied $n from yesterday")
-                        },
-                        "Copy to…" to { copyCategory = c },
-                    ))
-                }
-                items(list, key = { "x${it.id}" }) { e ->
-                    val f = multiplierFor(e, rules)
-                    val warning = when {
-                        e.offered != null -> "Health Connect has different values. Tap to choose."
-                        exercises.any { likelyDuplicates(e, it) } -> "Possible duplicate. Tap to choose."
-                        else -> null
+                item { Summary(goal.kcal, burned, eaten, targets, onWeek = { nav.push(Screen.Week) }) { nav.push(Screen.DayNutrients) } }
+                MEALS.forEachIndexed { m, mealName ->
+                    val list = entries.filter { it.meal == m }
+                    item(key = "meal$m") {
+                        SectionHeader(mealName, fmt0(list.sumOf { it.nutrients.kcal }), listOf(
+                            "Copy from yesterday" to {
+                                val n = db.copyMeal(day.minusDays(1), m, day, m); app.changed()
+                                say(if (n == 0) "Nothing in yesterday's $mealName" else "Copied $n from yesterday")
+                            },
+                            "Copy to…" to { copyMeal = m },
+                            "Save as meal…" to { if (list.isEmpty()) say("$mealName is empty") else saveMeal = m },
+                        ))
                     }
-                    ListRow(e.name, listOfNotNull(
-                        if (e.minutes > 0) "${fmt0(e.minutes)} min" else null,
-                        if (e.source != "manual") e.source else null,
-                        if (f != 1.0) "${fmt0(e.kcal)} kcal × ${fmt(f)}" else null,
-                    ).joinToString(" · "), fmt0(e.kcal * f), warning = warning) { nav.push(Screen.ExerciseEdit(e)) }
-                }
-                if (c == CARDIO) item(key = "addx") {
-                    TextButton(onClick = { nav.push(Screen.ExerciseEdit(Exercise(date = day, name = "", kcal = 0.0))) }, modifier = Modifier.padding(horizontal = 4.dp)) {
-                        Text("Add exercise")
+                    items(list, key = { "e${it.id}" }) { e ->
+                        ListRow(e.food.name, listOf(e.food.brand, e.quantityText).filter { it.isNotEmpty() }.joinToString(" · "),
+                            fmt0(e.nutrients.kcal)) { nav.push(Screen.Quantity(e.food, e.servings, e.unit, e.id, day, m)) }
                     }
-                    HorizontalDivider()
+                    item(key = "add$m") {
+                        TextButton(onClick = { nav.push(Screen.Search(day, m)) }, modifier = Modifier.padding(horizontal = 4.dp)) { Text("Add food") }
+                        HorizontalDivider()
+                    }
                 }
-            }
-            item {
-                Text(app.syncState, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                for (c in listOf(CARDIO, WEIGHTS)) {
+                    val list = exercises.filter { it.category == c }
+                    // Weightlifting is not implemented yet; the section only shows if a sync brought some in.
+                    if (c == WEIGHTS && list.isEmpty()) continue
+                    item(key = "cat$c") {
+                        SectionHeader(CATEGORY_NAMES.getValue(c), fmt0(list.sumOf { it.kcal * multiplierFor(it, rules) }), listOf(
+                            "Copy from yesterday" to {
+                                val n = db.copyExercises(day.minusDays(1), c, day); app.changed()
+                                say(if (n == 0) "Nothing in yesterday's ${CATEGORY_NAMES[c]}" else "Copied $n from yesterday")
+                            },
+                            "Copy to…" to { copyCategory = c },
+                        ))
+                    }
+                    items(list, key = { "x${it.id}" }) { e ->
+                        val f = multiplierFor(e, rules)
+                        val warning = when {
+                            e.offered != null -> "Health Connect has different values. Tap to choose."
+                            exercises.any { likelyDuplicates(e, it) } -> "Possible duplicate. Tap to choose."
+                            else -> null
+                        }
+                        ListRow(e.name, listOfNotNull(
+                            if (e.minutes > 0) "${fmt0(e.minutes)} min" else null,
+                            if (e.source != "manual") e.source else null,
+                            if (f != 1.0) "${fmt0(e.kcal)} kcal × ${fmt(f)}" else null,
+                        ).joinToString(" · "), fmt0(e.kcal * f), warning = warning) { nav.push(Screen.ExerciseEdit(e)) }
+                    }
+                    if (c == CARDIO) item(key = "addx") {
+                        TextButton(onClick = { nav.push(Screen.ExerciseEdit(Exercise(date = day, name = "", kcal = 0.0))) }, modifier = Modifier.padding(horizontal = 4.dp)) {
+                            Text("Add exercise")
+                        }
+                        HorizontalDivider()
+                    }
+                }
+                item {
+                    Text(app.syncState, Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

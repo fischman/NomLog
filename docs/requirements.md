@@ -86,7 +86,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - D8. The diary is the app's first screen; there is no tab bar. Tapping the calories at the top of its summary
   (goal, exercise, food, remaining) opens the weekly view. Back returns from the weekly view and from Settings.
 - D9. Swiping sideways over the diary goes to the next or previous day; over the weekly view, to the next or
-  previous week with the same last day.
+  previous week with the same last day. The content slides in from the side it comes from.
 
 ### Food database (F)
 
@@ -117,6 +117,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   100 g/ml when it has no serving size).
 - F16. A recent food is listed with the amount of its latest diary entry (and that amount's calories), and picking
   it starts from that amount in the unit it was entered in. A food never logged starts from one serving.
+- F17. Every row of the food search, and every recent activity when adding an exercise, has a circled + at the
+  right edge that logs it in the amount the row shows without asking for an amount.
 - F11. Before anything is typed, the list shows recent foods. With no history either, any set of foods will do.
 
 ### Custom foods and saved meals (C)

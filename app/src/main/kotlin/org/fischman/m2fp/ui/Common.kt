@@ -1,5 +1,10 @@
 package org.fischman.m2fp.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
@@ -115,10 +120,11 @@ fun ClearButton(text: String, onClear: () -> Unit) {
     }
 }
 
-/** A two-line list row with a trailing value. */
+/** A two-line list row with a trailing value and, with [onAdd], a [QuickAddButton] at the right edge. */
 @Composable
-fun ListRow(title: String, subtitle: String, trailing: String = "", warning: String? = null, onClick: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }.padding(horizontal = 16.dp, vertical = 8.dp),
+fun ListRow(title: String, subtitle: String, trailing: String = "", warning: String? = null, onAdd: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .padding(start = 16.dp, end = if (onAdd != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -127,7 +133,27 @@ fun ListRow(title: String, subtitle: String, trailing: String = "", warning: Str
             if (warning != null) Text(warning, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         if (trailing.isNotEmpty()) Text(trailing, Modifier.padding(start = 12.dp))
+        if (onAdd != null) QuickAddButton(onAdd)
     }
+}
+
+/**
+ * Shows the content for [day], sliding sideways when the day changes: a later day comes in from the right. The
+ * content must take everything that depends on the day from its argument, as the old and the new day show together
+ * during the slide.
+ */
+@Composable
+fun DaySlide(day: LocalDate, modifier: Modifier = Modifier, content: @Composable (LocalDate) -> Unit) {
+    AnimatedContent(day, modifier, transitionSpec = {
+        val direction = if (targetState > initialState) 1 else -1
+        slideInHorizontally { it * direction } togetherWith slideOutHorizontally { -it * direction }
+    }, label = "day") { content(it) }
+}
+
+/** A circled +: adds the row's item as the row shows it, without asking for an amount. */
+@Composable
+fun QuickAddButton(onAdd: () -> Unit) {
+    IconButton(onClick = onAdd) { Icon(Icons.Filled.AddCircle, contentDescription = "Quick add", tint = MaterialTheme.colorScheme.primary) }
 }
 
 /** Returns a function that opens the system's folder picker, at Documents, for the backup folder. */

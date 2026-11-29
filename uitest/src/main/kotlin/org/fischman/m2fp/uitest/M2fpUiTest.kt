@@ -230,6 +230,12 @@ class M2fpUiTest {
         assertEquals("0.85", field(0).text)
         click(By.text("Save"))
         waitFor(By.text("−170"))
+
+        // The circled + logs that amount without asking.
+        addFoodTo("Dinner")
+        waitFor(By.text("0.85 cups"))
+        click(By.desc("Quick add"))
+        waitFor(By.text("−255"))
     }
 
     /** A meal is copied to another day and meal, and copied from the day before. */
@@ -322,6 +328,11 @@ class M2fpUiTest {
         shows("90", "500")
         field(1).text = "30"
         shows("30", "167")
+
+        // The circled + logs the activity as it was last time, without the form.
+        click(By.desc("Quick add"))
+        scrollToTop()
+        waitFor(By.text("+1400"))
     }
 
     /** Manual exercise extends the budget; a goal change shows in the diary; the weekly view totals the week. */

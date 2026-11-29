@@ -62,6 +62,8 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     // A food logged before starts from the amount, and the unit, of its latest entry; any other from one serving.
     val last = remember(version) { db.lastAmounts() }
     fun amount(f: Food) = last[f.id] ?: (1.0 to IN_SERVINGS)
+    /** Logs the food in the amount its row shows, and returns to the diary. */
+    fun quickAdd(f: Food) = amount(f).let { (servings, unit) -> db.addEntry(date, meal, f, servings, unit); app.changed(); nav.pop() }
     fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal)) }
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
@@ -122,22 +124,22 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
             LazyColumn(Modifier.fillMaxSize()) {
                 if (meals.isNotEmpty()) item { SectionTitle("Saved meals") }
                 items(meals, key = { "m${it.id}" }) { m ->
-                    ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal)) {
-                        db.logSavedMeal(m.id, date, meal); app.changed(); nav.pop()
-                    }
+                    // A saved meal has no amount to ask for: the row and its + do the same.
+                    val log = { db.logSavedMeal(m.id, date, meal); app.changed(); nav.pop() }
+                    ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal), onAdd = log, onClick = log)
                 }
                 if (recents.isNotEmpty()) item { SectionTitle(if (query.isBlank()) "Recent" else "Recent and my foods") }
                 items(recents, key = { "r${it.id}" }) { f ->
                     val e = amount(f).let { (servings, unit) -> Entry(date = date, meal = meal, food = f, servings = servings, unit = unit) }
                     ListRow(f.name, listOf(f.brand, if (f.id in last) e.quantityText else f.servingDesc).filter { it.isNotEmpty() }.joinToString(" · "),
-                        fmt0(e.nutrients.kcal)) { choose(f) }
+                        fmt0(e.nutrients.kcal), onAdd = { quickAdd(f) }) { choose(f) }
                 }
                 if (query.isNotBlank()) {
                     item { SectionTitle("Food database") }
                     if (!app.foodDb.available) item {
                         Text(app.foodDb.error ?: "", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                     }
-                    items(fromDb) { f -> FoodRow(f) { choose(f) } }
+                    items(fromDb) { f -> FoodRow(f, onAdd = { quickAdd(f) }) { choose(f) } }
                     if (app.foodDb.available && fromDb.isEmpty()) item {
                         Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -150,6 +152,6 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
 }
 
 @Composable
-fun FoodRow(f: Food, onClick: () -> Unit) {
-    ListRow(f.name, listOf(f.brand, f.servingDesc).filter { it.isNotEmpty() }.joinToString(" · "), fmt0(f.per.kcal), onClick = onClick)
+fun FoodRow(f: Food, onAdd: (() -> Unit)? = null, onClick: () -> Unit) {
+    ListRow(f.name, listOf(f.brand, f.servingDesc).filter { it.isNotEmpty() }.joinToString(" · "), fmt0(f.per.kcal), onAdd = onAdd, onClick = onClick)
 }
