@@ -1,5 +1,7 @@
 package org.fischman.m2fp.ui
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,14 +80,14 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
     )
 }
 
-@Composable
-fun TabBar(nav: Nav) {
-    NavigationBar {
-        for ((screen, label, glyph) in listOf(Triple(Screen.Diary, "Diary", "☰"), Triple(Screen.Week, "Week", "▦"), Triple(Screen.Settings, "Settings", "⚙"))) {
-            NavigationBarItem(selected = nav.current == screen, onClick = { nav.tab(screen) },
-                icon = { Text(glyph, style = MaterialTheme.typography.titleLarge) }, label = { Text(label) })
-        }
-    }
+/**
+ * Swiping sideways over the content: to the left for the next (day, week), to the right for the previous.
+ * Vertical scrolling inside is not affected.
+ */
+fun Modifier.swipe(next: () -> Unit, previous: () -> Unit): Modifier = pointerInput(Unit) {
+    val threshold = 56.dp.toPx()
+    var dx = 0f
+    detectHorizontalDragGestures(onDragStart = { dx = 0f }, onDragEnd = { if (dx <= -threshold) next() else if (dx >= threshold) previous() }) { _, d -> dx += d }
 }
 
 @Composable

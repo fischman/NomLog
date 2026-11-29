@@ -110,7 +110,7 @@ fun SettingsScreen(app: App, nav: Nav) {
     var menu by remember { mutableStateOf(false) }
     val pickBackupFolder = backupFolderPicker(app)
     Scaffold(topBar = {
-        TopBar("Settings", actions = {
+        TopBar("Settings", onBack = { nav.pop() }, actions = {
             Box {
                 TextButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -118,7 +118,7 @@ fun SettingsScreen(app: App, nav: Nav) {
                 }
             }
         })
-    }, bottomBar = { TabBar(nav) }) { pad ->
+    }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
             SectionTitle("Goals")
             GoalEditor(app, version)

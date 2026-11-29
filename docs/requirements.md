@@ -81,7 +81,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - W4. A day picked in the weekly view's calendar becomes the last day of the week shown; that alignment lasts
   until the app is restarted.
 - W5. Days without food logged are greyed out and do not count in the week's total and average.
-- D7. The diary's top bar has previous/next arrows and a calendar icon that opens a month calendar to jump to a day.
+- D7. The diary's top bar has previous/next arrows, a calendar icon that opens a month calendar to jump to a day,
+  and a gear that opens Settings.
+- D8. The diary is the app's first screen; there is no tab bar. Tapping the calories at the top of its summary
+  (goal, exercise, food, remaining) opens the weekly view. Back returns from the weekly view and from Settings.
+- D9. Swiping sideways over the diary goes to the next or previous day; over the weekly view, to the next or
+  previous week with the same last day.
 
 ### Food database (F)
 

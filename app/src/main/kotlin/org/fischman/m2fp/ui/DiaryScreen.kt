@@ -1,5 +1,9 @@
 package org.fischman.m2fp.ui
 
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,12 +100,12 @@ fun DiaryScreen(app: App, nav: Nav) {
                 TextButton(onClick = { app.day = day.minusDays(1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
                 CalendarButton(day) { app.day = it }
                 TextButton(onClick = { app.day = day.plusDays(1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
+                IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
             })
         },
-        bottomBar = { TabBar(nav) },
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
-        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad).swipe(next = { app.day = app.day.plusDays(1) }, previous = { app.day = app.day.minusDays(1) })) {
             if (app.backupFolderName == null) item {
                 Card(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
                     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
@@ -114,7 +118,7 @@ fun DiaryScreen(app: App, nav: Nav) {
             app.backupNote?.let { note ->
                 item { Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall) }
             }
-            item { Summary(goal.kcal, burned, eaten, targets) { nav.push(Screen.DayNutrients) } }
+            item { Summary(goal.kcal, burned, eaten, targets, onWeek = { nav.push(Screen.Week) }) { nav.push(Screen.DayNutrients) } }
             MEALS.forEachIndexed { m, mealName ->
                 val list = entries.filter { it.meal == m }
                 item(key = "meal$m") {
@@ -178,10 +182,11 @@ fun DiaryScreen(app: App, nav: Nav) {
 }
 
 @Composable
-private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets: Nutrients, onAll: () -> Unit) {
+private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets: Nutrients, onWeek: () -> Unit, onAll: () -> Unit) {
     Card(Modifier.fillMaxWidth().padding(12.dp)) {
         Column(Modifier.padding(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            // The day's calories; tapping them opens the week.
+            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Week", onClick = onWeek), horizontalArrangement = Arrangement.SpaceBetween) {
                 Stat("Goal", fmt0(goalKcal))
                 Stat("Exercise", "+" + fmt0(burned))
                 Stat("Food", "−" + fmt0(eaten.kcal))
@@ -219,7 +224,8 @@ private fun Bar(label: String, value: Double, target: Double, unit: String) {
                 color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
         }
         LinearProgressIndicator(progress = { if (target > 0) (value / target).coerceIn(0.0, 1.0).toFloat() else 0f },
-            modifier = Modifier.fillMaxWidth(), color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+            modifier = Modifier.fillMaxWidth(), color = if (over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            drawStopIndicator = {}) // without Material's dot at the end of the track
     }
 }
 
@@ -227,8 +233,8 @@ private fun Bar(label: String, value: Double, target: Double, unit: String) {
 private fun SectionHeader(title: String, kcal: String, menu: List<Pair<String, () -> Unit>>) {
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Text(kcal, style = MaterialTheme.typography.titleMedium)
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text(kcal, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Box {
             TextButton(onClick = { open = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

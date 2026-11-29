@@ -61,14 +61,13 @@ sealed interface Screen {
     data class ExerciseEdit(val exercise: Exercise) : Screen
 }
 
-/** A back stack. The bottom entry is one of the three tabs. */
+/** A back stack. The bottom entry is the diary. */
 class Nav {
     val stack = mutableStateListOf<Screen>(Screen.Diary)
     val current get() = stack.last()
     fun push(s: Screen) { stack.add(s) }
     fun pop() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    fun tab(s: Screen) { stack.clear(); stack.add(s) }
-    /** Back to the tab at the bottom of the stack. */
+    /** Back to the diary. */
     fun home() { while (stack.size > 1) stack.removeAt(stack.lastIndex) }
 }
 
@@ -124,8 +123,7 @@ private fun Root(app: App) {
     }
     Box {
         Screens(app, nav)
-        // Above the tab bar.
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp))
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp))
     }
 }
 

@@ -187,7 +187,7 @@ class M2fpUiTest {
         waitFor(By.text("−360"))
 
         // The week: today is the only day with food, so the total and the average are today's.
-        click(By.text("Week"))
+        toWeek()
         waitFor(By.text("Average"))
         waitUntil("360 kcal for today, total and average") { device.findObjects(By.text("360")).size == 3 }
     }
@@ -340,14 +340,14 @@ class M2fpUiTest {
         waitFor(By.text("2400")) // remaining: 2000 goal + 400 exercise
         waitFor(By.text("0 / 300 g")) // carbs target follows the extended budget: 2400 × 50% / 4
 
-        click(By.text("Settings"))
+        toSettings()
         waitFor(By.text("Goals"))
         field(0).text = "1800"
         click(By.text("Save goals (from today)"))
-        tapTo(By.text("Diary"), By.text("1800"))
+        tapTo(By.text("←"), By.text("1800"))
         waitFor(By.text("2200"))
 
-        click(By.text("Week"))
+        toWeek()
         waitFor(By.text("Total"))
 
         // A day picked in the calendar (here the one it opens on, today) becomes the last day of the week shown,
@@ -367,10 +367,10 @@ class M2fpUiTest {
         click(By.text("›"))
         waitFor(week(end))
         // The diary has the same calendar; the week keeps its alignment meanwhile.
-        click(By.text("Diary"))
+        click(By.text("←"))
         tapTo(By.desc("Pick a date"), By.text("Cancel")).tap()
         waitFor(By.text("Remaining"))
-        click(By.text("Week"))
+        toWeek()
         waitFor(week(end))
         // Net calories for today: no food, 400 burned. A day without food does not count, so there is no average.
         waitFor(By.text("-400"))
@@ -403,7 +403,7 @@ class M2fpUiTest {
         fun change(kcal: Double) { writeSession("Uitest run", start, end, kcal, id) }
 
         fun syncNow() {
-            click(By.text("Settings"))
+            toSettings()
             click(By.text("Sync now"))
         }
 
@@ -414,8 +414,9 @@ class M2fpUiTest {
             scrollTo(By.text("Uitest run"))
         }
 
-        fun debugSync() {
-            click(By.text("Settings"))
+        /** Opens the debug screen, from the diary or from Settings. */
+        fun debugSync(fromSettings: Boolean = false) {
+            if (!fromSettings) toSettings()
             tapTo(By.text("⋮"), By.text("Debug sync")).tap()
             waitFor(By.text("Sync log (newest sync first)"))
         }
@@ -423,7 +424,7 @@ class M2fpUiTest {
         fun logged(what: String) = waitFor(By.text(Pattern.compile(".*" + Pattern.quote(what) + ".*", Pattern.DOTALL)))
 
         fun diary() {
-            click(By.text("Diary"))
+            click(By.text("←"))
             scrollTo(By.text("Uitest run"))
         }
     }
@@ -439,7 +440,7 @@ class M2fpUiTest {
         waitFor(By.text(Pattern.compile("30 min · ${Pattern.quote(instrumentation.context.packageName)}")))
 
         // Halve running.
-        click(By.text("Settings"))
+        toSettings()
         scrollTo(By.text("Exercise multipliers")).tap()
         waitFor(By.text("Add rule"))
         click(By.text("Running")) // suggested from the synced entry's type
@@ -455,7 +456,7 @@ class M2fpUiTest {
         // Deleted at the source: the entry stays. The log tells when the sync has seen the deletion.
         deleteOwnHealthRecords()
         run.syncNow()
-        run.debugSync()
+        run.debugSync(fromSettings = true)
         run.logged("its entry \"Uitest run\" on ${run.date} is kept")
         press(android.view.KeyEvent.KEYCODE_BACK)
         run.diary()
@@ -474,7 +475,7 @@ class M2fpUiTest {
         waitFor(By.text("250"))
         run.change(500.0)
         run.syncNow()
-        click(By.text("Diary"))
+        click(By.text("←"))
         tapTo(differs, By.text(Pattern.compile("Health Connect now reports: Uitest run, .* min, 500 kcal")), scroll = true)
         click(By.text("Keep mine"))
         scrollTo(By.text("Uitest run"))
@@ -494,7 +495,7 @@ class M2fpUiTest {
 
         run.change(700.0)
         run.syncNow()
-        click(By.text("Diary"))
+        click(By.text("←"))
         tapTo(differs, By.text(Pattern.compile("Health Connect now reports: Uitest run, .* min, 700 kcal")), scroll = true)
         click(By.text("Use synced"))
         scrollTo(By.text("Uitest run"))
@@ -517,7 +518,7 @@ class M2fpUiTest {
         }
         assertTrue(result, result.contains(done))
         launch()
-        click(By.text("Settings"))
+        toSettings()
         tapTo(By.text("⋮"), By.text("Debug sync")).tap()
         waitFor(By.text("Data last collected by Android"))
         // The date is the one before or after the backup, should midnight fall in between.
@@ -531,11 +532,28 @@ class M2fpUiTest {
     @Test
     fun settingsPagesAndWeekTables() {
         start()
-        click(By.text("Week"))
+        // Swiping over the diary changes the day.
+        swipe(next = true)
+        waitFor(By.text("Tomorrow"))
+        swipe(next = false)
+        waitFor(By.text("Today"))
+        toWeek()
         waitFor(By.text("Net kcal"))
         waitFor(By.text("Sat fat"))
         assertEquals(2, device.findObjects(By.text("Total")).size)
-        click(By.text("Settings"))
+        // Swiping over the week changes the week; weeks end on Sunday by default.
+        val short = DateTimeFormatter.ofPattern("MMM d")
+        fun week(end: LocalDate) = By.text("${end.minusDays(6).format(short)} – ${end.format(short)}")
+        val sunday = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
+        waitFor(week(sunday))
+        swipe(next = false)
+        waitFor(week(sunday.minusDays(7)))
+        swipe(next = true)
+        waitFor(week(sunday))
+        // Back leads to the diary, and its gear to Settings.
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        waitFor(By.text("Remaining"))
+        toSettings()
         tapTo(By.text("My foods"), By.text("No custom foods yet."))
         press(android.view.KeyEvent.KEYCODE_BACK)
         tapTo(By.text("Saved meals"), By.text(Pattern.compile("No saved meals yet.*")))
@@ -555,7 +573,7 @@ class M2fpUiTest {
         click(By.text("Save"))
         scrollTo(By.text("Exported walk"))
 
-        click(By.text("Settings"))
+        toSettings()
         tapOut(By.text("Export"))
         // The system picker, with the suggested file name filled in.
         tapAndLeave(waitFor(By.text(Pattern.compile("(?i)save")).clickable(true), 20_000))
@@ -571,13 +589,13 @@ class M2fpUiTest {
         writeDownload("m2fp-to-import.json", """{"format": "m2fp", "version": 2, "tables": {"exercise": [
             {"date": "$today", "name": "Imported walk", "minutes": 30, "kcal": 123}]}}""")
         start()
-        click(By.text("Settings"))
+        toSettings()
         tapOut(By.text("Import"))
         tapAndLeave(waitFor(By.text("m2fp-to-import.json"), 20_000))
         waitFor(By.text("Merge"))
         tapTo(By.text("Replace"), By.text(Pattern.compile("Imported .*1 exercise.*")))
         dismiss("OK")
-        click(By.text("Diary"))
+        click(By.text("←"))
         scrollTo(By.text("Imported walk"))
         waitFor(By.text("+123"))
     }
@@ -725,6 +743,24 @@ class M2fpUiTest {
         val header = scrollTo(By.text(section))
         device.findObjects(By.text("⋮")).minBy { kotlin.math.abs(it.visibleBounds.centerY() - header.visibleBounds.centerY()) }.tap()
         click(waitFor(By.text(item)))
+    }
+
+    /** From the diary to the week, by the calories at the top of the summary. */
+    private fun toWeek() {
+        if (find(By.text("Remaining")) == null) scrollToTop()
+        tapTo(By.text("Remaining"), By.text("Net kcal"))
+    }
+
+    /** From the diary to Settings, by the gear in the top bar. */
+    private fun toSettings() {
+        tapTo(By.desc("Settings"), By.text("Goals"))
+    }
+
+    /** A sideways swipe over the middle of the screen: to the left for the next day or week. */
+    private fun swipe(next: Boolean) {
+        val (w, h) = device.displayWidth to device.displayHeight
+        val (from, to) = if (next) w * 3 / 4 to w / 4 else w / 4 to w * 3 / 4
+        device.swipe(from, h * 2 / 3, to, h * 2 / 3, 10)
     }
 
     private fun fields(): List<UiObject2> =

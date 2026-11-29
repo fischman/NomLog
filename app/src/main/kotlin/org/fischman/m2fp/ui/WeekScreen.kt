@@ -24,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import org.fischman.m2fp.App
 import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Nutrients
-import org.fischman.m2fp.Screen
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.multiplierFor
@@ -56,16 +55,17 @@ fun WeekScreen(app: App, nav: Nav) {
 
     Scaffold(
         topBar = {
-            TopBar("${days.first().format(SHORT)} – ${days.last().format(SHORT)}", actions = {
+            TopBar("${days.first().format(SHORT)} – ${days.last().format(SHORT)}", onBack = { nav.pop() }, actions = {
                 TextButton(onClick = { app.day = app.day.minusDays(7) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
                 // The week shown becomes the seven days ending on the picked day, and stays aligned so.
                 CalendarButton(days.last()) { app.pickedWeekEnd = it.dayOfWeek; app.day = it }
                 TextButton(onClick = { app.day = app.day.plusDays(7) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
             })
         },
-        bottomBar = { TabBar(nav) },
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().padding(pad)
+            .swipe(next = { app.day = app.day.plusDays(7) }, previous = { app.day = app.day.minusDays(7) })
+            .verticalScroll(rememberScrollState())) {
             // Per day: actual and target. Net calories compare with the plain goal; the other targets follow the
             // day's exercise-extended budget.
             val rows = days.map { d ->
@@ -83,7 +83,7 @@ fun WeekScreen(app: App, nav: Nav) {
                 Line(listOf("") + columns.map { it.label }, bold = true)
                 HorizontalDivider()
                 for ((d, net, t) in rows) {
-                    Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.tab(Screen.Diary) }) {
+                    Row(Modifier.fillMaxWidth().clickable { app.day = d; nav.home() }) {
                         Cells(columns, d.format(DOW), net, t, dim = !counts(d), bold = d == app.day)
                     }
                     HorizontalDivider()
