@@ -2,7 +2,6 @@ package org.fischman.m2fp.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,11 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -111,7 +106,7 @@ fun DiaryScreen(app: App, nav: Nav) {
                 TextButton(onClick = { app.day = day.minusDays(1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
                 CalendarButton(day) { app.day = it }
                 TextButton(onClick = { app.day = day.plusDays(1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
-                IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(AppIcons.Settings, contentDescription = "Settings") }
+                AppMenu(nav)
             })
         },
         snackbarHost = { SnackbarHost(snack) },
@@ -145,7 +140,7 @@ fun DiaryScreen(app: App, nav: Nav) {
                                 Text(
                                     "Android backup called m2fp for a key-value backup (${call.getOrNull(1)}, " +
                                         "${call.getOrNull(0)?.toLongOrNull()?.let { whenMs(it) }}). m2fp supports only " +
-                                        "full backups and passed no data to that call. Settings → ⋮ → Debug sync shows " +
+                                        "full backups and passed no data to that call. ⋮ → Debug sync shows " +
                                         "what Android backup did with m2fp.",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
@@ -329,21 +324,10 @@ private fun Bar(label: String, value: Double, target: Double, unit: String) {
 
 @Composable
 private fun SectionHeader(title: String, kcal: String, menu: List<Pair<String, () -> Unit>>) {
-    var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         SectionTitle(title, Modifier.weight(1f))
         Text(kcal, style = sectionTitleStyle)
-        Box {
-            TextButton(onClick = { open = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for ((label, action) in menu) {
-                    DropdownMenuItem(text = { Text(label) }, onClick = {
-                        open = false
-                        action()
-                    })
-                }
-            }
-        }
+        DotsMenu("$title menu", menu)
     }
 }
 

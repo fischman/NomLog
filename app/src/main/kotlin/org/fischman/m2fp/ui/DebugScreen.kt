@@ -121,7 +121,7 @@ fun DebugSyncScreen(app: App, nav: Nav) {
     val clipboard = LocalClipboardManager.current
     val n = hours.toIntOrNull()?.takeIf { it > 0 }
 
-    Scaffold(topBar = { TopBar("Debug sync", onBack = { nav.pop() }) }) { pad ->
+    Scaffold(topBar = { TopBar("Debug sync", onBack = { nav.pop() }, actions = { AppMenu(nav) }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
             for ((title, facts) in sections) {
                 SectionTitle(title)

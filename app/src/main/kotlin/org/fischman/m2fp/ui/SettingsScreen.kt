@@ -116,25 +116,8 @@ fun SettingsScreen(app: App, nav: Nav) {
         )
     }
 
-    var menu by remember { mutableStateOf(false) }
     val pickBackupFolder = backupFolderPicker(app)
-    Scaffold(topBar = {
-        TopBar("Settings", onBack = { nav.pop() }, actions = {
-            Box {
-                TextButton(onClick = { menu = true }) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Debug sync") }, onClick = {
-                        menu = false
-                        nav.push(Screen.DebugSync)
-                    })
-                    DropdownMenuItem(text = { Text("About") }, onClick = {
-                        menu = false
-                        nav.push(Screen.About)
-                    })
-                }
-            }
-        })
-    }) { pad ->
+    Scaffold(topBar = { TopBar("Settings", onBack = { nav.pop() }, actions = { AppMenu(nav) }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState())) {
             SectionTitle("Goals")
             GoalEditor(app, version)
@@ -390,7 +373,7 @@ fun MultipliersScreen(app: App, nav: Nav) {
 @Composable
 fun AboutScreen(nav: Nav) {
     val context = LocalContext.current
-    Scaffold(topBar = { TopBar("About", onBack = { nav.pop() }) }) { pad ->
+    Scaffold(topBar = { TopBar("About", onBack = { nav.pop() }, actions = { AppMenu(nav) }) }) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

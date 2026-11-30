@@ -58,6 +58,7 @@ fun WeekScreen(app: App, nav: Nav) {
                     app.day = it
                 }
                 TextButton(onClick = { app.day = app.day.plusDays(7) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
+                AppMenu(nav)
             })
         },
     ) { pad ->

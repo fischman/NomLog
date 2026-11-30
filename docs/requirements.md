@@ -1,7 +1,7 @@
 # m2fp requirements
 
 Personal replacement for the MyFitnessPal Android app, in daily use. Items under [Open questions](#open-questions)
-are undecided. Open TODOs are in [todo.md](todo.md).
+are undecided.
 
 IDs are stable; reference them as e.g. `D3`. New items get the next free number in their section.
 
@@ -82,7 +82,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   until the app is restarted.
 - W5. Days without food logged are greyed out and do not count in the week's total and average.
 - D11. The diary's top bar has previous/next arrows, a calendar icon that opens a month calendar to jump to a day,
-  and a gear that opens Settings.
+  and a ⋮ menu: Settings, Debug sync, About. The weekly view, Settings, Debug sync and About have the same menu
+  (without their own entry). Menus open over their ⋮ button.
 - D8. The diary is the app's first screen; there is no tab bar. Tapping the calories at the top of its summary
   (goal, exercise, food, remaining) opens the weekly view. Back returns from the weekly view and from Settings.
 - D9. Swiping sideways over the diary goes to the next or previous day; over the weekly view, to the next or

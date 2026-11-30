@@ -3,7 +3,6 @@
 Personal food and exercise diary for Android (a MyFitnessPal replacement). Offline-first, no servers.
 
 - Requirements: [docs/requirements.md](docs/requirements.md)
-- Open TODOs: [docs/todo.md](docs/todo.md)
 - Food database build: [fooddb/README.md](fooddb/README.md)
 
 ## Build

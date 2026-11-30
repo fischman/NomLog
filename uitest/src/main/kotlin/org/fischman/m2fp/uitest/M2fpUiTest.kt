@@ -513,10 +513,9 @@ class M2fpUiTest {
             scrollTo(By.text("Uitest run"))
         }
 
-        /** Opens the debug screen, from the diary or from Settings. */
-        fun debugSync(fromSettings: Boolean = false) {
-            if (!fromSettings) toSettings()
-            tapTo(By.text("⋮"), By.text("Debug sync")).tap()
+        /** Opens the debug screen from the app menu of the screen shown (the diary or Settings). */
+        fun debugSync() {
+            appMenu("Debug sync")
             waitFor(By.text("Sync log (newest sync first)"))
         }
 
@@ -555,7 +554,7 @@ class M2fpUiTest {
         // Deleted at the source: the entry stays. The log tells when the sync has seen the deletion.
         deleteOwnHealthRecords()
         run.syncNow()
-        run.debugSync(fromSettings = true)
+        run.debugSync()
         run.logged("its entry \"Uitest run\" on ${run.date} is kept")
         press(android.view.KeyEvent.KEYCODE_BACK)
         run.diary()
@@ -587,7 +586,6 @@ class M2fpUiTest {
         click(By.text("Sync last 24 hours"))
         run.logged("\"Keep mine\" was chosen for these values")
         run.logged("1 sessions, 0 changed in the diary")
-        press(android.view.KeyEvent.KEYCODE_BACK)
         run.diary()
         waitFor(By.text("250"))
         assertNull(find(differs))
@@ -617,8 +615,7 @@ class M2fpUiTest {
         }
         assertTrue(result, result.contains(done))
         launch()
-        toSettings()
-        tapTo(By.text("⋮"), By.text("Debug sync")).tap()
+        appMenu("Debug sync")
         waitFor(By.text("Data last collected by Android"))
         // The date is the one before or after the backup, should midnight fall in between.
         waitFor(
@@ -653,7 +650,7 @@ class M2fpUiTest {
         waitFor(week(sunday.minusDays(7)))
         swipe(next = true)
         waitFor(week(sunday))
-        // Back leads to the diary, and its gear to Settings.
+        // Back leads to the diary, and its menu to Settings.
         press(android.view.KeyEvent.KEYCODE_BACK)
         waitFor(By.text("Remaining"))
         toSettings()
@@ -661,7 +658,7 @@ class M2fpUiTest {
         press(android.view.KeyEvent.KEYCODE_BACK)
         tapTo(By.text("Saved meals"), By.text(Pattern.compile("No saved meals yet.*")))
         press(android.view.KeyEvent.KEYCODE_BACK)
-        tapTo(By.text("⋮"), By.text("About")).tap()
+        appMenu("About")
         waitFor(By.text("Food data"))
         waitFor(By.text(Pattern.compile(".*Open Food Facts.*ODbL.*", Pattern.DOTALL)))
     }
@@ -833,8 +830,8 @@ class M2fpUiTest {
 
     /** Picks an item from a diary section's ⋮ menu. */
     private fun menu(section: String, item: String) {
-        val header = scrollTo(By.text(section))
-        device.findObjects(By.text("⋮")).minBy { kotlin.math.abs(it.visibleBounds.centerY() - header.visibleBounds.centerY()) }.tap()
+        scrollTo(By.text(section))
+        click(By.desc("$section menu"))
         click(waitFor(By.text(item)))
     }
 
@@ -846,7 +843,13 @@ class M2fpUiTest {
 
     /** From the diary to Settings, by the gear in the top bar. */
     private fun toSettings() {
-        tapTo(By.desc("Settings"), By.text("Goals"))
+        appMenu("Settings")
+        waitFor(By.text("Goals"))
+    }
+
+    /** Picks an item from the ⋮ menu in the top bar. */
+    private fun appMenu(item: String) {
+        tapTo(By.desc("Menu"), By.text(item)).tap()
     }
 
     /** A sideways swipe over the middle of the screen: to the left for the next day or week. */

@@ -8,15 +8,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,9 +52,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import org.fischman.m2fp.MEALS
+import org.fischman.m2fp.Nav
 import org.fischman.m2fp.Nutrients
+import org.fischman.m2fp.Screen
 import org.fischman.m2fp.fmt
 import org.fischman.m2fp.fmt0
 import java.time.Instant
@@ -84,6 +92,39 @@ fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable Row
         navigationIcon = { if (onBack != null) TextButton(onClick = onBack) { Text("←", style = MaterialTheme.typography.titleLarge) } },
         actions = actions,
     )
+}
+
+/**
+ * A ⋮ button and its menu. The menu opens over the button, and its items are larger than Material's default, to be
+ * easier to hit.
+ */
+@Composable
+fun DotsMenu(description: String, items: List<Pair<String, () -> Unit>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { Icon(AppIcons.MoreVert, contentDescription = description) }
+        // The menu's top goes up by the button's height (48 dp), to the button's top.
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, offset = DpOffset(0.dp, (-48).dp)) {
+            for ((label, action) in items) {
+                DropdownMenuItem(
+                    text = { Text(label, style = MaterialTheme.typography.titleMedium) },
+                    onClick = {
+                        open = false
+                        action()
+                    },
+                    modifier = Modifier.heightIn(min = 56.dp),
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The app's menu, on the diary, week, Settings, Debug sync and About screens: those three, but not the one shown. */
+@Composable
+fun AppMenu(nav: Nav) {
+    val screens = listOf(Screen.Settings to "Settings", Screen.DebugSync to "Debug sync", Screen.About to "About")
+    DotsMenu("Menu", screens.filter { it.first != nav.current }.map { (screen, label) -> label to { nav.push(screen) } })
 }
 
 /**

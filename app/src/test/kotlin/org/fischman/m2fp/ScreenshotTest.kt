@@ -95,11 +95,12 @@ class ScreenshotTest {
         shot("5-new-food")
         rule.onNodeWithText("←").performClick()
         rule.onNodeWithText("←").performClick()
-        // The week opens from the diary's summary, Settings from its gear.
+        // The week opens from the diary's summary, Settings from its menu.
         rule.onNodeWithText("Remaining").performClick()
         shot("6-week")
         rule.onNodeWithText("←").performClick()
-        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.onNodeWithContentDescription("Menu").performClick()
+        rule.onNodeWithText("Settings").performClick()
         shot("7-settings")
     }
 }
