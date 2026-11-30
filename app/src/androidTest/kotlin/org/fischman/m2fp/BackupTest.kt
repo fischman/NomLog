@@ -11,6 +11,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.time.LocalDate
 
 /** Runs on the emulator, inside the app (see .headless-local/device-test.sh). */
@@ -92,5 +93,21 @@ class BackupTest {
         assertNull(Backup(db) { null }.write())
         assertNull(Backup(db) { null }.restoreIfNewer())
         assertEquals(emptyList<String>(), dir.list()!!.toList())
+    }
+}
+
+/** A [BackupFolder] that is a plain directory, for these tests. */
+class FileFolder(private val dir: File) : BackupFolder {
+    override val label: String get() = dir.path
+    override fun list() = (dir.listFiles() ?: throw IOException("cannot list $dir")).map {
+        BackupFolder.Entry(it.name, it.lastModified(), it.length())
+    }
+    override fun read(name: String, limit: Int) = File(dir, name).inputStream().use { it.readNBytes(limit).decodeToString() }
+    override fun write(name: String, text: String) = File(dir, name).writeText(text)
+    override fun rename(from: String, to: String) {
+        if (!File(dir, from).renameTo(File(dir, to))) throw IOException("could not rename $from")
+    }
+    override fun delete(name: String) {
+        if (!File(dir, name).delete()) throw IOException("could not delete $name")
     }
 }

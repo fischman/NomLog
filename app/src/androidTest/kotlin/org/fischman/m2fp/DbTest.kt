@@ -78,83 +78,6 @@ class DbTest {
     }
 
     @Test
-    fun upgradesAVersion1Database() {
-        // A database as version 1 created it: no fat kinds or cholesterol on foods, no limits for them on goals.
-        val cheerios = foodDb.search("cheerios").single()
-        val added =
-            Regex(
-                ", (sat_fat_pct|cholesterol_mg|sat_fat|trans_fat|poly_fat|mono_fat|cholesterol) REAL NOT NULL DEFAULT \\d+|, more TEXT NOT NULL DEFAULT ''",
-            )
-        val file = app.getDatabasePath("v1.db").also {
-            it.parentFile!!.mkdirs()
-            it.delete()
-        }
-        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
-            for (sql in UserDb.SCHEMA) old.execSQL(added.replace(sql, ""))
-            old.execSQL("INSERT INTO goal VALUES('0000-01-01', 1800, 40, 30, 30, 2000)")
-            old.execSQL(
-                "INSERT INTO food(id, name, brand, serving_desc, serving_amount, kcal, carb, fat, protein, sodium, dedupe_key) " +
-                    "VALUES(7, ?, ?, ?, 39, ?, ?, ?, ?, ?, ?)",
-                arrayOf<Any>(
-                    cheerios.name, cheerios.brand, cheerios.servingDesc,
-                    cheerios.per.kcal, cheerios.per.carb, cheerios.per.fat, cheerios.per.protein, cheerios.per.sodium, cheerios.key,
-                ),
-            )
-            old.execSQL("INSERT INTO entry(date, meal, food_id, servings) VALUES(?, 0, 7, 1)", arrayOf<Any>(day.toString()))
-            // A food copied while the food database still gave names in capitals, and a custom food typed that way.
-            val ale =
-                Food(name = "GINGER ALE", brand = "BOOTS BEVERAGES", servingDesc = "1 can", per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0))
-            for ((id, custom) in listOf(8 to 0, 9 to 1)) {
-                old.execSQL(
-                    "INSERT INTO food(id, name, brand, serving_desc, kcal, carb, fat, protein, " +
-                        "sodium, custom, last_used, dedupe_key) VALUES(?, ?, ?, ?, 140, 35, 0, 0, 40, ?, ?, ?)",
-                    arrayOf<Any>(id, ale.name, ale.brand, ale.servingDesc, custom, id, ale.key + if (custom == 1) "c" else ""),
-                )
-            }
-            // A food as version 4 renamed it, before names kept abbreviations in capitals and units lower-case.
-            val sauce = Food(name = "Bbq Sauce 12 Oz", servingDesc = "2 tbsp", per = Nutrients(60.0, 15.0, 0.0, 0.0, 300.0))
-            old.execSQL(
-                "INSERT INTO food(id, name, serving_desc, kcal, carb, fat, protein, sodium, last_used, dedupe_key) VALUES(10, ?, ?, 60, 15, 0, 0, 300, 10, ?)",
-                arrayOf<Any>(sauce.name, sauce.servingDesc, sauce.key),
-            )
-            old.version = 1
-        }
-        UserDb(app, "v1.db").use { up ->
-            assertEquals(Goal(1800.0, 40.0, 30.0, 30.0, 2000.0, 10.0, 300.0), up.goalFor(day))
-            assertEquals(0.0, up.entries(day).single().food.per.satFat, 0.0)
-            // Logging the food again from the food database fills in what the old copy lacks.
-            up.addEntry(day, 1, cheerios, 1.0)
-            assertEquals(listOf(7L, 7L), up.entries(day).map { it.food.id })
-            assertEquals(1.3 * 0.39 * 2, up.foodTotals(day, day).getValue(day).satFat, 1e-9)
-            assertEquals(3.6 * 0.39, up.entries(day).first().food.per.more.getValue(Nutrient.SUGARS), 1e-9)
-            // The copied food has the name the food database gives now, and is found as that food; the custom one is untouched.
-            assertEquals(
-                listOf("GINGER ALE" to "BOOTS BEVERAGES", "Ginger Ale" to "Boots Beverages"),
-                up.recentFoods("ginger").map { it.name to it.brand },
-            )
-            assertEquals(
-                8L,
-                up.internFood(
-                    Food(
-                        name = "Ginger Ale",
-                        brand = "Boots Beverages",
-                        servingDesc = "1 can",
-                        per = Nutrients(140.0, 35.0, 0.0, 0.0, 40.0),
-                    ),
-                ),
-            )
-        }
-        UserDb(app, "v1.db").use { up ->
-            assertEquals("BBQ Sauce 12 oz", up.recentFoods("sauce").single().name)
-            assertEquals(
-                10L,
-                up.internFood(Food(name = "BBQ Sauce 12 oz", servingDesc = "2 tbsp", per = Nutrients(60.0, 15.0, 0.0, 0.0, 300.0))),
-            )
-        }
-        app.deleteDatabase("v1.db")
-    }
-
-    @Test
     fun rejectsAFoodDatabaseOfAnOlderFormat() {
         android.database.sqlite.SQLiteDatabase.openDatabase(
             foodFile.path,
@@ -173,7 +96,8 @@ class DbTest {
     @Test
     fun readsTheFoodDatabaseInsideTheApk() {
         val shipped = FoodDb(app)
-        assertTrue(shipped.error, shipped.available)
+        assertNull(shipped.error)
+        assertTrue(shipped.available)
         assertTrue(shipped.count > 100_000)
         assertEquals(50, shipped.search("chicken").size)
         assertTrue(shipped.search("banana").any { it.name.contains("Banana", ignoreCase = true) })

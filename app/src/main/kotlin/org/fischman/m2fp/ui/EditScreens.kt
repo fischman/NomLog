@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,7 +87,7 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
                     Box {
                         OutlinedButton(onClick = { choosing = true }) {
                             Text(measure.unit)
-                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Change unit")
+                            Icon(AppIcons.ArrowDropDown, contentDescription = "Change unit")
                         }
                         DropdownMenu(choosing, { choosing = false }) {
                             for (m in measures) {

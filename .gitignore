@@ -1,8 +1,4 @@
-# fooddb: downloads and generated databases must never be committed
-tools/fooddb/**/*.sqlite*
-tools/fooddb/**/*.zip
-tools/fooddb/**/*.gz
-tools/fooddb/**/*.zst
+# fooddb: downloads and the generated database
 tools/fooddb/data/
 tools/fooddb/out/
 __pycache__/
@@ -10,5 +6,4 @@ __pycache__/
 # Android build
 .gradle/
 build/
-local.properties
 keystore/

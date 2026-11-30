@@ -1,64 +1,36 @@
-# fooddb — the app's food database
+# fooddb: the app's food database
 
-Builds the SQLite food DB (US products) that the APK ships, from Open Food Facts + USDA FoodData Central.
-`make_fixture.py` makes the small database the tests use.
+`build.py` builds the SQLite food database (US products) that the APK ships, from Open Food Facts and USDA
+FoodData Central; its docstring and comments say what goes in and how it is stored. `make_fixture.py` writes the
+small database the tests use (`app/src/test/resources/foods.sqlite`) through the same code.
 
-Stdlib Python only. Inputs are untrusted downloads: keep them outside this repo and run with `python3 -I`.
+Stdlib Python only. The inputs are untrusted downloads: run with `python3 -I`.
 
-## Reproduce
+## Files
+
+- `data/` (git-ignored): the downloads build.py reads.
+- `out/` (git-ignored): what build.py writes. `out/apk/foods.sqlite` is the database; the app build puts `out/apk`
+  into the APK's assets. `out/stats.json` counts what each step kept and dropped.
+
+build.py writes a `CACHEDIR.TAG` into both, so that backup tools can skip them.
+
+## Build
 
 ```sh
-D=/path/outside/repo/fooddb; mkdir -p $D/dl/off $D/dl/usda $D/out
-curl -L -o $D/dl/off/en.openfoodfacts.org.products.csv.gz \
+mkdir -p data/off data/usda
+curl -L -o data/off/en.openfoodfacts.org.products.csv.gz \
   https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz
 for f in FoodData_Central_branded_food_csv_2026-10-29.zip \
          FoodData_Central_foundation_food_csv_2026-10-29.zip \
          FoodData_Central_sr_legacy_food_csv_2018-04.zip \
          FoodData_Central_survey_food_csv_2024-10-31.zip; do
-  curl -L -o $D/dl/usda/$f https://fdc.nal.usda.gov/fdc-datasets/$f
+  curl -L -o data/usda/$f https://fdc.nal.usda.gov/fdc-datasets/$f
 done
-python3 -I build.py --off $D/dl/off/en.openfoodfacts.org.products.csv.gz \
-  --usda-dir $D/dl/usda --out $D/out/foods.sqlite --stats $D/out/stats.json   # ~2.5 min
+python3 -I build.py      # about 4 min; the database is about 100 MB
 ```
 
-The app's DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with FTS5 index), which the app build
-copies into the APK:
-
-```sh
-python3 -I build.py --off data/off/en.openfoodfacts.org.products.csv.gz --usda-dir data/usda \
-  --out out/foods.sqlite --stats out/stats.json --prune --index      # ~4 min, 102 MB
-```
-
-A serving of exactly 100 g/ml with no household text is cleared (treated as per-100, not a serving).
-`--prune` drops 0-kcal rows and collapses rows equal in name, brand, rounded kcal and serving
-(preferring USDA Branded, then rows with a serving); every barcode of a collapsed row still
-resolves through the `barcodes` table. Food ids are assigned in display order (foods with a serving first, then shorter names) so FTS5 matches
-come back ranked without sorting. `--index` also indexes `kcal_label` (kcal per serving,
-or per 100 g/ml when there is no serving) so a typed number matches the calorie figure shown. `data/` and `out/` are git-ignored.
-
-Without `--index`, build.py writes a raw table with REAL values.
-
-Current file names are listed at https://fdc.nal.usda.gov/download-datasets/ (build.py picks
-the lexically last zip per prefix in `--usda-dir`).
-
-## What build.py does
-
-- OFF: keeps rows whose `countries_tags` contains `en:united-states`.
-- USDA Branded: keeps `market_country` in (`United States`, `US`); per GTIN keeps the record
-  with the latest `publication_date` (then `available_date`, `fdc_id`).
-- USDA Foundation / SR Legacy / FNDDS: generic foods, no barcode; first `food_portion` row
-  (by `seq_num`) with a gram weight becomes the serving.
-- Nutrients stored per 100 g (per 100 ml for liquids where the label is per ml) — the
-  native basis of every source; per serving = value × serving_qty / 100.
-- 43 nutrients (`NUTRIENTS` in build.py, with each one's Open Food Facts column and USDA ids) are kept where the
-  source gives them, packed into one blob per food (`pack()`); values that are negative or impossibly large per
-  100 g are dropped.
-- Drops rows with no name (no ASCII letter), no energy, or energy outside 0–1000 kcal/100 g.
-  Energy fallback: kcal → Atwater specific/general (USDA Foundation) → kJ/4.184.
-- Barcodes normalised to GTIN-14 (digits only, zero-padded to 14). Codes with
-  < 7 significant digits or > 14 digits are treated as no barcode. Bad check digits are
-  counted but kept. UPC-E is not expanded (the app must expand UPC-E scans to UPC-A).
-- Cross-source dedupe by GTIN: USDA Branded wins over OFF.
+Current USDA file names are listed at https://fdc.nal.usda.gov/download-datasets/ (build.py takes the lexically last
+zip per prefix).
 
 ## Licences (as stated by the sources)
 

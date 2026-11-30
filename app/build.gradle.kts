@@ -4,27 +4,16 @@ plugins {
     id("org.jlleitschuh.gradle.ktlint")
 }
 
-// One signing key for every build type, kept outside git (keystore/ is ignored) so that rebuilding on another
-// checkout of this directory can update an installed app without uninstalling it (which would drop its data).
+// One signing key for all build types, git-ignored for privacy and security. Copy it by hand to any other checkout
+// to let its builds update an installed app.
 val keystoreFile = rootProject.file("keystore/m2fp.keystore")
 
-/**
- * Puts the food database the app ships, built by tools/fooddb (see its README), into an asset directory of its
- * own: tools/fooddb/out holds other large files too.
- */
-abstract class CopyFoodDb : DefaultTask() {
-    @get:InputFiles abstract val db: ConfigurableFileCollection
-
-    @get:OutputDirectory abstract val out: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        val f = db.singleFile
-        check(f.isFile) { "No food database at $f: build it (tools/fooddb/README.md)" }
-        f.copyTo(out.get().file(f.name).asFile, overwrite = true)
-    }
+// The food database the app ships, which tools/fooddb/build.py writes into a directory of its own.
+val foodDbAssets = rootProject.file("tools/fooddb/out/apk")
+tasks.named("preBuild") {
+    val db = foodDbAssets.resolve("foods.sqlite")
+    doFirst { check(db.isFile) { "No food database at $db: build it (tools/fooddb/README.md)" } }
 }
-val copyFoodDb = tasks.register<CopyFoodDb>("copyFoodDb") { db.from(rootProject.file("tools/fooddb/out/foods.sqlite")) }
 
 android {
     namespace = "org.fischman.m2fp"
@@ -46,7 +35,8 @@ android {
     ndkVersion = "30.0.16248370"
     externalNativeBuild { ndkBuild { path = file("src/main/jni/Android.mk") } }
 
-    // The food database ships as an asset (see CopyFoodDb), uncompressed so that FoodDb can read it in place.
+    // The food database ships as an asset, uncompressed so that FoodDb can read it in place.
+    sourceSets["main"].assets.srcDir(foodDbAssets)
     androidResources { noCompress += "sqlite" }
 
     signingConfigs {
@@ -96,8 +86,6 @@ android {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     implementation("androidx.compose.material3:material3")
-    // The calendar icon.
-    implementation("androidx.compose.material:material-icons-core:1.7.8")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.health.connect:connect-client:1.1.0")
     // Barcode scanning. The scan screen runs inside Google Play services, so the app has no camera code and needs
@@ -121,8 +109,4 @@ dependencies {
 
 configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
     exclude(group = "androidx.sqlite", module = "sqlite-bundled-android")
-}
-
-androidComponents {
-    onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyFoodDb, CopyFoodDb::out) }
 }

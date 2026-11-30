@@ -17,8 +17,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) for (sql in V2) db.execSQL(sql)
-        if (oldVersion < 3) db.execSQL(V3)
+        // No install has a database older than version 3.
         if (oldVersion < 4) renameFoods(db, ::properCase)
         // Version 5: names version 4 put in title case get the abbreviations and units properCase has learned since.
         if (oldVersion < 5) renameFoods(db) { if (plainTitleCase(it.uppercase()) == it) properCase(it.uppercase()) else it }
@@ -519,17 +518,6 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             "CREATE INDEX exercise_hc ON exercise(hc_id)",
             // kind: 'name', 'source' or 'type'.
             "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
-        )
-
-        /** Version 2 to 3: the other nutrients a food's source lists. */
-        const val V3 = "ALTER TABLE food ADD COLUMN more TEXT NOT NULL DEFAULT ''"
-
-        /** Version 1 to 2: fat kinds and cholesterol on foods, their limits on goals. */
-        val V2 = listOf("sat_fat", "trans_fat", "poly_fat", "mono_fat", "cholesterol").map {
-            "ALTER TABLE food ADD COLUMN $it REAL NOT NULL DEFAULT 0"
-        } + listOf(
-            "ALTER TABLE goal ADD COLUMN sat_fat_pct REAL NOT NULL DEFAULT 10",
-            "ALTER TABLE goal ADD COLUMN cholesterol_mg REAL NOT NULL DEFAULT 300",
         )
     }
 }

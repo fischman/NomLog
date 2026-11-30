@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.materialIcon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,11 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
 import androidx.core.content.FileProvider
 import org.fischman.m2fp.FoodJson
 import java.io.File
@@ -110,7 +104,7 @@ fun LabelPhotoButton(photos: LabelPhotos) {
     }
     DisposableEffect(Unit) { onDispose { photos.discard() } }
     IconButton(onClick = { take.launch(photos.next()) }) {
-        Icon(CameraIcon, contentDescription = "Photograph the label", tint = MaterialTheme.colorScheme.primary)
+        Icon(AppIcons.Camera, contentDescription = "Photograph the label", tint = MaterialTheme.colorScheme.primary)
     }
     if (asking) {
         AlertDialog(
@@ -148,32 +142,5 @@ fun LabelPhotoButton(photos: LabelPhotos) {
                 }) { Text("Discard") }
             },
         )
-    }
-}
-
-/** A camera: a body with a raised top and a lens. */
-private val CameraIcon: ImageVector = materialIcon(name = "m2fp.Camera") {
-    // A path has no fill unless given one; the Icon tints this black.
-    path(fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd) {
-        moveTo(9f, 3f)
-        lineTo(15f, 3f)
-        lineTo(17f, 5f)
-        lineTo(20f, 5f)
-        curveTo(21.1f, 5f, 22f, 5.9f, 22f, 7f)
-        lineTo(22f, 19f)
-        curveTo(22f, 20.1f, 21.1f, 21f, 20f, 21f)
-        lineTo(4f, 21f)
-        curveTo(2.9f, 21f, 2f, 20.1f, 2f, 19f)
-        lineTo(2f, 7f)
-        curveTo(2f, 5.9f, 2.9f, 5f, 4f, 5f)
-        lineTo(7f, 5f)
-        close()
-        // The lens, a hole.
-        moveTo(12f, 8f)
-        arcTo(5f, 5f, 0f, true, true, 11.99f, 8f)
-        close()
-        moveTo(12f, 10f)
-        arcTo(3f, 3f, 0f, true, false, 12.01f, 10f)
-        close()
     }
 }

@@ -25,5 +25,5 @@ out = sys.argv[1]
 if os.path.exists(out):
     os.remove(out)
 db = sqlite3.connect(out)
-build.write_app_db(db, ROWS, [(x['barcode'], x) for x in ROWS if x['barcode']], '')
+build.write_app_db(db, ROWS, [(x['barcode'], x) for x in ROWS if x['barcode']])
 db.close()

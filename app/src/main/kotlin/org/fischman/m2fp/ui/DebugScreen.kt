@@ -59,6 +59,7 @@ private fun androidBackupFacts(app: App): Facts {
     s.get("failed")?.let { out += "Last collection failed" to "${time(it[0])} (${it.getOrNull(1)}): ${it.drop(2).joinToString("|")}" }
     s.get("quota")?.takeIf { it.size == 3 }?.let { out += "Quota exceeded" to "${time(it[0])}: ${size(it[1])} of ${size(it[2])}" }
     out += "Last restore by Android" to (s.get("restored")?.let { time(it[0]) } ?: "none since this install")
+    s.get("unexpected")?.takeIf { it.size == 2 }?.let { out += "Unexpected key-value backup call" to "${time(it[0])}: ${it[1]}" }
     return out
 }
 

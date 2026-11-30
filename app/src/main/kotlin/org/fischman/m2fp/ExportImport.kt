@@ -7,9 +7,7 @@ import org.json.JSONObject
 
 /**
  * JSON export and import of all user data: {"format": "m2fp", "version": 3, "tables": {table: [row objects]}}.
- * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed. Version 2 added
- * columns (fat kinds, cholesterol, their limits) and version 3 one more (other nutrients); an older export
- * imports with their defaults.
+ * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed.
  */
 object ExportImport {
     const val VERSION = 3
@@ -62,7 +60,7 @@ object ExportImport {
     fun import(db: UserDb, json: String, replace: Boolean): String {
         val root = JSONObject(json)
         require(root.optString("format") == "m2fp") { "Not an m2fp export" }
-        require(root.optInt("version") <= VERSION) { "Export is from a newer m2fp (version ${root.optInt("version")})" }
+        require(root.optInt("version") == VERSION) { "Export is version ${root.optInt("version")}; this m2fp reads version $VERSION" }
         val tables = root.getJSONObject("tables")
         val d = db.raw
         val n = mutableMapOf<String, Int>()

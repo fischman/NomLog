@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +47,7 @@ import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.likelyDuplicates
 import org.fischman.m2fp.multiplierFor
 import org.fischman.m2fp.offered
+import java.time.LocalDate
 
 private val CATEGORY_NAMES = mapOf(CARDIO to "Cardio", WEIGHTS to "Weightlifting")
 
@@ -60,6 +59,9 @@ fun DiaryScreen(app: App, nav: Nav) {
     var copyMeal by remember { mutableStateOf<Int?>(null) }
     var copyCategory by remember { mutableStateOf<Int?>(null) }
     var saveMeal by remember { mutableStateOf<Int?>(null) }
+
+    // What a long press offered to delete: its name, and the deletion, which returns its undo.
+    var deleting by remember { mutableStateOf<Pair<String, () -> () -> Unit>?>(null) }
     val snack = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val pickBackupFolder = backupFolderPicker(app)
@@ -71,7 +73,9 @@ fun DiaryScreen(app: App, nav: Nav) {
     }
 
     copyMeal?.let { m ->
-        CopyToDialog("Copy ${MEALS[m]} to", withMeal = true, date = day, meal = m, onDismiss = { copyMeal = null }) { d, toMeal ->
+        CopyToDialog("Copy ${MEALS[m]} to", withMeal = true, date = LocalDate.now(), meal = m, onDismiss = {
+            copyMeal = null
+        }) { d, toMeal ->
             val n = db.copyMeal(day, m, d, toMeal)
             app.changed()
             say("Copied $n to ${MEALS[toMeal]}, ${dayLabel(d)}")
@@ -85,6 +89,9 @@ fun DiaryScreen(app: App, nav: Nav) {
             app.changed()
             say("Copied $n to ${dayLabel(d)}")
         }
+    }
+    deleting?.let { (name, delete) ->
+        ConfirmDeleteDialog(name, onDismiss = { deleting = null }) { app.deleted(name, delete()) }
     }
     saveMeal?.let { m ->
         TextPromptDialog("Save ${MEALS[m]} as a meal", "Meal name", "", { saveMeal = null }) { name ->
@@ -100,7 +107,7 @@ fun DiaryScreen(app: App, nav: Nav) {
                 TextButton(onClick = { app.day = day.minusDays(1) }) { Text("‹", style = MaterialTheme.typography.titleLarge) }
                 CalendarButton(day) { app.day = it }
                 TextButton(onClick = { app.day = day.plusDays(1) }) { Text("›", style = MaterialTheme.typography.titleLarge) }
-                IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+                IconButton(onClick = { nav.push(Screen.Settings) }) { Icon(AppIcons.Settings, contentDescription = "Settings") }
             })
         },
         snackbarHost = { SnackbarHost(snack) },
@@ -163,6 +170,7 @@ fun DiaryScreen(app: App, nav: Nav) {
                             e.food.name,
                             listOf(e.food.brand, e.quantityText).filter { it.isNotEmpty() }.joinToString(" · "),
                             fmt0(e.nutrients.kcal),
+                            onLongClick = { deleting = e.food.name to { db.deleteEntry(e.id) } },
                         ) { nav.push(Screen.Quantity(e.food, e.servings, e.unit, e.id, day, m)) }
                     }
                     item(key = "add$m") {
@@ -206,6 +214,7 @@ fun DiaryScreen(app: App, nav: Nav) {
                             ).joinToString(" · "),
                             fmt0(e.kcal * f),
                             warning = warning,
+                            onLongClick = { deleting = e.name to { db.deleteExercise(e) } },
                         ) { nav.push(Screen.ExerciseEdit(e)) }
                     }
                     if (c == CARDIO) {

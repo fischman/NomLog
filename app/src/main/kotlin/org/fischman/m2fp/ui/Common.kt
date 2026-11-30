@@ -5,6 +5,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,9 +14,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -161,7 +159,7 @@ fun CalendarButton(day: LocalDate, onPick: (LocalDate) -> Unit) {
     if (picking) DayPickerDialog(day, { picking = false }, onPick)
     IconButton(onClick = { picking = true }) {
         Icon(
-            Icons.Filled.DateRange,
+            AppIcons.DateRange,
             contentDescription = "Pick a date",
             tint = MaterialTheme.colorScheme.primary,
         )
@@ -186,10 +184,16 @@ fun ListRow(
     trailing: String = "",
     warning: String? = null,
     onAdd: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    val clicks = if (onClick == null && onLongClick == null) {
+        Modifier
+    } else {
+        Modifier.combinedClickable(onLongClick = onLongClick) { onClick?.invoke() }
+    }
     Row(
-        Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        Modifier.fillMaxWidth().then(clicks)
             .padding(start = 16.dp, end = if (onAdd != null) 4.dp else 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -227,7 +231,7 @@ fun DaySlide(day: LocalDate, modifier: Modifier = Modifier, content: @Composable
 /** A circled +: adds the row's item as the row shows it, without asking for an amount. */
 @Composable
 fun QuickAddButton(onAdd: () -> Unit) {
-    IconButton(onClick = onAdd) { Icon(Icons.Filled.AddCircle, contentDescription = "Quick add", tint = MaterialTheme.colorScheme.primary) }
+    IconButton(onClick = onAdd) { Icon(AppIcons.AddCircle, contentDescription = "Quick add", tint = MaterialTheme.colorScheme.primary) }
 }
 
 /** Returns a function that opens the system's folder picker, at Documents, for the backup folder. */
@@ -265,6 +269,22 @@ fun DayPickerDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDat
     ) {
         DatePicker(state)
     }
+}
+
+/** Asks whether to delete [what]; [onDelete] runs if the user confirms. */
+@Composable
+fun ConfirmDeleteDialog(what: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete $what?") },
+        confirmButton = {
+            TextButton(onClick = {
+                onDelete()
+                onDismiss()
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** Picks a target day (and, if [withMeal], a meal) for "copy to". */

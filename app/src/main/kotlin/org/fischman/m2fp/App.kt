@@ -47,9 +47,12 @@ class App : Application() {
         checkBackup()
     }
 
-    /** Call after every change to user data. */
+    /**
+     * Call after every change to user data. The stamp only goes up, even if the clock is set back, so that a later
+     * change always has a later stamp than the backup file written before it (see [Backup.restoreIfNewer]).
+     */
     fun changed() {
-        userDb.modified = System.currentTimeMillis()
+        userDb.modified = maxOf(System.currentTimeMillis(), userDb.modified + 1)
         dataVersion.intValue++
     }
 

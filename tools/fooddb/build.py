@@ -1,23 +1,42 @@
 #!/usr/bin/env python3
-"""Build a prototype offline food SQLite DB from Open Food Facts (US) + USDA FoodData Central.
+"""Builds the app's food database from Open Food Facts (US) + USDA FoodData Central.
 
 Stdlib only. Run with `python3 -I` (inputs are untrusted downloads).
 
-  python3 -I build.py --off OFF.csv.gz --usda-dir DIR --out foods.sqlite [--stats stats.json]
+  python3 -I build.py
 
-USDA zips expected in DIR (names matched by prefix, latest wins):
-  FoodData_Central_branded_food_csv_*.zip, FoodData_Central_foundation_food_csv_*.zip,
-  FoodData_Central_sr_legacy_food_csv_*.zip, FoodData_Central_survey_food_csv_*.zip
+Reads data/off/en.openfoodfacts.org.products.csv.gz and the USDA zips in data/usda (names matched by prefix,
+latest wins): FoodData_Central_branded_food_csv_*.zip, FoodData_Central_foundation_food_csv_*.zip,
+FoodData_Central_sr_legacy_food_csv_*.zip, FoodData_Central_survey_food_csv_*.zip.
+Writes out/apk/foods.sqlite (the app build puts out/apk into the APK's assets) and out/stats.json.
 
 Nutrients are stored per 100 g (or per 100 ml for liquids, as labelled) because all
 four sources publish them on that basis; per-serving = value * serving_qty / 100.
+
+What goes in:
+- OFF: rows whose countries_tags contains en:united-states.
+- USDA Branded: market_country United States or US; per GTIN the record with the latest publication_date (then
+  available_date, fdc_id). Branded wins over OFF for a GTIN both have.
+- USDA Foundation / SR Legacy / FNDDS: generic foods, no barcode; the first food_portion row (by seq_num) with a
+  gram weight becomes the serving.
+- Rows with no name (no ASCII letter), no energy, energy outside 0-1000 kcal/100 g, or 0 kcal are dropped. Energy
+  fallback: kcal, then Atwater specific/general (USDA Foundation), then kJ / 4.184.
+- A serving of exactly 100 g/ml with no household text is cleared (the per-100 basis, not a serving).
+- Rows equal in name, brand, rounded kcal and serving collapse into one (preferring USDA Branded, then rows with a
+  serving); every barcode of a collapsed row still resolves through the barcodes table.
+- Barcodes are normalised to GTIN-14 (digits only, zero-padded). Codes with < 7 significant digits or > 14 digits
+  count as no barcode. Bad check digits are counted but kept. UPC-E is not expanded (the app expands UPC-E scans).
 """
 import argparse, array, collections, csv, glob, gzip, io, json, os, re, sqlite3, sys, time, zipfile
 
 csv.field_size_limit(1 << 30)
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+# The sources, as numbers in rows (for preferring one over another) and as names in stats.json.
 SRC = {1: 'off', 2: 'usda_branded', 3: 'usda_foundation', 4: 'usda_sr_legacy', 5: 'usda_fndds'}
-# USDA nutrient ids
+# USDA FoodData Central nutrient ids: the id column of nutrient.csv in each USDA zip (which also has the names, e.g.
+# 1008 "Energy" in KCAL), as food_nutrient.csv refers to them. Each zip's "Download API Field Descriptions.xlsx"
+# describes the files.
 N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ = 1008, 2048, 2047, 1062
 N_PROT, N_FAT, N_CARB, N_NA = 1003, 1004, 1005, 1093
 N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL = 1258, 1257, 1292, 1293, 1253
@@ -78,7 +97,9 @@ NUTRIENTS = [
 FIELD = {'kcal': 'kcal', 'protein': 'protein', 'carb': 'carb', 'fat': 'fat', 'sodium': 'sodium_mg', 'sat_fat': 'sat',
          'trans_fat': 'trans', 'mono_fat': 'mono', 'poly_fat': 'poly', 'cholesterol': 'chol_mg'}
 MORE = [n for n in NUTRIENTS if n[0] not in FIELD]
-# A value above this per 100 g/ml cannot be right.
+# 100 g of food cannot hold more than 100 g (= 100,000 mg = 100,000,000 µg) of one nutrient, so a value above this
+# per 100 g is an error in the source, and is dropped. Per 100 ml the same limit applies, which can drop a true value
+# of a liquid denser than water: honey (about 1.4 g/ml) has more than 100 g of sugars per 100 ml.
 UNIT_MAX = {'g': 100, 'mg': 100000, 'µg': 100000000}
 WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA,
         N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL, N_MONO_NLEA, N_POLY_NLEA} | {i for n in MORE for i, _ in n[6]}
@@ -501,27 +522,10 @@ def load_generic(path, data_type, src, by_nbr=False):
 
 
 # ---------------------------------------------------------------- merge + write
-SCHEMA = """
-CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-CREATE TABLE foods(
-  id INTEGER PRIMARY KEY,
-  barcode TEXT,            -- GTIN-14, zero padded; NULL for generic foods
-  name TEXT NOT NULL,
-  brand TEXT,
-  serving_qty REAL,        -- amount of serving_unit
-  serving_unit TEXT,       -- 'g' or 'ml'
-  serving_text TEXT,       -- household serving, free text
-  kcal REAL,               -- per 100 g/ml
-  carb_g REAL, fat_g REAL, protein_g REAL, sodium_mg REAL,
-  source INTEGER NOT NULL REFERENCES sources(id),
-  source_id TEXT NOT NULL
-);
-"""
 
 
-# Compact schema shipped to the phone (--index). Source record ids stay on the build machine.
+# The schema of the database the app ships. Which source a food came from stays on the build machine.
 APP_SCHEMA = """
-CREATE TABLE sources(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE brands(id INTEGER PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE foods(
   id INTEGER PRIMARY KEY,
@@ -530,8 +534,7 @@ CREATE TABLE foods(
   serving_qty INTEGER,     -- tenths of serving_unit; NULL = no serving, values are per 100 g/ml only
   serving_unit INTEGER,    -- 0 = g, 1 = ml
   serving_text TEXT,       -- household serving, free text; NULL if it only repeats serving_qty
-  nutrients BLOB NOT NULL, -- per 100 g/ml, packed: see pack()
-  source INTEGER NOT NULL REFERENCES sources(id)
+  nutrients BLOB NOT NULL  -- per 100 g/ml, packed: see pack()
 );
 -- The nutrients in a foods.nutrients blob: id is the bit and position there; a stored integer is value * scale.
 CREATE TABLE nutrients(id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, scale INTEGER NOT NULL);
@@ -540,19 +543,18 @@ CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFE
 -- the kcal figure shown: per serving if there is one, else per 100 g/ml. detail='none' stores no positions or
 -- columns: the app's queries are all-words-must-match, with no phrases or column filters. Food ids are assigned
 -- in display-rank order (see write_app_db), so "MATCH ? ORDER BY rowid LIMIT n" returns the best n without sorting.
-CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none',%s
+CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none',
   tokenize='unicode61 remove_diacritics 2');
 """
 SERVING_REPEATS_QTY = re.compile(r'(?i)\s*(\d+(\.\d+)?)\s*(g|gr|grm|gram|grams|ml|mlt)\.?\s*')
 
 
-def write_app_db(db, rows, bc_rows, prefix):
+def write_app_db(db, rows, bc_rows):
     tenths = lambda v: None if v is None else int(round(v * 10))
-    db.executescript(APP_SCHEMA % (" prefix='%s'," % prefix.replace(',', ' ') if prefix else ''))
+    db.executescript(APP_SCHEMA)
     # display rank: foods with a serving first, then shorter name + brand
     rows.sort(key=lambda r: (r['serving_qty'] is None, len(r['name']) + len(r['brand'] or ''), r['name'].lower(),
                              r['source'], r['source_id']))
-    db.executemany('INSERT INTO sources VALUES(?,?)', SRC.items())
     # most common brands get the smallest ids
     brands = {b: i for i, (b, _) in enumerate(
         collections.Counter(r['brand'] for r in rows if r['brand']).most_common(), 1)}
@@ -565,12 +567,12 @@ def write_app_db(db, rows, bc_rows, prefix):
             if m and abs(float(m.group(1)) - sq) < 0.05:
                 st = None
         return (i, r['name'], brands.get(r['brand']), tenths(sq),
-                None if r['serving_unit'] is None else int(r['serving_unit'] == 'ml'), st, pack(r), r['source'])
+                None if r['serving_unit'] is None else int(r['serving_unit'] == 'ml'), st, pack(r))
     ids = {}
     for i, r in enumerate(rows, 1):
         ids[id(r)] = i
     db.executemany('INSERT INTO nutrients VALUES(?,?,?,?,?)', ((i, n[0], n[1], n[2], n[3]) for i, n in enumerate(NUTRIENTS)))
-    db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
+    db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
     db.executemany('INSERT INTO barcodes VALUES(?,?)', sorted((int(bc), ids[id(r)]) for bc, r in bc_rows))
     # kcal_label: kcal per serving, or per 100 g/ml without one, rounded as the app shows it.
     def label(r):
@@ -591,26 +593,20 @@ def kcal_disagree(a, b):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--off', required=True)
-    ap.add_argument('--usda-dir', required=True)
-    ap.add_argument('--out', required=True)
-    ap.add_argument('--stats')
-    ap.add_argument('--prune', action='store_true',
-                    help='drop 0-kcal rows; collapse rows equal in name, brand, rounded kcal and serving')
-    ap.add_argument('--fts-prefix', default='',
-                    help='FTS5 prefix index lengths, e.g. 1,2 (with --index); faster 1-2 letter queries, larger index')
-    ap.add_argument('--index', action='store_true',
-                    help='write the compact app schema (APP_SCHEMA) with barcodes table and FTS5 index')
-    a = ap.parse_args()
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     t0 = time.time()
+    data, out = os.path.join(HERE, 'data'), os.path.join(HERE, 'out')
+    os.makedirs(os.path.join(out, 'apk'), exist_ok=True)
+    for d in (data, out):
+        cachedir_tag(d)
+    usda = os.path.join(data, 'usda')
 
-    off, off_nobc = load_off(a.off)
-    br, br_nobc = load_branded(find_zip(a.usda_dir, 'FoodData_Central_branded_food_csv_'))
+    off, off_nobc = load_off(os.path.join(data, 'off', 'en.openfoodfacts.org.products.csv.gz'))
+    br, br_nobc = load_branded(find_zip(usda, 'FoodData_Central_branded_food_csv_'))
     gen = []
-    gen += load_generic(find_zip(a.usda_dir, 'FoodData_Central_foundation_food_csv_'), 'foundation_food', 3)
-    gen += load_generic(find_zip(a.usda_dir, 'FoodData_Central_sr_legacy_food_csv_'), 'sr_legacy_food', 4)
-    gen += load_generic(find_zip(a.usda_dir, 'FoodData_Central_survey_food_csv_'), 'survey_fndds_food', 5, by_nbr=True)
+    gen += load_generic(find_zip(usda, 'FoodData_Central_foundation_food_csv_'), 'foundation_food', 3)
+    gen += load_generic(find_zip(usda, 'FoodData_Central_sr_legacy_food_csv_'), 'sr_legacy_food', 4)
+    gen += load_generic(find_zip(usda, 'FoodData_Central_survey_food_csv_'), 'survey_fndds_food', 5, by_nbr=True)
 
     # cross-source dedupe by GTIN: USDA Branded wins
     ov = set(off) & set(br)
@@ -683,48 +679,52 @@ def main():
 
     # barcode -> row; survives pruning so every barcode of a collapsed duplicate still resolves
     bc_rows = [(r['barcode'], r) for r in rows if r['barcode']]
-    if a.prune:
-        pr = collections.Counter()
-        pr['rows_in'] = len(rows)
-        rows = [r for r in rows if r['kcal'] != 0]
-        pr['dropped_kcal_zero'] = pr['rows_in'] - len(rows)
-        # keep order of preference: USDA Branded, then generic USDA, then OFF; rows with a serving first
-        rows.sort(key=lambda r: (r['source'] == 1, r['serving_qty'] is None, r['source'], r['source_id']))
-        keep = {}
-        for r in rows:
-            k = (r['name'].lower(), (r['brand'] or '').lower(), round(r['kcal']), r['serving_qty'], r['serving_unit'])
-            w = keep.setdefault(k, r)
-            if w is not r:
-                r['dup_of'] = w
-        pr['dropped_duplicates'] = len(rows) - len(keep)
-        rows = list(keep.values())
-        pr['rows_out'] = len(rows)
-        bc_rows = [(bc, r.get('dup_of', r)) for bc, r in bc_rows if r['kcal'] != 0]
-        pr['barcodes_out'] = len(bc_rows)
-        stats['prune'] = dict(pr)
-        log('prune', dict(pr))
+    # prune: drop 0-kcal rows; collapse rows equal in name, brand, rounded kcal and serving
+    pr = collections.Counter()
+    pr['rows_in'] = len(rows)
+    rows = [r for r in rows if r['kcal'] != 0]
+    pr['dropped_kcal_zero'] = pr['rows_in'] - len(rows)
+    # keep order of preference: USDA Branded, then generic USDA, then OFF; rows with a serving first
+    rows.sort(key=lambda r: (r['source'] == 1, r['serving_qty'] is None, r['source'], r['source_id']))
+    keep = {}
+    for r in rows:
+        k = (r['name'].lower(), (r['brand'] or '').lower(), round(r['kcal']), r['serving_qty'], r['serving_unit'])
+        w = keep.setdefault(k, r)
+        if w is not r:
+            r['dup_of'] = w
+    pr['dropped_duplicates'] = len(rows) - len(keep)
+    rows = list(keep.values())
+    pr['rows_out'] = len(rows)
+    bc_rows = [(bc, r.get('dup_of', r)) for bc, r in bc_rows if r['kcal'] != 0]
+    pr['barcodes_out'] = len(bc_rows)
+    stats['prune'] = dict(pr)
+    log('prune', dict(pr))
 
-    if os.path.exists(a.out):
-        os.remove(a.out)
-    db = sqlite3.connect(a.out)
+    db_path = os.path.join(out, 'apk', 'foods.sqlite')
+    if os.path.exists(db_path):
+        os.remove(db_path)
+    db = sqlite3.connect(db_path)
     rows.sort(key=lambda r: (r['source'], r['barcode'] or '', r['source_id']))
-    if a.index:
-        write_app_db(db, rows, bc_rows, a.fts_prefix)
-    else:
-        db.executescript(SCHEMA)
-        db.executemany('INSERT INTO sources VALUES(?,?)', SRC.items())
-        db.executemany('INSERT INTO foods(barcode,name,brand,serving_qty,serving_unit,serving_text,kcal,carb_g,'
-                       'fat_g,protein_g,sodium_mg,source,source_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                       ((r['barcode'], r['name'], r['brand'], r['serving_qty'], r['serving_unit'], r['serving_text'],
-                         r['kcal'], r['carb'], r['fat'], r['protein'], r['sodium_mg'], r['source'], r['source_id'])
-                        for r in rows))
-        db.commit()
+    write_app_db(db, rows, bc_rows)
     db.close()
     stats['build_seconds'] = round(time.time() - t0, 1)
-    if a.stats:
-        with open(a.stats, 'w') as f:
-            json.dump(stats, f, indent=1)
-    log('done', a.out, stats['build_seconds'], 's')
+    with open(os.path.join(out, 'stats.json'), 'w') as f:
+        json.dump(stats, f, indent=1)
+    log('done', db_path, stats['build_seconds'], 's')
+
+
+def cachedir_tag(d):
+    """Marks d as a cache directory (http://www.brynosaurus.com/cachedir/), so that backup tools can skip it."""
+    if os.path.isdir(d):
+        with open(os.path.join(d, 'CACHEDIR.TAG'), 'w') as f:
+            f.write(CACHEDIR_TAG)
+
+
+CACHEDIR_TAG = """Signature: 8a477f597d28d172789f06886806bc55
+# This file is a cache directory tag created by m2fp/tools/fooddb/build.py
+# For information about cache directory tags, see:
+#       http://www.brynosaurus.com/cachedir/
+"""
 
 
 if __name__ == '__main__':

@@ -41,41 +41,12 @@ import java.util.regex.Pattern
  * foods, saved meals, copying, exercise, goals, the weekly view, Health Connect sync, and export/import.
  *
  * Every test starts from cleared app data, so they run in any order (see ShuffledOrder).
- * The food database must be staged on the device first: .headless-local/ui-test.sh does that.
  */
 @RunWith(ShuffledOrder::class)
 class M2fpUiTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)
     private val today = LocalDate.now()
-
-    /**
-     * What the helpers had to do a second time during this test: the app started again. They go on so that the test shows whether a retry was all it took, but a test that needed
-     * one fails: see [failOnRetry].
-     */
-    private val retries = mutableListOf<String>()
-
-    private fun retried(what: String) {
-        Log.w(TAG, "RETRY: $what")
-        retries += what
-    }
-
-    /** Fails a test that passed only with retries, and names the retries of one that failed anyway. */
-    @get:Rule(order = 1)
-    val failOnRetry = org.junit.rules.TestRule { base, _ ->
-        object : org.junit.runners.model.Statement() {
-            override fun evaluate() {
-                retries.clear()
-                try {
-                    base.evaluate()
-                } catch (e: Throwable) {
-                    if (retries.isNotEmpty()) throw AssertionError("Failed after retries (${retries.joinToString("; ")}): $e", e)
-                    throw e
-                }
-                if (retries.isNotEmpty()) throw AssertionError("Passed, but only with retries: " + retries.joinToString("; "))
-            }
-        }
-    }
 
     /** On failure, logs what was on screen; Gradle keeps each test's logcat. */
     @get:Rule(order = 0)
@@ -164,6 +135,30 @@ class M2fpUiTest {
         click(By.text("Undo"))
         waitFor(By.text(name))
         waitGone(By.text("−0"))
+    }
+
+    /** Long-pressing a diary entry offers to delete it; the deletion can be undone. */
+    @Test
+    fun longPressDeletesAnEntry() {
+        start()
+        addFoodTo("Breakfast")
+        val cheerios = By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))
+        field(0).text = "cheerios"
+        val name = waitFor(cheerios).text
+        tapTo(By.text(name), By.text("Add to Breakfast"))
+        click(By.text("Save"))
+        waitFor(By.text("Remaining"))
+
+        waitFor(By.text(name)).longClick()
+        waitFor(By.text("Delete $name?"))
+        // Cancel leaves it.
+        click(By.text("Cancel"))
+        waitGone(By.text("Delete $name?"))
+        waitFor(By.text(name)).longClick()
+        click(By.text("Delete"))
+        waitGone(By.text(name))
+        click(By.text("Undo"))
+        waitFor(By.text(name))
     }
 
     /** A custom food is created and logged; the meal is saved and logged again as a saved meal. */
@@ -698,7 +693,7 @@ class M2fpUiTest {
         // What Export writes (ExportImport.kt), reduced to one exercise.
         writeDownload(
             "m2fp-to-import.json",
-            """{"format": "m2fp", "version": 2, "tables": {"exercise": [
+            """{"format": "m2fp", "version": 3, "tables": {"exercise": [
             {"date": "$today", "name": "Imported walk", "minutes": 30, "kcal": 123}]}}""",
         )
         start()
@@ -797,27 +792,21 @@ class M2fpUiTest {
         // process of the app alive at that moment, including one just started for this test. So wait it out.
         if (cleared) waitUntil("m2fp's old task removed") { !shell("dumpsys activity activities").contains(OLD_TASK) }
         cleared = false
-        repeat(3) {
-            // Not `am start -W`: if the start fails it blocks for 10 s.
-            shell("am start -n $APP/.MainActivity")
-            val started = System.nanoTime()
-            val up = poll(20_000) {
-                if (device.findObject(By.text("Remaining")) != null) {
-                    true
-                } else if (System.nanoTime() - started > 1_000_000_000 && shell("pidof $APP").isBlank()) {
-                    false
-                } else {
-                    null
-                }
-            } ?: throw AssertionError("m2fp did not start\n" + screenText().joinToString("\n"))
-            if (up) {
-                // The home screen may still be closing behind the app's first frame.
-                waitLeft(device.launcherPackageName)
-                return
+        // Not `am start -W`: if the start fails it blocks for 10 s.
+        shell("am start -n $APP/.MainActivity")
+        val started = System.nanoTime()
+        val up = poll(20_000) {
+            if (device.findObject(By.text("Remaining")) != null) {
+                true
+            } else if (System.nanoTime() - started > 1_000_000_000 && shell("pidof $APP").isBlank()) {
+                false
+            } else {
+                null
             }
-            retried("m2fp's process died as it started; started it again")
-        }
-        throw AssertionError("m2fp could not be started")
+        } ?: throw AssertionError("m2fp did not start\n" + screenText().joinToString("\n"))
+        if (!up) throw AssertionError("m2fp's process died as it started")
+        // The home screen may still be closing behind the app's first frame.
+        waitLeft(device.launcherPackageName)
     }
 
     /** Opens the food search for a meal of the day shown. */

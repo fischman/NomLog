@@ -48,5 +48,4 @@ installed app, and `build-and-deploy.sh` then uninstalls first, which deletes th
 ## Food database
 
 The APK contains the food database, stored uncompressed and read in place (`FoodDb`, `ApkVfs`,
-`app/src/main/jni`). Building the app needs it: build it first (`tools/fooddb/README.md`); the build takes
-`tools/fooddb/out/foods.sqlite`.
+`app/src/main/jni`). Building the app needs it: build it first (`tools/fooddb/README.md`).
