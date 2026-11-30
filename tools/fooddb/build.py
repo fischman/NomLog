@@ -536,18 +536,19 @@ CREATE TABLE foods(
 -- The nutrients in a foods.nutrients blob: id is the bit and position there; a stored integer is value * scale.
 CREATE TABLE nutrients(id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, scale INTEGER NOT NULL);
 CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFERENCES foods(id));  -- GTIN as a number
--- Android's SQLite has FTS3/4 but not FTS5. Contentless FTS4; kcal_label (3rd column) is the kcal figure shown:
--- per serving if there is one, else per 100 g/ml. Food ids are assigned in display-rank order (see write_app_db),
--- so "MATCH ? ORDER BY docid LIMIT n" returns the best n without sorting.
-CREATE VIRTUAL TABLE foods_fts USING fts4(name, brand, kcal_label, content="", matchinfo=fts3,%s
-  tokenize=unicode61 "remove_diacritics=2");
+-- Contentless FTS5 (the app's bundled SQLite has it; Android's own has only FTS3/4); kcal_label (3rd column) is
+-- the kcal figure shown: per serving if there is one, else per 100 g/ml. detail='none' stores no positions or
+-- columns: the app's queries are all-words-must-match, with no phrases or column filters. Food ids are assigned
+-- in display-rank order (see write_app_db), so "MATCH ? ORDER BY rowid LIMIT n" returns the best n without sorting.
+CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none',%s
+  tokenize='unicode61 remove_diacritics 2');
 """
 SERVING_REPEATS_QTY = re.compile(r'(?i)\s*(\d+(\.\d+)?)\s*(g|gr|grm|gram|grams|ml|mlt)\.?\s*')
 
 
 def write_app_db(db, rows, bc_rows, prefix):
     tenths = lambda v: None if v is None else int(round(v * 10))
-    db.executescript(APP_SCHEMA % (' prefix="%s",' % prefix if prefix else ''))
+    db.executescript(APP_SCHEMA % (" prefix='%s'," % prefix.replace(',', ' ') if prefix else ''))
     # display rank: foods with a serving first, then shorter name + brand
     rows.sort(key=lambda r: (r['serving_qty'] is None, len(r['name']) + len(r['brand'] or ''), r['name'].lower(),
                              r['source'], r['source_id']))
@@ -576,7 +577,7 @@ def write_app_db(db, rows, bc_rows, prefix):
         sq = r['serving_qty']
         return (tenths(r['kcal']) * (1000 if sq is None else tenths(sq)) + 5000) // 10000
     log('foods written')
-    db.executemany('INSERT INTO foods_fts(docid, name, brand, kcal_label) VALUES(?,?,?,?)',
+    db.executemany('INSERT INTO foods_fts(rowid, name, brand, kcal_label) VALUES(?,?,?,?)',
                    ((ids[id(r)], r['name'], r['brand'], label(r)) for r in rows))
     log('fts written')
     db.execute("INSERT INTO foods_fts(foods_fts) VALUES('optimize')")
@@ -598,9 +599,9 @@ def main():
     ap.add_argument('--prune', action='store_true',
                     help='drop 0-kcal rows; collapse rows equal in name, brand, rounded kcal and serving')
     ap.add_argument('--fts-prefix', default='',
-                    help='FTS4 prefix index lengths, e.g. 1,2 (with --index); faster 1-2 letter queries, +40 MB')
+                    help='FTS5 prefix index lengths, e.g. 1,2 (with --index); faster 1-2 letter queries, larger index')
     ap.add_argument('--index', action='store_true',
-                    help='write the compact app schema (APP_SCHEMA) with barcodes table and FTS4 index')
+                    help='write the compact app schema (APP_SCHEMA) with barcodes table and FTS5 index')
     a = ap.parse_args()
     t0 = time.time()
 

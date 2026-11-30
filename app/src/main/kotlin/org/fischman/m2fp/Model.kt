@@ -421,7 +421,7 @@ private fun titleCase(s: String, plain: Boolean): String {
 /** Search words: letters and digits only, lower-cased (so FTS operators such as OR cannot be typed). */
 fun searchWords(query: String): List<String> = Regex("[\\p{L}\\p{N}]+").findAll(query.lowercase()).map { it.value }.toList()
 
-/** FTS4 query: every word must match; numbers match exactly, other words as prefixes. */
+/** FTS5 query: every word must match; numbers match exactly, other words as prefixes. */
 fun ftsQuery(query: String): String? =
     searchWords(query).takeIf { it.isNotEmpty() }?.joinToString(" ") { if (it.all(Char::isDigit)) it else "$it*" }
 

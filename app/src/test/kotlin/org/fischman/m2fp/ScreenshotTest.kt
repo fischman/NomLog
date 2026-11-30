@@ -55,7 +55,7 @@ class ScreenshotTest {
     private fun screens() {
         val fixture = File(app.cacheDir, FoodDb.NAME)
         fixture.outputStream().use { out -> javaClass.getResourceAsStream("/foods.sqlite")!!.use { it.copyTo(out) } }
-        app.foodDb = FoodDb(app, fixture, androidx.sqlite.driver.AndroidSQLiteDriver())
+        app.foodDb = FoodDb(app, fixture)
         val today = LocalDate.now()
         val db = app.userDb
         fun food(q: String) = app.foodDb.search(q).first()

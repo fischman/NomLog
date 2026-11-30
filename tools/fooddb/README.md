@@ -1,11 +1,9 @@
 # fooddb — the app's food database
 
 Builds the SQLite food DB (US products) that the APK ships, from Open Food Facts + USDA FoodData Central.
-`measure.py` measures size/speed of schema variants (the original size experiment); `make_fixture.py` makes the
-small database the tests use.
+`make_fixture.py` makes the small database the tests use.
 
-Stdlib Python only; `measure.py` also calls the `gzip` and `zstd` binaries. Inputs are untrusted downloads: keep them outside this repo
-and run with `python3 -I`.
+Stdlib Python only. Inputs are untrusted downloads: keep them outside this repo and run with `python3 -I`.
 
 ## Reproduce
 
@@ -21,27 +19,24 @@ for f in FoodData_Central_branded_food_csv_2026-10-29.zip \
 done
 python3 -I build.py --off $D/dl/off/en.openfoodfacts.org.products.csv.gz \
   --usda-dir $D/dl/usda --out $D/out/foods.sqlite --stats $D/out/stats.json   # ~2.5 min
-python3 -I measure.py --base $D/out/foods.sqlite --outdir $D/out/variants \
-  > $D/out/measure.json                                                        # ~20 min
 ```
 
-The app's DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with FTS4 index), which the app build
+The app's DB (pruned, compact schema — see `APP_SCHEMA` in build.py — with FTS5 index), which the app build
 copies into the APK:
 
 ```sh
 python3 -I build.py --off data/off/en.openfoodfacts.org.products.csv.gz --usda-dir data/usda \
-  --out out/foods.sqlite --stats out/stats.json --prune --index      # ~3.5 min, 111 MB
+  --out out/foods.sqlite --stats out/stats.json --prune --index      # ~4 min, 102 MB
 ```
 
 A serving of exactly 100 g/ml with no household text is cleared (treated as per-100, not a serving).
 `--prune` drops 0-kcal rows and collapses rows equal in name, brand, rounded kcal and serving
 (preferring USDA Branded, then rows with a serving); every barcode of a collapsed row still
-resolves through the `barcodes` table. Food ids are assigned in display order (foods with a serving first, then shorter names) so FTS4 matches
+resolves through the `barcodes` table. Food ids are assigned in display order (foods with a serving first, then shorter names) so FTS5 matches
 come back ranked without sorting. `--index` also indexes `kcal_label` (kcal per serving,
 or per 100 g/ml when there is no serving) so a typed number matches the calorie figure shown. `data/` and `out/` are git-ignored.
 
-Without `--index`, build.py writes the raw REAL-valued table that `measure.py` (the original
-size experiment) reads.
+Without `--index`, build.py writes a raw table with REAL values.
 
 Current file names are listed at https://fdc.nal.usda.gov/download-datasets/ (build.py picks
 the lexically last zip per prefix in `--usda-dir`).

@@ -109,7 +109,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F8. Text search finds a food. The search screen has a search box on top and a result list below it; the box
   filters the list as the user types.
 - F9. Search draws from the full database (plus custom foods and saved meals), case-insensitive, using SQLite
-  FTS4 word/prefix matching: each typed word is a prefix that must match a word in the name or brand.
+  FTS5 word/prefix matching: each typed word is a prefix that must match a word in the name or brand.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. Recency orders the results: foods the user logged most recently come first. Matches never logged follow

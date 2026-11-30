@@ -110,12 +110,17 @@ dependencies {
     // Robolectric renders the screenshots (ScreenshotTest); the tests proper do not use it.
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
-    // Robolectric cannot load the bundled SQLite's Android library; ScreenshotTest reads its fixture with this.
-    testImplementation("androidx.sqlite:sqlite-framework:2.7.1")
+    // Robolectric cannot load the bundled SQLite's Android library, and its own SQLite has no FTS5: the unit tests
+    // use the same SQLite built for the desktop JVM.
+    testImplementation("androidx.sqlite:sqlite-bundled-jvm:2.7.1")
 
     // Database and backup tests, run inside the app on the emulator.
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
+}
+
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "androidx.sqlite", module = "sqlite-bundled-android")
 }
 
 androidComponents {

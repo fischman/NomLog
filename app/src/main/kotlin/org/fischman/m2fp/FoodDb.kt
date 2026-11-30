@@ -2,7 +2,6 @@ package org.fischman.m2fp
 
 import android.content.Context
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.driver.bundled.SQLITE_OPEN_READONLY
@@ -17,9 +16,8 @@ import java.io.File
  */
 class FoodDb(
     private val context: Context,
-    /** For tests: a database file to use instead of the APK's, and the SQLite to read it with. */
+    /** For tests: a database file to use instead of the APK's. */
     private val file: File? = null,
-    private val fileDriver: SQLiteDriver = BundledSQLiteDriver(),
 ) {
     private var db: SQLiteConnection? = null
     var error: String? = null
@@ -45,7 +43,7 @@ class FoodDb(
         val what = file?.path ?: "in the app"
         try {
             val d = if (file != null) {
-                fileDriver.open(file.path)
+                BundledSQLiteDriver().open(file.path)
             } else {
                 val afd = try {
                     context.assets.openFd(NAME)
@@ -67,7 +65,7 @@ class FoodDb(
                     it.step()
                     it.getLong(0)
                 }
-                d.prepare("SELECT docid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1").use { it.step() }
+                d.prepare("SELECT rowid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1").use { it.step() }
                 val hasNutrients = d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'nutrients'").use { it.step() }
                 if (!hasNutrients) {
                     d.close()
@@ -137,7 +135,7 @@ class FoodDb(
         val fts = ftsQuery(query) ?: return emptyList()
         return foods(
             d,
-            "$SELECT JOIN foods_fts ON foods_fts.docid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.docid LIMIT $limit",
+            "$SELECT JOIN foods_fts ON foods_fts.rowid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.rowid LIMIT $limit",
             fts,
         )
     }
