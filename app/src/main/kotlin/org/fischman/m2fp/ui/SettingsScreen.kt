@@ -411,7 +411,7 @@ fun AboutScreen(nav: Nav) {
             )
             Text(
                 "The food database in this app merges the two, keeps US products, drops foods with no calories and " +
-                    "collapses duplicates (tools/fooddb in the source). As a database derived from Open Food Facts it is " +
+                    "collapses duplicates (fooddb in the source). As a database derived from Open Food Facts it is " +
                     "under the ODbL too. Values can be wrong; check the label.",
             )
             Text("Guidelines", style = MaterialTheme.typography.titleMedium)

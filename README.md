@@ -4,7 +4,7 @@ Personal food and exercise diary for Android (a MyFitnessPal replacement). Offli
 
 - Requirements: [docs/requirements.md](docs/requirements.md)
 - Open TODOs: [docs/todo.md](docs/todo.md)
-- Food database build: [tools/fooddb/README.md](tools/fooddb/README.md)
+- Food database build: [fooddb/README.md](fooddb/README.md)
 
 ## Build
 
@@ -48,4 +48,4 @@ installed app, and `build-and-deploy.sh` then uninstalls first, which deletes th
 ## Food database
 
 The APK contains the food database, stored uncompressed and read in place (`FoodDb`, `ApkVfs`,
-`app/src/main/jni`). Building the app needs it: build it first (`tools/fooddb/README.md`).
+`app/src/main/jni`). Building the app needs it: build it first (`fooddb/README.md`).

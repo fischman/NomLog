@@ -7,7 +7,7 @@ import kotlin.math.roundToLong
 
 /**
  * The nutrients carried besides calories, the macros, sodium, the fat kinds and cholesterol: whatever of these a
- * food's source lists. [key] is their name in the food database (tools/fooddb/build.py, NUTRIENTS) and in stored
+ * food's source lists. [key] is their name in the food database (fooddb/build.py, NUTRIENTS) and in stored
  * data; the order here is the display order.
  */
 enum class Nutrient(val key: String, val label: String, val unit: String) {

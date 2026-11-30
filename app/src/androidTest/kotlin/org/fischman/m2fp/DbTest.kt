@@ -16,7 +16,7 @@ import java.io.File
 import java.time.LocalDate
 
 /**
- * The user database and the food database (the fixture tools/fooddb/make_fixture.py writes). Runs on the emulator,
+ * The user database and the food database (the fixture fooddb/make_fixture.py writes). Runs on the emulator,
  * inside the app (see .headless-local/device-test.sh); it uses its own database files, not the app's.
  */
 @RunWith(AndroidJUnit4::class)
@@ -88,7 +88,7 @@ class DbTest {
         }
         foodDb.open()
         assertFalse(foodDb.available)
-        assertTrue(foodDb.error, foodDb.error!!.contains("older tools/fooddb"))
+        assertTrue(foodDb.error, foodDb.error!!.contains("older fooddb"))
         assertEquals(emptyList<Food>(), foodDb.search("cheerios"))
     }
 

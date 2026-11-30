@@ -8,7 +8,7 @@
 #   debugRelease      test the minified build
 # With SEED=N in the environment the tests run in an order shuffled by N.
 #
-# The tests wipe m2fp's data on the emulator. The app's build needs the food database (tools/fooddb/README.md).
+# The tests wipe m2fp's data on the emulator. The app's build needs the food database (fooddb/README.md).
 
 set -uo pipefail
 START=$(date +%s)

@@ -743,7 +743,7 @@ def cachedir_tag(d):
 
 
 CACHEDIR_TAG = """Signature: 8a477f597d28d172789f06886806bc55
-# This file is a cache directory tag created by m2fp/tools/fooddb/build.py
+# This file is a cache directory tag created by m2fp/fooddb/build.py
 # For information about cache directory tags, see:
 #       http://www.brynosaurus.com/cachedir/
 """

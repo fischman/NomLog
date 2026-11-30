@@ -9,7 +9,7 @@ import androidx.sqlite.driver.bundled.SQLITE_OPEN_URI
 import java.io.File
 
 /**
- * The read-only food database built by tools/fooddb/build.py (schema: APP_SCHEMA there). It ships inside
+ * The read-only food database built by fooddb/build.py (schema: APP_SCHEMA there). It ships inside
  * the APK, stored uncompressed (see app/build.gradle.kts), and is read in place with androidx.sqlite's bundled
  * SQLite through the [ApkVfs]: Android's own SQLite can only open a file of its own. Food ids change between
  * builds, so nothing outside this class holds on to them.
@@ -69,7 +69,7 @@ class FoodDb(
                 val hasNutrients = d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'nutrients'").use { it.step() }
                 if (!hasNutrients) {
                     d.close()
-                    error = "The food database ($what) was built by an older tools/fooddb."
+                    error = "The food database ($what) was built by an older fooddb."
                     return
                 }
                 val k = mutableListOf<String>()

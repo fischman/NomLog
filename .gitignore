@@ -1,6 +1,6 @@
 # fooddb: downloads and the generated database
-tools/fooddb/data/
-tools/fooddb/out/
+fooddb/data/
+fooddb/out/
 __pycache__/
 
 # Android build

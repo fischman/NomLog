@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the tiny food DB the app's unit tests use, through the same code path as the real one.
 
-  python3 make_fixture.py ../../app/src/test/resources/foods.sqlite
+  python3 make_fixture.py ../app/src/test/resources/foods.sqlite
 """
 import os, sqlite3, sys
 import build

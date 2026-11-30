@@ -8,11 +8,11 @@ plugins {
 // to let its builds update an installed app.
 val keystoreFile = rootProject.file("keystore/m2fp.keystore")
 
-// The food database the app ships, which tools/fooddb/build.py writes into a directory of its own.
-val foodDbAssets = rootProject.file("tools/fooddb/out/apk")
+// The food database the app ships, which fooddb/build.py writes into a directory of its own.
+val foodDbAssets = rootProject.file("fooddb/out/apk")
 tasks.named("preBuild") {
     val db = foodDbAssets.resolve("foods.sqlite")
-    doFirst { check(db.isFile) { "No food database at $db: build it (tools/fooddb/README.md)" } }
+    doFirst { check(db.isFile) { "No food database at $db: build it (fooddb/README.md)" } }
 }
 
 android {
