@@ -115,7 +115,7 @@ fun DebugSyncScreen(app: App, nav: Nav) {
     val sections = listOf(
         "Exercise sync (Health Connect)" to sync,
         "Android backup" to remember(refresh) { androidBackupFacts(app) },
-        "Backup file" to remember(refresh) { backupFileFacts(app) },
+        "Local copy" to remember(refresh) { backupFileFacts(app) },
         "Data in the app" to remember(refresh, app.dataVersion.intValue) { dataFacts(app) },
     )
     val clipboard = LocalClipboardManager.current

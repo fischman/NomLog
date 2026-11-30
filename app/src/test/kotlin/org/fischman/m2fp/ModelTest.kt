@@ -137,7 +137,6 @@ class ModelTest {
         assertEquals("PB&J XL, USDA II", properCase("PB&J XL, USDA II"))
         assertEquals("Cola 12 fl oz Can, 8.5 oz, 6 ct, 1-lb", properCase("COLA 12 FL OZ CAN, 8.5 OZ, 6 CT, 1-LB"))
         assertEquals("Oz the Great, 3. G Fuel, Fl Oranges", properCase("OZ THE GREAT, 3. G FUEL, FL ORANGES"))
-        assertEquals("Bbq 12 Oz", plainTitleCase("BBQ 12 OZ"))
         // Anything with a lower-case letter is left alone, as is text without letters.
         assertEquals("Cheerios Cereal", properCase("Cheerios Cereal"))
         assertEquals("iPhone CASE", properCase("iPhone CASE"))

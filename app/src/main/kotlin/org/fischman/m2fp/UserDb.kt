@@ -16,38 +16,8 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         for (sql in SCHEMA) db.execSQL(sql)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // No install has a database older than version 3.
-        if (oldVersion < 4) renameFoods(db, ::properCase)
-        // Version 5: names version 4 put in title case get the abbreviations and units properCase has learned since.
-        if (oldVersion < 5) renameFoods(db) { if (plainTitleCase(it.uppercase()) == it) properCase(it.uppercase()) else it }
-    }
-
-    /**
-     * Version 4: foods copied from the food database while it still gave names in capitals get the names it gives
-     * now (see [properCase]), so that they look the same and are found as the same food when logged again.
-     */
-    private fun renameFoods(db: SQLiteDatabase, rename: (String) -> String) {
-        val rows = db.rawQuery("SELECT id, name, brand, dedupe_key FROM food WHERE custom = 0", null).use { c ->
-            List(c.count) {
-                c.moveToPosition(it)
-                listOf(c.getString(0), c.getString(1), c.getString(2), c.getString(3))
-            }
-        }
-        for ((id, name, brand, key) in rows) {
-            val newName = rename(name)
-            val newBrand = rename(brand)
-            if (newName == name && newBrand == brand) continue
-            // The key starts with the name and the brand (Food.key).
-            val newKey = if (key.startsWith("$name\u0001$brand\u0001")) {
-                "$newName\u0001$newBrand\u0001" +
-                    key.substring(name.length + brand.length + 2)
-            } else {
-                key
-            }
-            db.execSQL("UPDATE food SET name = ?, brand = ?, dedupe_key = ? WHERE id = ?", arrayOf<Any>(newName, newBrand, newKey, id))
-        }
-    }
+    // No install has a database older than version 5, the current one.
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
 
     // ---- settings
 

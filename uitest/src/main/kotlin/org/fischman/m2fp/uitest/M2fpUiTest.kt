@@ -104,9 +104,9 @@ class M2fpUiTest {
         field(0).text = "2"
         waitUntil("kcal doubles") { kcalShown() in (perServing * 2 - 1)..(perServing * 2 + 1) }
         click(By.text("Save"))
+        backFromSearch(name)
 
-        // Back in the diary, with the entry under Lunch and in the summary.
-        waitFor(By.text("Remaining"))
+        // In the diary, the entry is under Lunch and in the summary.
         waitFor(By.text(name))
         val eaten = perServing * 2
         waitFor(By.text(Pattern.compile("−${eaten - 1}|−$eaten|−${eaten + 1}")))
@@ -147,7 +147,7 @@ class M2fpUiTest {
         val name = waitFor(cheerios).text
         tapTo(By.text(name), By.text("Add to Breakfast"))
         click(By.text("Save"))
-        waitFor(By.text("Remaining"))
+        backFromSearch(name)
 
         waitFor(By.text(name)).longClick()
         waitFor(By.text("Delete $name?"))
@@ -179,7 +179,7 @@ class M2fpUiTest {
         addFoodTo("Lunch")
         waitFor(By.text("Saved meals"))
         click(By.text("Soup combo"))
-        waitFor(By.text("Remaining"))
+        backFromSearch("Soup combo")
         waitUntil("two entries") { device.findObjects(By.text("Test soup")).size == 2 }
         waitFor(By.text("−360"))
 
@@ -230,7 +230,7 @@ class M2fpUiTest {
         assertEquals("150", field(4).text)
         waitFor(By.text("Also: Fiber 4 g"))
         click(By.text("Save"))
-        waitFor(By.text("Remaining"))
+        backFromSearch("Label oats")
         waitFor(By.text("Label oats"))
         waitFor(By.text("−150"))
     }
@@ -247,7 +247,7 @@ class M2fpUiTest {
         field(4).text = "150"
         // Saving a food made from a meal's search also logs one serving of it there.
         click(By.text("Save"))
-        waitFor(By.text("Remaining"))
+        backFromSearch("Test cereal")
         waitFor(By.text("−150"))
         tapTo(By.text("Test cereal"), By.text("Edit entry"))
         waitFor(By.text("150 kcal"))
@@ -284,12 +284,14 @@ class M2fpUiTest {
         tapTo(By.text("0.85 cups"), By.text("85 kcal"))
         assertEquals("0.85", field(0).text)
         click(By.text("Save"))
+        backFromSearch("Test cereal")
         waitFor(By.text("−170"))
 
         // The circled + logs that amount without asking.
         addFoodTo("Dinner")
         waitFor(By.text("0.85 cups"))
         click(By.desc("Quick add"))
+        backFromSearch("Test cereal")
         waitFor(By.text("−255"))
     }
 
@@ -334,7 +336,7 @@ class M2fpUiTest {
         field(13).text = "15"
         // Saving it also logs one serving.
         click(By.text("Save"))
-        waitFor(By.text("Remaining"))
+        backFromSearch("Test soup")
         waitFor(By.text("Test soup"))
     }
 
@@ -750,7 +752,7 @@ class M2fpUiTest {
         stopAndClear()
         start()
         chooseBackupFolder()
-        waitFor(By.text("Restored data from Documents/m2fp/m2fp-backup.json"))
+        waitFor(By.text("Restored data from the local copy Documents/m2fp/m2fp-backup.json"))
         scrollTo(By.text(name))
 
         // A second backup replaces the first and leaves nothing else behind.
@@ -770,12 +772,12 @@ class M2fpUiTest {
 
     /** Picks Documents/m2fp in the system's folder picker, as the user does once per install. */
     private fun chooseBackupFolder() {
-        val picker = tapTo(By.text("Choose backup folder"), By.text("m2fp")).applicationPackage
+        val picker = tapTo(By.text("Choose local copy folder"), By.text("m2fp")).applicationPackage
         tapTo(By.text("m2fp"), By.text(Pattern.compile("(?i)use this folder"))).tap()
         click(By.text(Pattern.compile("(?i)allow")))
         waitLeft(picker)
         waitFor(By.text("Remaining"))
-        waitGone(By.text("Choose backup folder"))
+        waitGone(By.text("Choose local copy folder"))
     }
 
     private var cleared = false
@@ -819,6 +821,14 @@ class M2fpUiTest {
         }
         add.tap()
         waitFor(By.text(Pattern.compile("Add to $meal, .*")))
+    }
+
+    /** After logging from a meal's search, which stays open and says what was added: back to the diary. */
+    private fun backFromSearch(added: String) {
+        waitFor(By.text(Pattern.compile("Add to .*")))
+        waitFor(By.text("Added $added"))
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
     }
 
     /** Picks an item from a diary section's ⋮ menu. */

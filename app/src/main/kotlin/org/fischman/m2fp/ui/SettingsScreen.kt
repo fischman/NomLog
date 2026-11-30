@@ -168,18 +168,18 @@ fun SettingsScreen(app: App, nav: Nav) {
             }
             Text(
                 app.backupFolderName?.let {
-                    "Backup folder: $it. A copy of all data (${org.fischman.m2fp.Backup.NAME}) is written there when the app " +
+                    "Local copy folder: $it. A copy of all data (${org.fischman.m2fp.Backup.NAME}) is written there when the app " +
                         "is left; it survives an uninstall and is restored when it is newer than the data here. After a reinstall, " +
                         "choose the same folder again."
                 }
-                    ?: "Backup folder: none. A copy of all data can be kept in a folder you choose, such as Documents/m2fp, where it " +
+                    ?: "Local copy folder: none. A copy of all data can be kept in a folder you choose, such as Documents/m2fp, where it " +
                     "survives an uninstall.",
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
             )
             app.backupNote?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall) }
             OutlinedButton(onClick = pickBackupFolder, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text(if (app.backupFolderName == null) "Choose backup folder" else "Change backup folder")
+                Text(if (app.backupFolderName == null) "Choose local copy folder" else "Change local copy folder")
             }
         }
     }
@@ -428,6 +428,10 @@ fun AboutScreen(nav: Nav) {
             Text(
                 "Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode scanning by the " +
                     "Google code scanner in Google Play services.",
+            )
+            Text(
+                "Icons (all but the camera): Material Design icons by Google (github.com/google/material-design-icons), " +
+                    "under the Apache License 2.0 (apache.org/licenses/LICENSE-2.0).",
             )
         }
     }

@@ -14,6 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -32,6 +35,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.fischman.m2fp.App
 import org.fischman.m2fp.Entry
@@ -63,11 +67,28 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     val last = remember(version) { db.lastAmounts() }
     fun amount(f: Food) = last[f.id] ?: (1.0 to IN_SERVINGS)
 
-    /** Logs the food in the amount its row shows, and returns to the diary. */
+    val snack = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // Says what was logged. A new message replaces the one showing, rather than waiting for it to time out.
+    fun say(msg: String) {
+        snack.currentSnackbarData?.dismiss()
+        scope.launch { snack.showSnackbar(msg) }
+    }
+
+    // What a screen this one opened logged before it came back here.
+    LaunchedEffect(Unit) {
+        app.logged?.let {
+            app.logged = null
+            say(it)
+        }
+    }
+
+    /** Logs the food in the amount its row shows. */
     fun quickAdd(f: Food) = amount(f).let { (servings, unit) ->
         db.addEntry(date, meal, f, servings, unit)
         app.changed()
-        nav.pop()
+        say("Added ${f.name}")
     }
     fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal)) }
     val context = LocalContext.current
@@ -129,7 +150,10 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
         }
     }
 
-    Scaffold(topBar = { TopBar("Add to ${MEALS[meal]}, ${dayLabel(date)}", onBack = { nav.pop() }) }) { pad ->
+    Scaffold(
+        topBar = { TopBar("Add to ${MEALS[meal]}, ${dayLabel(date)}", onBack = { nav.pop() }) },
+        snackbarHost = { SnackbarHost(snack, Modifier.imePadding()) },
+    ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
             OutlinedTextField(
                 value = query,
@@ -157,7 +181,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                     val log = {
                         db.logSavedMeal(m.id, date, meal)
                         app.changed()
-                        nav.pop()
+                        say("Added ${m.name}")
                     }
                     ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal), onAdd = log, onClick = log)
                 }

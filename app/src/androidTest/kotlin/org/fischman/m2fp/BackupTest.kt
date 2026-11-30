@@ -39,6 +39,22 @@ class BackupTest {
 
     private fun newDb() = UserDb(app, null)
 
+    /** A key-value backup call that the agent noted shows in the diary until dismissed. */
+    @Test
+    fun unexpectedBackupCallIsShownUntilDismissed() {
+        val status = AutoBackupStatus(app)
+        try {
+            status.set("unexpected", "1000|onBackup")
+            app.checkBackup()
+            assertEquals(listOf("1000", "onBackup"), app.unexpectedBackupCall)
+            app.dismissUnexpectedBackupCall()
+            assertNull(app.unexpectedBackupCall)
+            assertNull(status.get("unexpected"))
+        } finally {
+            status.set("unexpected", null)
+        }
+    }
+
     @Test
     fun writesAndRestores() {
         val db = newDb()

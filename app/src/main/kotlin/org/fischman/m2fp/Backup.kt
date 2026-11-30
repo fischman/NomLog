@@ -102,9 +102,9 @@ class Backup(
         if (stamp <= db.modified) return null
         return try {
             ExportImport.import(db, f.read(NAME), replace = true)
-            "Restored data from ${f.label}/$NAME"
+            "Restored data from the local copy ${f.label}/$NAME"
         } catch (e: Exception) {
-            "Could not restore from ${f.label}/$NAME: ${e.message}"
+            "Could not restore from the local copy ${f.label}/$NAME: ${e.message}"
         }
     }
 
@@ -120,7 +120,7 @@ class Backup(
             f.rename(TMP, NAME)
             null
         } catch (e: Exception) {
-            "Backup to ${f.label}/$NAME failed: ${e.message}"
+            "Writing the local copy ${f.label}/$NAME failed: ${e.message}"
         }
     }
 

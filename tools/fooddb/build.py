@@ -98,9 +98,13 @@ FIELD = {'kcal': 'kcal', 'protein': 'protein', 'carb': 'carb', 'fat': 'fat', 'so
          'trans_fat': 'trans', 'mono_fat': 'mono', 'poly_fat': 'poly', 'cholesterol': 'chol_mg'}
 MORE = [n for n in NUTRIENTS if n[0] not in FIELD]
 # 100 g of food cannot hold more than 100 g (= 100,000 mg = 100,000,000 µg) of one nutrient, so a value above this
-# per 100 g is an error in the source, and is dropped. Per 100 ml the same limit applies, which can drop a true value
-# of a liquid denser than water: honey (about 1.4 g/ml) has more than 100 g of sugars per 100 ml.
+# per 100 g is an error in the source, and is dropped. 100 ml of a liquid can hold more: honey is 82% sugars at
+# 1.43 g/ml (339 g a cup; both from USDA SR Legacy), so 118 g of sugars per 100 ml. For a food whose serving is in ml, a
+# nutrient measured in g may go up to ML_MAX g per 100 ml. Above that the build of 2026-11-30 found errors such as
+# kombucha with 133 g of sugars, coconut water with 140 g of water and olive oil with 143 g of monounsaturated fat.
+# A food with no serving gets the per-100 g limits.
 UNIT_MAX = {'g': 100, 'mg': 100000, 'µg': 100000000}
+ML_MAX = 120
 WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA,
         N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL, N_MONO_NLEA, N_POLY_NLEA} | {i for n in MORE for i, _ in n[6]}
 KCAL_MAX = 1000.0  # per 100 g; pure fat is ~900
@@ -179,33 +183,50 @@ def usable(name, kcal, st):
     return True
 
 
-def in_range(v, hi):
-    return v if v is not None and 0 <= v <= hi else None
+# Nutrient values the limits drop, by basis, and the ml-basis values above 100 g that ML_MAX keeps.
+out_of_range = collections.Counter()
+
+
+def in_range(v, hi, basis, ml_hi=None):
+    """v if 0 <= v <= hi, or <= ml_hi when given and the basis is ml; else None."""
+    if v is None:
+        return None
+    lim = ml_hi if ml_hi is not None and basis == 'ml' else hi
+    if 0 <= v <= lim:
+        if v > hi:
+            out_of_range['ml_kept_above_100g'] += 1
+        return v
+    out_of_range['drop_' + basis] += 1
+    return None
 
 
 def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na_mg, date,
         sat=None, trans=None, poly=None, mono=None, chol_mg=None, more=None):
     # Fat kinds in g and cholesterol in mg, per 100 g/ml; values that cannot be right are dropped.
+    basis = 'ml' if su == 'ml' else 'g'
+    fat_kind = lambda v: in_range(v, 100, basis, ML_MAX)
     return dict(source=src, source_id=str(sid), barcode=barcode, name=name, brand=brand,
                 serving_qty=sq, serving_unit=su, serving_text=stext, kcal=kcal, carb=carb,
                 fat=fat, protein=prot, sodium_mg=na_mg, date=date,
-                sat=in_range(sat, 100), trans=in_range(trans, 100), poly=in_range(poly, 100),
-                mono=in_range(mono, 100), chol_mg=in_range(chol_mg, 5000),
-                more=more_array(more or {}))
+                sat=fat_kind(sat), trans=fat_kind(trans), poly=fat_kind(poly), mono=fat_kind(mono),
+                chol_mg=in_range(chol_mg, 5000, basis), more=more_array(more or {}, basis))
 
 
 MORE_INDEX = {n[0]: i for i, n in enumerate(MORE)}
 MORE_MAX = [UNIT_MAX[n[2]] for n in MORE]
+MORE_ML_MAX = [ML_MAX if n[2] == 'g' else None for n in MORE]
 NAN = float('nan')
 
 
-def more_array(more):
+def more_array(more, basis):
     """The other nutrients (MORE) a source gives, from {key: value in the nutrient's unit}: one double per
-    nutrient of MORE, NaN where not given. (A dict per food would take tens of GB for the whole build.)"""
+    nutrient of MORE, NaN where not given. (A dict per food would take tens of GB for the whole build.)
+    basis is 'ml' for a food whose serving is in ml, else 'g'."""
     a = array.array('d', [NAN]) * len(MORE)
     for k, v in more.items():
         i = MORE_INDEX[k]
-        if 0 <= v <= MORE_MAX[i]:
+        v = in_range(v, MORE_MAX[i], basis, MORE_ML_MAX[i])
+        if v is not None:
             a[i] = v
     return a
 
@@ -698,6 +719,7 @@ def main():
     bc_rows = [(bc, r.get('dup_of', r)) for bc, r in bc_rows if r['kcal'] != 0]
     pr['barcodes_out'] = len(bc_rows)
     stats['prune'] = dict(pr)
+    stats['nutrient_out_of_range'] = dict(out_of_range)
     log('prune', dict(pr))
 
     db_path = os.path.join(out, 'apk', 'foods.sqlite')

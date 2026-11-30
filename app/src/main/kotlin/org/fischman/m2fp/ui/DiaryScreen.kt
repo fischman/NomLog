@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -47,7 +48,10 @@ import org.fischman.m2fp.fmt0
 import org.fischman.m2fp.likelyDuplicates
 import org.fischman.m2fp.multiplierFor
 import org.fischman.m2fp.offered
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private val CATEGORY_NAMES = mapOf(CARDIO to "Cardio", WEIGHTS to "Weightlifting")
 
@@ -82,7 +86,7 @@ fun DiaryScreen(app: App, nav: Nav) {
         }
     }
     copyCategory?.let { c ->
-        CopyToDialog("Copy ${CATEGORY_NAMES[c]} to", withMeal = false, date = day.plusDays(1), meal = 0, onDismiss = {
+        CopyToDialog("Copy ${CATEGORY_NAMES[c]} to", withMeal = false, date = LocalDate.now(), meal = 0, onDismiss = {
             copyCategory = null
         }) { d, _ ->
             val n = db.copyExercises(day, c, d)
@@ -128,16 +132,38 @@ fun DiaryScreen(app: App, nav: Nav) {
             val burned = exercises.sumOf { it.kcal * multiplierFor(it, rules) }
             val targets = goal.targets(burned)
             LazyColumn(Modifier.fillMaxSize()) {
+                app.unexpectedBackupCall?.let { call ->
+                    item {
+                        Card(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
+                        ) {
+                            Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
+                                Text(
+                                    "Android backup called m2fp for a key-value backup (${call.getOrNull(1)}, " +
+                                        "${call.getOrNull(0)?.toLongOrNull()?.let { whenMs(it) }}). m2fp supports only " +
+                                        "full backups and passed no data to that call. Settings → ⋮ → Debug sync shows " +
+                                        "what Android backup did with m2fp.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                TextButton(onClick = { app.dismissUnexpectedBackupCall() }) { Text("Dismiss") }
+                            }
+                        }
+                    }
+                }
                 if (app.backupFolderName == null) {
                     item {
                         Card(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
                             Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
                                 Text(
-                                    "No backup folder. Without one, uninstalling the app can lose data. After a reinstall, choose the " +
-                                        "folder used before to get the data back.",
+                                    "No local copy folder. Without one, uninstalling the app can lose data. After a reinstall, " +
+                                        "choose the folder used before to get the data back.",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
-                                TextButton(onClick = pickBackupFolder) { Text("Choose backup folder") }
+                                TextButton(onClick = pickBackupFolder) { Text("Choose local copy folder") }
                             }
                         }
                     }
@@ -320,3 +346,6 @@ private fun SectionHeader(title: String, kcal: String, menu: List<Pair<String, (
         }
     }
 }
+
+private fun whenMs(ms: Long): String =
+    Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))

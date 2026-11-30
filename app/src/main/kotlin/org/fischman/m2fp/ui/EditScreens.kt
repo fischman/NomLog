@@ -46,7 +46,8 @@ import org.fischman.m2fp.toNumber
 
 /**
  * Asks how much of a food, in any of its [Food.measures]: servings, g/ml, or a unit its serving is described in.
- * Saving adds a diary entry, or updates the one being edited, and returns to the diary.
+ * Saving adds a diary entry and returns to the meal's search, or updates the entry being edited and returns to the
+ * diary.
  */
 @Composable
 fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
@@ -115,11 +116,14 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
             Button(enabled = result != null, onClick = {
                 if (s.entryId == null) {
                     app.userDb.addEntry(s.date, s.meal, food, result!!, measure.code)
+                    app.changed()
+                    app.logged = "Added ${food.name}"
+                    nav.pop()
                 } else {
                     app.userDb.updateEntry(s.entryId, result!!, measure.code)
+                    app.changed()
+                    nav.home()
                 }
-                app.changed()
-                nav.home()
             }) { Text("Save") }
         }
     }

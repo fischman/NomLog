@@ -29,12 +29,18 @@ class App : Application() {
     /** Health Connect sync status line. */
     var syncState: String by mutableStateOf("")
 
+    /** What a screen opened from a meal's search just logged, for the search to say when it is back. */
+    var logged: String? by mutableStateOf(null)
+
     /** The last deletion, while its undo is on offer. */
     var undo: Undo? by mutableStateOf(null)
 
     /** The name of the folder the backup file goes to, or null while none is chosen; the last backup error or restore. */
     var backupFolderName: String? by mutableStateOf(null)
     var backupNote: String? by mutableStateOf(null)
+
+    /** What [AutoBackupAgent] noted of a key-value backup call ([AutoBackupStatus] "unexpected"), or null. */
+    var unexpectedBackupCall: List<String>? by mutableStateOf(null)
 
     override fun onCreate() {
         super.onCreate()
@@ -62,9 +68,13 @@ class App : Application() {
         undo = Undo("Deleted $what", restore)
     }
 
-    /** Picks up a backup file that is newer than the data here; see [Backup]. */
+    /**
+     * Picks up a backup file that is newer than the data here (see [Backup]), and what [AutoBackupAgent] noted of a
+     * key-value backup call (it runs in another process).
+     */
     fun checkBackup() {
         backupFolderName = backupFolder()?.label
+        unexpectedBackupCall = AutoBackupStatus(this).get("unexpected")
         backup.restoreIfNewer()?.let {
             backupNote = it
             dataVersion.intValue++
@@ -84,6 +94,12 @@ class App : Application() {
         backupNote = null
         checkBackup()
         Thread { writeBackup() }.start()
+    }
+
+    /** Clears the note of a key-value backup call, once the user has seen it. */
+    fun dismissUnexpectedBackupCall() {
+        AutoBackupStatus(this).set("unexpected", null)
+        unexpectedBackupCall = null
     }
 
     fun writeBackup() {

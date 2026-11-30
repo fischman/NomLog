@@ -176,7 +176,8 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
                 if (food == null && s.date != null && s.meal != null) {
                     app.userDb.addEntry(s.date, s.meal, saved.copy(id = id), 1.0)
                     app.changed()
-                    nav.home()
+                    app.logged = "Added ${saved.name}"
+                    nav.pop()
                 } else {
                     app.changed()
                     nav.pop()

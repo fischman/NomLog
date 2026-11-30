@@ -124,6 +124,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F17. Every row of the food search, and every recent activity when adding an exercise, has a circled + at the
   right edge that logs it in the amount the row shows without asking for an amount.
 - F11. Before anything is typed, the list shows recent foods. With no history either, any set of foods will do.
+- F18. Logging food from a meal's search (Save on the amount screen, a row's +, a saved meal, or a new food, C6)
+  returns to that search, which says what was added, so that more foods can be added to the same meal. Back from
+  there is the diary. Exercise and edits of existing entries return to the diary.
 
 ### Custom foods and saved meals (C)
 
@@ -134,7 +137,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   installed. The prompt also goes to the clipboard. The user copies Claude's JSON, comes back, and pastes it:
   the form is filled in for review before saving, including other nutrients and a barcode Claude read.
 - C6. A new food made from a meal's search ("New food", or "Create food" for an unknown barcode) is also
-  logged to that meal, one serving, when saved, and the diary is shown. One made from Settings > My foods is not.
+  logged to that meal, one serving, when saved (F18). One made from Settings > My foods is not.
 - C2. The user can create saved meals: named combinations of foods and quantities, made from a diary meal
   (its ⋮ > Save as meal).
 - C4. Logging a saved meal inserts its foods as separate entries.
@@ -157,11 +160,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - B2. User data is backed up by Android Auto Backup, so device transfer works. Auto Backup caps at 25 MB per app;
   the food database is in the APK, not in the app's data (F6).
 - B3. Single user, phone only.
-- B4. No data loss through uninstall and reinstall. A copy of all data (the export JSON) is kept in a folder in shared
-  storage that the user picks (`m2fp-backup.json`, suggested folder `Documents/m2fp`), rewritten whenever the app is left after a change, with the last copy of each
-  of the 7 previous days it was written on. On start, a backup file newer than the app's data replaces it; that
-  covers a fresh install and an install Android restored an older Auto Backup into. After a reinstall the user
-  picks the folder again; the app asks for no storage permission.
+- B4. No data loss through uninstall and reinstall. A copy of all data (the export JSON; the app calls it the "local
+  copy", leaving "backup" to Android's) is kept in a folder in shared storage that the user picks (`m2fp-backup.json`,
+  suggested folder `Documents/m2fp`), rewritten whenever the app is left after a change, with the last copy of each of
+  the 7 previous days it was written on. On start, a local copy newer than the app's data replaces it; that covers a
+  fresh install and an install Android restored an older Auto Backup into. After a reinstall the user picks the folder
+  again; the app asks for no storage permission.
 
 ### Build and technology (T)
 

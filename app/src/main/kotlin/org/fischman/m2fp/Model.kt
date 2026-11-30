@@ -379,12 +379,7 @@ private val UNITS = setOf("oz", "fl", "lb", "lbs", "ct", "ml", "g", "kg", "mg", 
  * becomes "Tuna Salad, Tuna". Small words and units after a number are lower-case, and some abbreviations keep
  * their capitals: "BBQ'S 12 OZ" becomes "BBQ's 12 oz". Names with any lower-case letter are left as they are.
  */
-fun properCase(s: String): String = titleCase(s, plain = false)
-
-/** [properCase] as it was before it knew abbreviations and units; kept to recognise the names it produced. */
-fun plainTitleCase(s: String): String = titleCase(s, plain = true)
-
-private fun titleCase(s: String, plain: Boolean): String {
+fun properCase(s: String): String {
     if (s.none { it.isLetter() } || s.any { it.isLowerCase() }) return s
     val out = StringBuilder(s.length)
     // A word is a run of letters, digits and apostrophes ("JOE'S", "12OZ"); its first character is capitalised.
@@ -403,10 +398,10 @@ private fun titleCase(s: String, plain: Boolean): String {
         val upper = s.substring(start, end)
         val word = upper.lowercase()
         val stem = upper.takeWhile { it != '\'' && it != '’' }
-        val unit = !plain && afterNumber && word in UNITS
+        val unit = afterNumber && word in UNITS
         out.append(
             when {
-                !plain && stem in CAPITALS -> stem + word.substring(stem.length)
+                stem in CAPITALS -> stem + word.substring(stem.length)
                 unit -> word
                 start > 0 && word in SMALL_WORDS -> word
                 else -> word.replaceFirstChar { it.uppercase() }
