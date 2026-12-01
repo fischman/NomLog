@@ -20,8 +20,9 @@ What goes in:
   available_date, fdc_id). Branded wins over OFF for a GTIN both have.
 - USDA Foundation / SR Legacy / FNDDS: generic foods, no barcode; the first food_portion row (by seq_num) with a
   gram weight becomes the serving.
-- Rows with no name (no ASCII letter), no energy, energy outside 0-1000 kcal/100 g, or 0 kcal are dropped. Energy
-  fallback: kcal, then Atwater specific/general (USDA Foundation), then kJ / 4.184.
+- Rows with no name (no ASCII letter), no energy, energy outside 0-1000 kcal/100 g, 0 kcal, or a serving of
+  SERVING_MAX (10 kg or 10 l) or more are dropped. Energy fallback: kcal, then Atwater specific/general (USDA
+  Foundation), then kJ / 4.184.
 - A serving of exactly 100 g/ml with no household text is cleared (the per-100 basis, not a serving).
 - Rows equal in name, brand, rounded kcal and serving collapse into one (preferring USDA Branded, then rows with a
   serving); every barcode of a collapsed row still resolves through the barcodes table.
@@ -290,8 +291,7 @@ STAGED = ('source', 'source_id', 'barcode', 'date', 'kcal',
           'name', 'brand', 'lname', 'lbrand', 'rkcal', 'nlen',  # lower-case name and brand, round(kcal), len(name + brand)
           'sq', 'su',  # serving_qty and serving_unit
           'app_sq', 'app_su', 'app_st', 'nutrients', 'label',  # the app's foods columns and kcal_label
-          'dq',  # bit i set: the row counts towards data-quality counter DQ[i]
-          'too_big')  # app_sq or label does not fit in an SQLite integer (and is NULL here); the build fails if kept
+          'dq')  # bit i set: the row counts towards data-quality counter DQ[i]
 STAGE_COLS = 'ord INTEGER PRIMARY KEY, ' + ', '.join(STAGED)
 # Data-quality counters in stats.json, counted on the merged rows (serving_100_cleared too, reported on its own).
 DQ = (['no_serving_qty', 'kcal_zero', 'missing_some_macro', 'macro_outside_0_100', 'atwater_mismatch_gt50pct',
@@ -301,9 +301,7 @@ DQ_BIT = {k: 1 << i for i, k in enumerate(DQ)}
 assert len(DQ) < 63
 SERVING_100 = re.compile(r'(?i)\s*(100(\.0+)?\s*(g|gr|grm|gram|grams|ml|mlt)?\.?)?\s*')
 SERVING_REPEATS_QTY = re.compile(r'(?i)\s*(\d+(\.\d+)?)\s*(g|gr|grm|gram|grams|ml|mlt)\.?\s*')
-
-
-INT64 = 1 << 63
+SERVING_MAX = 10000  # g or ml; rows with a serving this big or bigger are dropped (OFF has servings such as 5e31 g)
 
 
 def tenths(v):
@@ -356,12 +354,11 @@ def finish(r):
     # kcal_label: kcal per serving, or per 100 g/ml without one, rounded as the app shows it.
     app_sq = tenths(sq)
     label = (tenths(kcal) * (1000 if sq is None else app_sq) + 5000) // 10000
-    too_big = app_sq is not None and not -INT64 <= app_sq * 10000 < INT64
-    if too_big:  # a serving_quantity such as 5e31 g, in a row that is not kept
+    if sq is not None and sq >= SERVING_MAX:  # dropped; may not fit in an SQLite integer
         app_sq = label = None
     return (r['source'], r['source_id'], r['barcode'], r['date'], kcal, sq_raw,
             name, brand, name.lower(), (brand or '').lower(), round(kcal), len(name) + len(brand or ''),
-            sq, su, app_sq, None if su is None else int(su == 'ml'), app_st, pack(r), label, dq, too_big)
+            sq, su, app_sq, None if su is None else int(su == 'ml'), app_st, pack(r), label, dq)
 
 
 assert DQ.index('has_' + MORE[0][0]) == 11
@@ -1082,24 +1079,23 @@ def main():
     stats['serving_100_cleared'] = int(sums[DQ.index('serving_100_cleared')])
     log('serving_100_cleared', stats['serving_100_cleared'])
 
-    # prune: drop 0-kcal rows; collapse rows equal in name, brand, rounded kcal and serving into the first by
-    # preference: USDA Branded, then generic USDA, then OFF; rows with a serving first. keeper: that row's ord.
+    # prune: drop 0-kcal rows and servings of SERVING_MAX or more; collapse rows equal in name, brand, rounded kcal
+    # and serving into the first by preference: USDA Branded, then generic USDA, then OFF; rows with a serving first. keeper: that row's ord.
     pr = collections.Counter()
     pr['rows_in'] = one('SELECT count(*) FROM m')
     db.execute("""CREATE TABLE k AS SELECT ord, first_value(ord) OVER (
                     PARTITION BY lname, lbrand, rkcal, sq, su ORDER BY source = 1, sq IS NULL, source, source_id, ord)
                     AS keeper
-                  FROM m WHERE kcal != 0""")
-    pr['dropped_kcal_zero'] = pr['rows_in'] - one('SELECT count(*) FROM k')
+                  FROM m WHERE kcal != 0 AND (sq IS NULL OR sq < %d)""" % SERVING_MAX)
+    pr['dropped_kcal_zero'] = one('SELECT count(*) FROM m WHERE kcal = 0')
+    pr['dropped_serving_too_big'] = pr['rows_in'] - pr['dropped_kcal_zero'] - one('SELECT count(*) FROM k')
     db.execute('CREATE TABLE f(id INTEGER PRIMARY KEY, ord)')
     db.execute('INSERT INTO f(ord) SELECT ord FROM (SELECT m.* FROM k JOIN m USING (ord) WHERE k.keeper = k.ord) '
                'ORDER BY ' + RANK)
     pr['rows_out'] = one('SELECT count(*) FROM f')
     db.execute('CREATE UNIQUE INDEX f_ord ON f(ord)')
-    big = db.execute('SELECT name, sq FROM m JOIN f USING (ord) WHERE too_big').fetchall()
-    if big:
-        sys.exit('servings too big for the database: %s' % big[:5])
-    pr['dropped_duplicates'] = pr['rows_in'] - pr['dropped_kcal_zero'] - pr['rows_out']
+    pr['dropped_duplicates'] = (pr['rows_in'] - pr['dropped_kcal_zero'] - pr['dropped_serving_too_big']
+                                - pr['rows_out'])
     db.execute("""CREATE TABLE bc AS SELECT CAST(m.barcode AS INTEGER) AS barcode, f.id AS food_id
                   FROM m JOIN k USING (ord) JOIN f ON f.ord = k.keeper WHERE m.barcode IS NOT NULL""")
     pr['barcodes_out'] = one('SELECT count(*) FROM bc')
