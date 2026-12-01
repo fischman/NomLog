@@ -4,9 +4,9 @@
  * "file:<apk>?vfs=apkzdb&immutable=1&offset=<start>&size=<length>". Reads decompress the chunks they touch, which
  * stay in a small cache. Other files SQLite opens (temporary files) go to the default VFS.
  *
- * It is registered with the SQLite of androidx.sqlite:sqlite-bundled (libsqliteJni.so), and uses the zstd of
- * com.github.luben:zstd-jni (libzstd-jni-<version>.so). Both libraries must be loaded first; their functions are
- * looked up by name: they export them.
+ * It is registered with the SQLite of androidx.sqlite:sqlite-bundled (libsqliteJni.so, which must be loaded
+ * first), whose SQLite functions are looked up by name: that library exports them. zstd's decompressor (the
+ * third_party/zstd submodule) is built in.
  */
 #include <dlfcn.h>
 #include <jni.h>
@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "sqlite_vfs.h"
+#include "zstd.h"
 
 /* Decompressed chunks kept: 64 of 64 KB is 4 MB. */
 #define CACHE_SLOTS 64
@@ -21,13 +22,6 @@
 static sqlite3_vfs zdbVfs;
 static sqlite3_vfs *orig;
 static sqlite3_int64 (*uriInt64)(sqlite3_filename, const char *, sqlite3_int64);
-
-/* The zstd functions used (zstd.h). */
-typedef struct ZSTD_DCtx_s ZSTD_DCtx;
-static ZSTD_DCtx *(*zCreate)(void);
-static size_t (*zFree)(ZSTD_DCtx *);
-static size_t (*zDecompress)(ZSTD_DCtx *, void *, size_t, const void *, size_t);
-static unsigned (*zIsError)(size_t);
 
 typedef struct {
   int64_t index;  /* chunk number, -1 if empty */
@@ -57,7 +51,7 @@ static void release(ZFile *p) {
   }
   free(p->offsets);
   free(p->comp);
-  if (p->dctx) zFree(p->dctx);
+  if (p->dctx) ZSTD_freeDCtx(p->dctx);
   p->offsets = NULL;
   p->comp = NULL;
   p->dctx = NULL;
@@ -90,8 +84,8 @@ static const uint8_t *getChunk(ZFile *p, uint32_t i) {
   if (b <= a || b - a > p->compCap) return NULL;
   if (p->real->pMethods->xRead(p->real, p->comp, (int)(b - a), p->off + (sqlite3_int64)a) != SQLITE_OK) return NULL;
   victim->index = -1;
-  size_t got = zDecompress(p->dctx, victim->data, p->chunk, p->comp, (size_t)(b - a));
-  if (zIsError(got) || got != chunkLen(p, i)) return NULL;
+  size_t got = ZSTD_decompressDCtx(p->dctx, victim->data, p->chunk, p->comp, (size_t)(b - a));
+  if (ZSTD_isError(got) || got != chunkLen(p, i)) return NULL;
   victim->index = i;
   victim->used = ++p->clock;
   return victim->data;
@@ -167,7 +161,7 @@ static int setUp(ZFile *p, sqlite3_int64 length) {
     if (p->offsets[i + 1] - p->offsets[i] > p->compCap) p->compCap = (size_t)(p->offsets[i + 1] - p->offsets[i]);
   }
   p->comp = malloc(p->compCap);
-  p->dctx = zCreate();
+  p->dctx = ZSTD_createDCtx();
   if (!p->comp || !p->dctx) return SQLITE_NOMEM;
   for (int s = 0; s < CACHE_SLOTS; s++) {
     p->slots[s].index = -1;
@@ -198,8 +192,8 @@ static int zOpen(sqlite3_vfs *vfs, sqlite3_filename name, sqlite3_file *f, int f
   return SQLITE_OK;
 }
 
-/* Registers the VFS (once). zstdLib: the file name of zstd-jni's library. Returns an error message, or null. */
-JNIEXPORT jstring JNICALL Java_org_fischman_nomlog_ApkVfs_nativeRegister(JNIEnv *env, jclass cls, jstring zstdLib) {
+/* Registers the VFS (once). Returns an error message, or null. */
+JNIEXPORT jstring JNICALL Java_org_fischman_nomlog_ApkZdb_nativeRegister(JNIEnv *env, jclass cls) {
   if (orig) return NULL;
   void *lib = dlopen("libsqliteJni.so", RTLD_NOW | RTLD_NOLOAD);
   if (!lib) return (*env)->NewStringUTF(env, "libsqliteJni.so is not loaded");
@@ -207,15 +201,6 @@ JNIEXPORT jstring JNICALL Java_org_fischman_nomlog_ApkVfs_nativeRegister(JNIEnv 
   int (*vfsRegister)(sqlite3_vfs *, int) = dlsym(lib, "sqlite3_vfs_register");
   uriInt64 = dlsym(lib, "sqlite3_uri_int64");
   if (!vfsFind || !vfsRegister || !uriInt64) return (*env)->NewStringUTF(env, "libsqliteJni.so does not export the SQLite VFS functions");
-  const char *zname = (*env)->GetStringUTFChars(env, zstdLib, NULL);
-  void *z = dlopen(zname, RTLD_NOW | RTLD_NOLOAD);
-  (*env)->ReleaseStringUTFChars(env, zstdLib, zname);
-  if (!z) return (*env)->NewStringUTF(env, "the zstd library is not loaded");
-  zCreate = dlsym(z, "ZSTD_createDCtx");
-  zFree = dlsym(z, "ZSTD_freeDCtx");
-  zDecompress = dlsym(z, "ZSTD_decompressDCtx");
-  zIsError = dlsym(z, "ZSTD_isError");
-  if (!zCreate || !zFree || !zDecompress || !zIsError) return (*env)->NewStringUTF(env, "the zstd library does not export ZSTD_decompressDCtx and its kin");
   sqlite3_vfs *def = vfsFind(NULL);
   if (!def) return (*env)->NewStringUTF(env, "SQLite has no default VFS");
   memcpy(&zdbVfs, def, sizeof zdbVfs);  // the version 1 part

@@ -411,8 +411,7 @@ fun AboutScreen(nav: Nav) {
             Text(
                 "Jetpack Compose and AndroidX Health Connect client (Apache License 2.0). Barcode scanning by the " +
                     "Google code scanner in Google Play services. The food database is decompressed with zstd " +
-                    "(© Meta Platforms, Inc. and affiliates, BSD License) through zstd-jni (© Luben Karavelov, " +
-                    "BSD License).",
+                    "(© Meta Platforms, Inc. and affiliates, BSD License).",
             )
             Text(
                 "Icons (all but the camera): Material Design icons by Google (github.com/google/material-design-icons), " +

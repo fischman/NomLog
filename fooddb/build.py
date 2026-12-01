@@ -992,7 +992,7 @@ def merge(db):
 
 
 # The app's copy of the database: zstd-compressed chunks of ZDB_CHUNK bytes, which the app decompresses as SQLite
-# reads them (app/src/main/jni/apkvfs.c). 64 KB chunks: 57% of the size; on a Pixel 8, searches as the user types
+# reads them (app/src/main/jni/apkzdb.c). 64 KB chunks: 57% of the size; on a Pixel 8, searches as the user types
 # took about 4% longer than reading the database as is, and a barcode lookup under 1 ms.
 ZDB_CHUNK = 65536
 ZDB_LEVEL = 19

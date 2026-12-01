@@ -1,5 +1,5 @@
 /*
- * The parts of SQLite's public API (sqlite3.h, public domain) that apkvfs.c uses, copied from SQLite 3.54.1:
+ * The parts of SQLite's public API (sqlite3.h, public domain) that apkzdb.c uses, copied from SQLite 3.54.1:
  * the version 1 layouts of sqlite3_vfs and sqlite3_io_methods, and some constants. These layouts have not changed
  * since SQLite 3.5; a VFS declaring iVersion 1 is read only that far.
  */

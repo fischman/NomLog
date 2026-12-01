@@ -1,3 +1,7 @@
 [submodule ".headless"]
 	path = .headless
 	url = https://github.com/fischman/headless-android-helpers
+[submodule "third_party/zstd"]
+	path = third_party/zstd
+	url = https://github.com/facebook/zstd
+	shallow = true

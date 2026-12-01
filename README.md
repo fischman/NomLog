@@ -50,9 +50,9 @@ installed app, and `build-and-deploy.sh` then uninstalls first, which deletes th
 ## Food database
 
 The APK contains the food database as zstd-compressed chunks, read in place: the app's SQLite VFS decompresses the
-chunks SQLite reads (`FoodDb`, `ApkVfs`, `app/src/main/jni`), using the zstd library of
-[zstd-jni](https://github.com/luben/zstd-jni), which the build downloads from Maven Central. Building the app needs
-the database: build it first (`fooddb/README.md`).
+chunks SQLite reads (`FoodDb`, `ApkZdb`, `app/src/main/jni`), with zstd's decompressor, built from the
+`third_party/zstd` submodule ([facebook/zstd](https://github.com/facebook/zstd), pinned to a release). Building the
+app needs the database: build it first (`fooddb/README.md`).
 
 ## License
 
