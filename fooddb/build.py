@@ -26,8 +26,14 @@ What goes in:
   serving); every barcode of a collapsed row still resolves through the barcodes table.
 - Barcodes are normalised to GTIN-14 (digits only, zero-padded). Codes with < 7 significant digits or > 14 digits
   count as no barcode. Bad check digits are counted but kept. UPC-E is not expanded (the app expands UPC-E scans).
+
+How: OFF, USDA Branded and the generic USDA foods load in processes of their own at once, each streaming its rows,
+finished as far as a row can be on its own, into a staging SQLite file in out/ (deleted at the end); merging,
+deduplicating, ranking and writing the app database are SQL over those files. Memory use does not grow with the
+rows held: peak 0.7 GB per process for this build, 0.9 GB with no country filter (3.5 million rows).
 """
-import argparse, array, collections, csv, glob, gzip, io, json, os, re, sqlite3, sys, time, zipfile
+import argparse, array, collections, csv, glob, gzip, io, json, multiprocessing, os, queue, re, sqlite3, sys
+import threading, time, traceback, zipfile
 
 csv.field_size_limit(1 << 30)
 
@@ -109,6 +115,10 @@ WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA,
         N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL, N_MONO_NLEA, N_POLY_NLEA} | {i for n in MORE for i, _ in n[6]}
 KCAL_MAX = 1000.0  # per 100 g; pure fat is ~900
 
+WANT_INT = {str(i): i for i in WANT}  # food_nutrient.csv nutrient_id values, compared before parsing
+WANT_STR = set(WANT_INT)
+INF = (float('inf'), float('-inf'))
+
 stats = collections.OrderedDict()
 
 
@@ -117,16 +127,12 @@ def log(*a):
 
 
 def fnum(s):
-    if s is None:
-        return None
-    s = s.strip()
-    if not s:
-        return None
+    """s as a finite float, or None (for None, '', blanks, text, NaN, infinity)."""
     try:
-        v = float(s)
-    except ValueError:
+        v = float(s)  # ignores leading and trailing whitespace
+    except (TypeError, ValueError):
         return None
-    if v != v or v in (float('inf'), float('-inf')):
+    if v != v or v in INF:
         return None
     return v
 
@@ -140,10 +146,8 @@ def clean_text(s):
 
 def gtin_check_ok(d):
     """GS1 mod-10 check digit on a digit string of length 8..14."""
-    digits = [int(c) for c in d]
-    body, chk = digits[:-1], digits[-1]
-    tot = sum(v * (3 if i % 2 == 0 else 1) for i, v in enumerate(reversed(body)))
-    return (10 - tot % 10) % 10 == chk
+    tot = 3 * sum(map(int, d[-2::-2])) + sum(map(int, d[-3::-2]))
+    return (10 - tot % 10) % 10 == int(d[-1])
 
 
 def norm_barcode(raw, st):
@@ -200,6 +204,7 @@ def in_range(v, hi, basis, ml_hi=None):
     return None
 
 
+# A row: one food from one source, as a dict.
 def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na_mg, date,
         sat=None, trans=None, poly=None, mono=None, chol_mg=None, more=None):
     # Fat kinds in g and cholesterol in mg, per 100 g/ml; values that cannot be right are dropped.
@@ -216,13 +221,13 @@ MORE_INDEX = {n[0]: i for i, n in enumerate(MORE)}
 MORE_MAX = [UNIT_MAX[n[2]] for n in MORE]
 MORE_ML_MAX = [ML_MAX if n[2] == 'g' else None for n in MORE]
 NAN = float('nan')
+NO_MORE = array.array('d', [NAN]) * len(MORE)
 
 
 def more_array(more, basis):
     """The other nutrients (MORE) a source gives, from {key: value in the nutrient's unit}: one double per
-    nutrient of MORE, NaN where not given. (A dict per food would take tens of GB for the whole build.)
-    basis is 'ml' for a food whose serving is in ml, else 'g'."""
-    a = array.array('d', [NAN]) * len(MORE)
+    nutrient of MORE, NaN where not given. basis is 'ml' for a food whose serving is in ml, else 'g'."""
+    a = array.array('d', NO_MORE)
     for k, v in more.items():
         i = MORE_INDEX[k]
         v = in_range(v, MORE_MAX[i], basis, MORE_ML_MAX[i])
@@ -244,6 +249,8 @@ def usda_fats(n):
 
 def varint(v):
     assert v >= 0
+    if v < 0x80:
+        return bytes((v,))
     out = bytearray()
     while True:
         b = v & 0x7f
@@ -253,13 +260,18 @@ def varint(v):
             return bytes(out)
 
 
+# Per nutrient of NUTRIENTS: its row field (None for one of MORE), its index in MORE, its scale.
+PACK = [(FIELD.get(n[0]), MORE_INDEX.get(n[0]), n[3]) for n in NUTRIENTS]
+
+
 def pack(r):
     """A food's nutrients as the app database stores them: a varint whose bit i says nutrient i (its index in
     NUTRIENTS) is given, then for each given one, in that order, a varint of round(value * scale)."""
     mask = 0
     values = bytearray()
-    for i, (key, _, _, scale, _, _, _) in enumerate(NUTRIENTS):
-        v = r[FIELD[key]] if key in FIELD else r['more'][MORE_INDEX[key]]
+    more = r['more']
+    for i, (field, mi, scale) in enumerate(PACK):
+        v = r[field] if field else more[mi]
         if v is None or v != v or v < 0:  # not given, or a negative amount, which cannot be right
             continue
         mask |= 1 << i
@@ -267,77 +279,255 @@ def pack(r):
     return varint(mask) + bytes(values)
 
 
+# ---------------------------------------------------------------- staging
+# Each loader writes its rows to a SQLite file of its own (out/stage-*.sqlite), finished as far as one row can be
+# on its own (the app's columns, the keys for deduplicating and ranking, the data-quality checks), so that the
+# rest of the build is SQL. ord is the row's position in what the loader produced. Columns have no types, so values
+# keep their Python types.
+STAGED = ('source', 'source_id', 'barcode', 'date', 'kcal',
+          'sq_raw',  # serving_qty before a 100 g/ml "serving" is cleared
+          'name', 'brand', 'lname', 'lbrand', 'rkcal', 'nlen',  # lower-case name and brand, round(kcal), len(name + brand)
+          'sq', 'su',  # serving_qty and serving_unit
+          'app_sq', 'app_su', 'app_st', 'nutrients', 'label',  # the app's foods columns and kcal_label
+          'dq',  # bit i set: the row counts towards data-quality counter DQ[i]
+          'too_big')  # app_sq or label does not fit in an SQLite integer (and is NULL here); the build fails if kept
+STAGE_COLS = 'ord INTEGER PRIMARY KEY, ' + ', '.join(STAGED)
+# Data-quality counters in stats.json, counted on the merged rows (serving_100_cleared too, reported on its own).
+DQ = (['no_serving_qty', 'kcal_zero', 'missing_some_macro', 'macro_outside_0_100', 'atwater_mismatch_gt50pct',
+       'sodium_gt_40g_per100'] + ['has_' + k for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg')]
+      + ['has_' + n[0] for n in MORE] + ['sat_gt_fat', 'name_all_caps', 'name_lt4_chars', 'serving_100_cleared'])
+DQ_BIT = {k: 1 << i for i, k in enumerate(DQ)}
+assert len(DQ) < 63
+SERVING_100 = re.compile(r'(?i)\s*(100(\.0+)?\s*(g|gr|grm|gram|grams|ml|mlt)?\.?)?\s*')
+SERVING_REPEATS_QTY = re.compile(r'(?i)\s*(\d+(\.\d+)?)\s*(g|gr|grm|gram|grams|ml|mlt)\.?\s*')
+
+
+INT64 = 1 << 63
+
+
+def tenths(v):
+    return None if v is None else int(round(v * 10))
+
+
+def finish(r):
+    """The STAGED values of row r."""
+    b = DQ_BIT
+    dq = 0
+    sq, su, stext, kcal, name, brand = (r[k] for k in (
+        'serving_qty', 'serving_unit', 'serving_text', 'kcal', 'name', 'brand'))
+    if sq is None:
+        dq |= b['no_serving_qty']
+    if kcal == 0:
+        dq |= b['kcal_zero']
+    c, f, p = r['carb'], r['fat'], r['protein']
+    if None in (c, f, p):
+        dq |= b['missing_some_macro']
+    else:
+        if c > 100 or f > 100 or p > 100 or c < 0 or f < 0 or p < 0:
+            dq |= b['macro_outside_0_100']
+        est = 4 * c + 9 * f + 4 * p
+        if kcal > 50 and abs(est - kcal) / kcal > 0.5:
+            dq |= b['atwater_mismatch_gt50pct']
+    if r['sodium_mg'] is not None and r['sodium_mg'] > 40000:
+        dq |= b['sodium_gt_40g_per100']
+    for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg'):
+        if r[k] is not None:
+            dq |= b['has_' + k]
+    for i, v in enumerate(r['more']):
+        if v == v:
+            dq |= 1 << (11 + i)
+    if r['sat'] is not None and f is not None and r['sat'] > f + 0.5:
+        dq |= b['sat_gt_fat']
+    if name and name.isupper():
+        dq |= b['name_all_caps']
+    if name and len(name) < 4:
+        dq |= b['name_lt4_chars']
+    sq_raw = sq
+    # a "serving" that is just 100 g/ml is the per-100 basis, not a serving
+    if sq == 100 and SERVING_100.fullmatch(stext or ''):
+        sq = su = stext = None
+        dq |= b['serving_100_cleared']
+    app_st = stext
+    if stext and sq is not None:
+        m = SERVING_REPEATS_QTY.fullmatch(stext)
+        if m and abs(float(m.group(1)) - sq) < 0.05:
+            app_st = None
+    # kcal_label: kcal per serving, or per 100 g/ml without one, rounded as the app shows it.
+    app_sq = tenths(sq)
+    label = (tenths(kcal) * (1000 if sq is None else app_sq) + 5000) // 10000
+    too_big = app_sq is not None and not -INT64 <= app_sq * 10000 < INT64
+    if too_big:  # a serving_quantity such as 5e31 g, in a row that is not kept
+        app_sq = label = None
+    return (r['source'], r['source_id'], r['barcode'], r['date'], kcal, sq_raw,
+            name, brand, name.lower(), (brand or '').lower(), round(kcal), len(name) + len(brand or ''),
+            sq, su, app_sq, None if su is None else int(su == 'ml'), app_st, pack(r), label, dq, too_big)
+
+
+assert DQ.index('has_' + MORE[0][0]) == 11
+
+
+def run_job(results, name, fn, *args):
+    """Runs fn(*args) (in a process of its own) and puts (name, result, None) on queue results, or (name, None,
+    the traceback) if it fails."""
+    try:
+        results.put((name, fn(*args), None))
+    except BaseException:
+        results.put((name, None, traceback.format_exc()))
+
+
+def stage_open(path):
+    if os.path.exists(path):
+        os.remove(path)
+    db = sqlite3.connect(path)
+    db.execute('PRAGMA journal_mode=OFF')
+    db.execute('PRAGMA synchronous=OFF')
+    db.execute('PRAGMA cache_size=-262144')  # 256 MB
+    return db
+
+
+class Stager:
+    """Appends rows to a staging table in batches."""
+
+    def __init__(self, db, table, cols=STAGE_COLS):
+        self.db, self.buf, self.n = db, [], 0
+        db.execute('CREATE TABLE %s(%s)' % (table, cols))
+        self.sql = 'INSERT INTO %s VALUES(%s)' % (table, ','.join('?' * len(cols.split(','))))
+
+    def add(self, t):
+        self.buf.append(t)
+        if len(self.buf) >= 20000:
+            self.flush()
+
+    def add_row(self, r, ord=None):
+        self.n += 1
+        self.add((self.n if ord is None else ord,) + finish(r))
+
+    def flush(self):
+        self.db.executemany(self.sql, self.buf)
+        self.buf = []
+
+
 # ---------------------------------------------------------------- Open Food Facts
-def load_off(path):
+def gz_lines(path):
+    """The lines of a gzip file, as bytes without the newline. A second thread decompresses (zlib releases the
+    GIL while it works)."""
+    q = queue.Queue(8)
+
+    def pump():
+        try:
+            with gzip.open(path, 'rb') as f:
+                while True:
+                    b = f.read(1 << 22)
+                    q.put(b)
+                    if not b:
+                        return
+        except BaseException as e:
+            q.put(e)
+    threading.Thread(target=pump, daemon=True).start()
+    rest = b''
+    while True:
+        b = q.get()
+        if isinstance(b, BaseException):
+            raise b
+        if not b:
+            break
+        lines = (rest + b).split(b'\n')
+        rest = lines.pop()
+        yield from lines
+    if rest:
+        yield rest
+
+
+def read_off(path, queues):
+    """Sends the OFF header line, then the lines with en:united-states as [(line number, line)] in batches, to the
+    queues in turn, then None to each. Returns the number of lines."""
+    lines = gz_lines(path)
+    hdr = next(lines)
+    for q in queues:
+        q.put(hdr)
+    batch, n_batch, n_lines = [], 0, 0
+    for n_lines, line in enumerate(lines, 1):
+        if b'en:united-states' in line:
+            batch.append((n_lines, line))
+            if len(batch) == 2000:
+                queues[n_batch % len(queues)].put(batch)
+                batch, n_batch = [], n_batch + 1
+    queues[n_batch % len(queues)].put(batch)
+    for q in queues:
+        q.put(None)
+    return n_lines
+
+
+def load_off(q, stage):
+    """Stages the usable OFF rows of the lines that read_off sends to queue q (table off; ord: the line number).
+    Returns its counters: stats, creators, out_of_range."""
     st = collections.Counter()
-    best = {}  # gtin -> row
-    nobarcode = []
     creators = collections.Counter()
+    db = stage_open(stage)
+    out = Stager(db, 'off')
     # The export is TSV with no quoting: one record per line, fields split on tab.
-    with gzip.open(path, 'rt', encoding='utf-8', errors='replace', newline='\n') as f:
-        hdr = f.readline().rstrip('\n').split('\t')
-        ix = {h: i for i, h in enumerate(hdr)}
-        nh = len(hdr)
-        g = lambda rec, k: rec[ix[k]]
-        for line in f:
-            st['rows_total'] += 1
-            if 'en:united-states' not in line:
-                continue
-            rec = line.rstrip('\n').split('\t')
-            if len(rec) != nh:
-                st['rows_bad_field_count_candidate_us'] += 1
-                continue
-            ctags = g(rec, 'countries_tags')
-            if 'en:united-states' not in ctags.split(','):
-                continue
-            st['rows_us'] += 1
-            name = clean_text(g(rec, 'product_name'))
-            kcal = fnum(g(rec, 'energy-kcal_100g'))
-            if kcal is None:
-                kj = fnum(g(rec, 'energy-kj_100g'))
-                if kj is None:
-                    kj = fnum(g(rec, 'energy_100g'))
-                if kj is not None:
-                    kcal = kj / 4.184
-                    st['kcal_from_kj'] += 1
-            if not usable(name, kcal, st):
-                continue
-            na = fnum(g(rec, 'sodium_100g'))
-            chol = fnum(g(rec, 'cholesterol_100g'))  # in g, like sodium
-            creators[g(rec, 'creator')] += 1
-            bc = norm_barcode(g(rec, 'code'), st)
-            stext = clean_text(g(rec, 'serving_size'))
-            sq = fnum(g(rec, 'serving_quantity'))
-            if sq is not None and sq <= 0:
-                sq = None
-            # OFF serving_quantity is grams (or ml, parsed from serving_size)
-            su = None
-            if sq is not None:
-                su = 'ml' if stext and re.search(r'\d\s*ml\b', stext, re.I) else 'g'
-            rw = row(1, g(rec, 'code'), bc, name, clean_text(g(rec, 'brands')), sq, su, stext,
-                     kcal, fnum(g(rec, 'carbohydrates_100g')), fnum(g(rec, 'fat_100g')),
-                     fnum(g(rec, 'proteins_100g')), na * 1000 if na is not None else None,
-                     int(g(rec, 'last_modified_t') or 0),
-                     sat=fnum(g(rec, 'saturated-fat_100g')), trans=fnum(g(rec, 'trans-fat_100g')),
-                     poly=fnum(g(rec, 'polyunsaturated-fat_100g')), mono=fnum(g(rec, 'monounsaturated-fat_100g')),
-                     chol_mg=chol * 1000 if chol is not None else None,
-                     more={k: v * f for k, f, v in ((n[0], n[5], fnum(g(rec, n[4] + '_100g'))) for n in MORE) if v is not None})
-            if bc is None:
-                nobarcode.append(rw)
-                continue
+    hdr = q.get().decode('utf-8', 'replace').split('\t')
+    ix = {h: i for i, h in enumerate(hdr)}
+    nh = len(hdr)
+    (i_ct, i_name, i_kcal, i_kj, i_e, i_na, i_chol, i_creator, i_code, i_ss, i_sq, i_brands, i_carb, i_fat,
+     i_prot, i_mod, i_sat, i_trans, i_poly, i_mono) = (ix[k] for k in (
+        'countries_tags', 'product_name', 'energy-kcal_100g', 'energy-kj_100g', 'energy_100g', 'sodium_100g',
+        'cholesterol_100g', 'creator', 'code', 'serving_size', 'serving_quantity', 'brands', 'carbohydrates_100g',
+        'fat_100g', 'proteins_100g', 'last_modified_t', 'saturated-fat_100g', 'trans-fat_100g',
+        'polyunsaturated-fat_100g', 'monounsaturated-fat_100g'))
+    more_cols = [(n[0], n[5], ix[n[4] + '_100g']) for n in MORE]
+    ml = re.compile(r'\d\s*ml\b', re.I)
+    for n_line, line in (x for batch in iter(q.get, None) for x in batch):
+        rec = line.decode('utf-8', 'replace').split('\t')
+        if len(rec) != nh:
+            st['rows_bad_field_count_candidate_us'] += 1
+            continue
+        if 'en:united-states' not in rec[i_ct].split(','):
+            continue
+        st['rows_us'] += 1
+        name = clean_text(rec[i_name])
+        kcal = fnum(rec[i_kcal])
+        if kcal is None:
+            kj = fnum(rec[i_kj])
+            if kj is None:
+                kj = fnum(rec[i_e])
+            if kj is not None:
+                kcal = kj / 4.184
+                st['kcal_from_kj'] += 1
+        if not usable(name, kcal, st):
+            continue
+        na = fnum(rec[i_na])
+        chol = fnum(rec[i_chol])  # in g, like sodium
+        creators[rec[i_creator]] += 1
+        bc = norm_barcode(rec[i_code], st)
+        stext = clean_text(rec[i_ss])
+        sq = fnum(rec[i_sq])
+        if sq is not None and sq <= 0:
+            sq = None
+        # OFF serving_quantity is grams (or ml, parsed from serving_size)
+        su = None
+        if sq is not None:
+            su = 'ml' if stext and ml.search(stext) else 'g'
+        more = {}
+        for k, f, i in more_cols:
+            if rec[i]:
+                v = fnum(rec[i])
+                if v is not None:
+                    more[k] = v * f
+        out.add_row(ord=n_line, r=row(1, rec[i_code], bc, name, clean_text(rec[i_brands]), sq, su, stext,
+                        kcal, fnum(rec[i_carb]), fnum(rec[i_fat]),
+                        fnum(rec[i_prot]), na * 1000 if na is not None else None,
+                        int(rec[i_mod] or 0),
+                        sat=fnum(rec[i_sat]), trans=fnum(rec[i_trans]),
+                        poly=fnum(rec[i_poly]), mono=fnum(rec[i_mono]),
+                        chol_mg=chol * 1000 if chol is not None else None, more=more))
+        if bc is not None:
             st['kept_before_dedupe'] += 1
-            prev = best.get(bc)
-            if prev is not None:
-                st['dup_barcode_within_source'] += 1
-                if prev['date'] >= rw['date']:
-                    continue
-            best[bc] = rw
-    st['kept_with_barcode'] = len(best)
-    st['kept_without_barcode'] = len(nobarcode)
-    stats['off'] = dict(st)
-    stats['off_kept_top_creators'] = creators.most_common(6)
-    log('off done', dict(st))
-    return best, nobarcode
+    out.flush()
+    db.commit()
+    db.close()
+    log('off: staged %d' % out.n)
+    return st, creators, out_of_range
 
 
 # ---------------------------------------------------------------- USDA helpers
@@ -348,12 +538,21 @@ def find_zip(d, prefix):
     return c[-1]
 
 
-def zcsv(z, name):
+def zfile(z, name):
     m = [i for i in z.namelist() if i.endswith('/' + name) or i == name]
     if not m:
         raise KeyError(name)
-    f = io.TextIOWrapper(z.open(m[0]), encoding='utf-8', errors='replace', newline='')
-    return csv.DictReader(f)
+    return io.TextIOWrapper(z.open(m[0]), encoding='utf-8', errors='replace', newline='')
+
+
+def zcsv(z, name):
+    return csv.DictReader(zfile(z, name))
+
+
+def zrows(z, name):
+    """A CSV in a zip as ({column: index}, iterator of non-empty rows as lists); faster than zcsv."""
+    r = csv.reader(zfile(z, name))
+    return {h: i for i, h in enumerate(next(r))}, filter(None, r)
 
 
 def load_nutrients(z, ids, by_nbr=False):
@@ -367,22 +566,60 @@ def load_nutrients(z, ids, by_nbr=False):
             if v is not None and v == int(v):  # skip e.g. 205.2 (carb by summation) colliding with 205
                 remap[int(v)] = int(r['id'])
     out = {}
-    for i, r in enumerate(zcsv(z, 'food_nutrient.csv')):
-        nid = int(r['nutrient_id'])
+    ix, rows = zrows(z, 'food_nutrient.csv')
+    fi, ni, ai = ix['fdc_id'], ix['nutrient_id'], ix['amount']
+    for r in rows:
+        nid = int(r[ni])
         if remap is not None:
             nid = remap.get(nid, -1)
         if nid not in WANT:
             continue
-        fid = int(r['fdc_id'])
+        fid = int(r[fi])
         if fid not in ids:
             continue
-        v = fnum(r['amount'])
+        v = fnum(r[ai])
         if v is None:
             continue
         out.setdefault(fid, {})[nid] = v
-        if i % 10000000 == 0 and i:
-            log('  food_nutrient', i)
     return out
+
+
+def nutrient_runs(z):
+    """food_nutrient.csv as (fdc_id, {nutrient id: amount}), one per run of rows with the same fdc_id, keeping
+    only the nutrients in WANT."""
+    ix, rows = zrows(z, 'food_nutrient.csv')
+    fi, ni, ai = ix['fdc_id'], ix['nutrient_id'], ix['amount']
+    cur, n = None, {}
+    for r in rows:
+        f = r[fi]
+        if f != cur:
+            if cur is not None:
+                yield int(cur), n
+            cur, n = f, {}
+        nid = r[ni]
+        if nid in WANT_STR:
+            try:  # as fnum, inline: this runs for most of the 26 million rows
+                v = float(r[ai])
+            except ValueError:
+                continue
+            if v == v and v not in INF:
+                n[WANT_INT[nid]] = v
+    if cur is not None:
+        yield int(cur), n
+
+
+def read_nutrients(path, q):
+    """Sends food_nutrient.csv of USDA Branded to queue q as batches of [(fdc_id, kcal, the stats key kcal_of counts
+    for it, the nutrients as pack_nut packs them)], one per run of rows of a food, then None."""
+    batch = []
+    for fid, n in nutrient_runs(zipfile.ZipFile(path)):
+        how = collections.Counter()
+        batch.append((fid, kcal_of(n, how), next(iter(how), None), pack_nut(n)))
+        if len(batch) == 5000:
+            q.put(batch)
+            batch = []
+    q.put(batch)
+    q.put(None)
 
 
 def kcal_of(n, st):
@@ -401,89 +638,151 @@ UNIT = {'g': 'g', 'grm': 'g', 'gm': 'g', 'gram': 'g', 'grams': 'g', 'ml': 'ml', 
 
 
 # ---------------------------------------------------------------- USDA Branded
-def load_branded(path):
+# One staged record per US food of branded_food.csv, before choosing the latest per GTIN, with its text as the
+# source has it (cleaned only for the records kept). kcal_how is the stats key kcal_of counts for it; nut: the
+# nutrients (see pack_nut).
+BREC_COLS = 'ord INTEGER PRIMARY KEY, fid, bc, descr, brand_name, brand_owner, sq, su, ht, pub, disc, kcal, kcal_how, nut'
+WANT_LIST = sorted(WANT)
+WANT_INDEX = {n: i for i, n in enumerate(WANT_LIST)}
+
+
+def pack_nut(n):
+    """{nutrient id in WANT: amount} as bytes: the count, the ids' indexes in WANT_LIST, the amounts."""
+    return bytes((len(n),)) + bytes(WANT_INDEX[k] for k in n) + array.array('d', n.values()).tobytes()
+
+
+NO_NUT = bytes(1)  # no nutrients
+
+
+def unpack_nut(b):
+    a = array.array('d')
+    a.frombytes(b[1 + b[0]:])
+    return {WANT_LIST[i]: v for i, v in zip(b[1:1 + b[0]], a)}
+
+
+def load_branded(path, stage, q):
+    """Stages the US records of USDA Branded (table brec; ord: the record's row number), with the nutrients that
+    read_nutrients sends to queue q. Returns its counters (stats and countries) and the records to keep: the latest
+    per GTIN, in the order the GTINs first appear, then those without a GTIN, as [(ord, whether an older record of
+    its GTIN is usable)]."""
     st = collections.Counter()
     z = zipfile.ZipFile(path)
-    food = {}
-    for r in zcsv(z, 'food.csv'):
-        if r['data_type'] != 'branded_food':
-            st['food_csv_non_branded'] += 1
-            continue
-        food[int(r['fdc_id'])] = (r['description'], r['publication_date'])
-    log('branded food.csv', len(food))
-    recs = {}
+    db = stage_open(stage)
+    recs = Stager(db, 'brec', BREC_COLS)
     countries = collections.Counter()
-    for r in zcsv(z, 'branded_food.csv'):
+    gtins = {}  # GTIN: [-, ord of its latest record, that record's key, any record usable, records]; first seen first
+    nobc = []  # ords of the records without a GTIN
+    # food.csv and branded_food.csv list the same foods in the same order, and food_nutrient.csv has the rows of
+    # each food together, in that order (checked below), so the three are read side by side.
+    fix, foods = zrows(z, 'food.csv')
+    bix, brows = zrows(z, 'branded_food.csv')
+    runs = (x for batch in iter(q.get, None) for x in batch)
+    run = next(runs, None)
+    f_fid, f_type, f_desc, f_pub = fix['fdc_id'], fix['data_type'], fix['description'], fix['publication_date']
+    b_fid, b_mc, b_gtin, b_bn, b_bo, b_su, b_sq, b_ht, b_av, b_disc = (bix[k] for k in (
+        'fdc_id', 'market_country', 'gtin_upc', 'brand_name', 'brand_owner', 'serving_size_unit', 'serving_size',
+        'household_serving_fulltext', 'available_date', 'discontinued_date'))
+    for i, (f, r) in enumerate(zip(foods, brows), 1):  # i: ord in brec
+        if f[f_fid] != r[b_fid]:
+            sys.exit('food.csv and branded_food.csv differ in order at fdc_id %s / %s' % (f[f_fid], r[b_fid]))
+        fid = int(r[b_fid])
+        kcal = how = None
+        nut = NO_NUT
+        if run is not None and run[0] == fid:
+            _, kcal, how, nut = run
+            run = next(runs, None)
+        branded = f[f_type] == 'branded_food'
+        if not branded:
+            st['food_csv_non_branded'] += 1
         st['rows_total'] += 1
-        fid = int(r['fdc_id'])
-        mc = r['market_country'].strip()
+        mc = r[b_mc].strip()
         countries[mc] += 1
         if mc not in ('United States', 'US'):
             continue
         st['rows_us'] += 1
-        if fid not in food:
+        if not branded:
             st['missing_in_food_csv'] += 1
             continue
-        desc, pub = food[fid]
-        bc = norm_barcode(r['gtin_upc'], st)
-        brand = clean_text(r['brand_name']) or clean_text(r['brand_owner'])
-        su = UNIT.get(r['serving_size_unit'].strip().lower())
-        sq = fnum(r['serving_size'])
+        bc = norm_barcode(r[b_gtin], st)
+        su = UNIT.get(r[b_su].strip().lower())
+        sq = fnum(r[b_sq])
         if sq is not None and sq <= 0:
             sq = None
         if sq is not None and su is None:  # '', MG, IU, MC: not a usable mass/volume
             st['serving_unit_unknown'] += 1
             sq = None
-        recs[fid] = (bc, clean_text(desc), brand, sq, su, clean_text(r['household_serving_fulltext']),
-                     (pub, r['available_date'], fid), r['discontinued_date'].strip() != '')
-    stats['usda_branded_market_country_top'] = countries.most_common(8)
-    log('branded_food.csv', len(recs))
-    nut = load_nutrients(z, recs)
-    log('branded nutrients', len(nut))
-    # latest record per GTIN (publication_date, available_date, fdc_id)
-    latest = {}
-    nobc = []
-    for fid, rc in recs.items():
-        if rc[0] is None:
-            nobc.append(fid)
+        desc = f[f_desc]
+        pub = f[f_pub]
+        recs.add((i, fid, bc, desc, r[b_bn], r[b_bo], sq, su, r[b_ht], pub, r[b_disc].strip() != '', kcal, how,
+                  nut))
+        if bc is None:
+            nobc.append(i)
             continue
-        p = latest.get(rc[0])
-        if p is not None:
-            st['dup_gtin_historical'] += 1
-            if recs[p][6] >= rc[6]:
-                continue
-        latest[rc[0]] = fid
-    # cheap check: latest unusable but an older record usable
-    usable_any = set()
-    for fid, rc in recs.items():
-        k = kcal_of(nut.get(fid, {}), collections.Counter())
-        if rc[0] and rc[1] and k is not None and 0 <= k <= KCAL_MAX:
-            usable_any.add(rc[0])
-    best = {}
-    out_nobc = []
-    for fid in list(latest.values()) + nobc:
-        bc, name, brand, sq, su, ht, key, disc = recs[fid]
-        n = nut.get(fid, {})
-        kcal = kcal_of(n, st)
+        key = (pub, r[b_av], fid)
+        ok = bool(desc.strip() and kcal is not None and 0 <= kcal <= KCAL_MAX)  # strip(): as clean_text
+        g = gtins.get(bc)
+        if g is None:
+            gtins[bc] = [i, i, key, ok, 1]
+        else:
+            if key > g[2]:
+                g[1], g[2] = i, key
+            g[3] = g[3] or ok
+            g[4] += 1
+    if next(foods, None) is not None or next(brows, None) is not None:
+        sys.exit('food.csv and branded_food.csv differ in length')
+    if run is not None:
+        sys.exit('food_nutrient.csv is not in food.csv order: fdc_id %d' % run[0])
+    recs.flush()
+    db.execute('PRAGMA journal_mode=DELETE')  # others read it next
+    db.commit()
+    db.close()
+    log('branded: read')
+    st['dup_gtin_historical'] = sum(g[4] for g in gtins.values()) - len(gtins)
+    return st, countries, [(g[1], g[3]) for g in gtins.values()] + [(o, False) for o in nobc]
+
+
+def finish_branded(brec, stage, keep):
+    """Stages the usable ones of the records keep [(ord in table brec of staging file brec, position, whether an
+    older record of its GTIN is usable)] (table br; ord: the position). Returns its counters: stats and
+    out_of_range."""
+    log('branded: finishing %d' % len(keep))
+    out_of_range.clear()
+    st = collections.Counter()
+    src = sqlite3.connect('file:%s?mode=ro' % brec, uri=True)
+    src.execute('PRAGMA cache_size=-65536')
+    db = stage_open(stage)
+    out = Stager(db, 'br')
+    src.execute('CREATE TEMP TABLE keep(ord INTEGER PRIMARY KEY, pos, any_ok)')
+    src.executemany('INSERT INTO keep VALUES(?,?,?)', keep)
+    q = src.execute('SELECT keep.pos, keep.any_ok, brec.* FROM keep JOIN brec USING (ord) ORDER BY ord')
+    cols = [d[0] for d in q.description]
+    for t in q:
+        rc = dict(zip(cols, t))
+        pos, any_ok = rc['pos'], rc['any_ok']
+        kcal = rc['kcal']
+        if rc['kcal_how']:
+            st[rc['kcal_how']] += 1
+        name = clean_text(rc['descr'])
         if not usable(name, kcal, st):
-            if bc in usable_any:
+            if any_ok:
                 st['latest_unusable_but_older_usable'] += 1
             continue
-        if disc:
+        if rc['disc']:
             st['kept_discontinued'] += 1
-        rw = row(2, fid, bc, name, brand, sq, su, ht, kcal, n.get(N_CARB), n.get(N_FAT), n.get(N_PROT),
-                 n.get(N_NA), key[0], **usda_fats(n))
-        if sq is None:
+        n = unpack_nut(rc['nut'])
+        rw = row(2, rc['fid'], rc['bc'], name, clean_text(rc['brand_name']) or clean_text(rc['brand_owner']),
+                 rc['sq'], rc['su'], clean_text(rc['ht']), kcal, n.get(N_CARB), n.get(N_FAT), n.get(N_PROT),
+                 n.get(N_NA), rc['pub'], **usda_fats(n))
+        if rc['sq'] is None:
             st['kept_no_serving'] += 1
-        if bc is None:
-            out_nobc.append(rw)
-        else:
-            best[bc] = rw
-    st['kept_with_barcode'] = len(best)
-    st['kept_without_barcode'] = len(out_nobc)
-    stats['usda_branded'] = dict(st)
-    log('branded done', dict(st))
-    return best, out_nobc
+        st['kept_without_barcode' if rc['bc'] is None else 'kept_with_barcode'] += 1
+        out.add_row(rw, pos)
+    out.flush()
+    db.commit()
+    db.close()
+    src.close()
+    log('branded: finished, staged %d' % out.n)
+    return st, out_of_range
 
 
 # ---------------------------------------------------------------- USDA generic
@@ -537,9 +836,27 @@ def load_generic(path, data_type, src, by_nbr=False):
                        p[2] if p else None, kcal, n.get(N_CARB), n.get(N_FAT), n.get(N_PROT),
                        n.get(N_NA), None, **usda_fats(n)))
     st['kept'] = len(out)
-    stats[SRC[src]] = dict(st)
-    log(SRC[src], dict(st))
-    return out
+    return (SRC[src], dict(st)), out
+
+
+def load_generics(usda, stage):
+    """Stages the USDA Foundation, SR Legacy and FNDDS foods (table gen)."""
+    out_of_range.clear()
+    db = stage_open(stage)
+    out = Stager(db, 'gen')
+    added = []
+    for prefix, data_type, src, by_nbr in (
+            ('FoodData_Central_foundation_food_csv_', 'foundation_food', 3, False),
+            ('FoodData_Central_sr_legacy_food_csv_', 'sr_legacy_food', 4, False),
+            ('FoodData_Central_survey_food_csv_', 'survey_fndds_food', 5, True)):
+        s, rows = load_generic(find_zip(usda, prefix), data_type, src, by_nbr)
+        added.append(s)
+        for r in rows:
+            out.add_row(r)
+    out.flush()
+    db.commit()
+    db.close()
+    return added, out_of_range
 
 
 # ---------------------------------------------------------------- merge + write
@@ -563,54 +880,101 @@ CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFE
 -- Contentless FTS5 (the app's bundled SQLite has it; Android's own has only FTS3/4); kcal_label (3rd column) is
 -- the kcal figure shown: per serving if there is one, else per 100 g/ml. detail='none' stores no positions or
 -- columns: the app's queries are all-words-must-match, with no phrases or column filters. Food ids are assigned
--- in display-rank order (see write_app_db), so "MATCH ? ORDER BY rowid LIMIT n" returns the best n without sorting.
+-- in display-rank order (see RANK), so "MATCH ? ORDER BY rowid LIMIT n" returns the best n without sorting.
 CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none',
   tokenize='unicode61 remove_diacritics 2');
 """
-SERVING_REPEATS_QTY = re.compile(r'(?i)\s*(\d+(\.\d+)?)\s*(g|gr|grm|gram|grams|ml|mlt)\.?\s*')
+# Display rank, over staged rows: foods with a serving first, then shorter name + brand. The last terms only order
+# ties as the build did when it held all rows in memory.
+RANK = 'sq IS NULL, nlen, lname, source, source_id, coalesce(barcode, \'\'), ord'
 
 
 def write_app_db(db, rows, bc_rows):
-    tenths = lambda v: None if v is None else int(round(v * 10))
-    db.executescript(APP_SCHEMA)
-    # display rank: foods with a serving first, then shorter name + brand
-    rows.sort(key=lambda r: (r['serving_qty'] is None, len(r['name']) + len(r['brand'] or ''), r['name'].lower(),
-                             r['source'], r['source_id']))
-    # most common brands get the smallest ids
-    brands = {b: i for i, (b, _) in enumerate(
-        collections.Counter(r['brand'] for r in rows if r['brand']).most_common(), 1)}
-    db.executemany('INSERT INTO brands VALUES(?,?)', ((i, b) for b, i in brands.items()))
+    """Writes rows (dicts from row()) and their barcodes [(GTIN, row)], none dropped; for small databases such
+    as the test fixture."""
+    db.execute("ATTACH ':memory:' AS s")
+    db.execute('CREATE TABLE s.m(%s)' % STAGE_COLS)
+    db.executemany('INSERT INTO s.m VALUES(%s)' % ','.join('?' * (len(STAGED) + 1)),
+                   ((i,) + finish(r) for i, r in enumerate(rows, 1)))
+    db.execute('CREATE TABLE s.f(id INTEGER PRIMARY KEY, ord)')
+    db.execute('INSERT INTO s.f(ord) SELECT ord FROM s.m ORDER BY ' + RANK)
+    ords = {id(r): i for i, r in enumerate(rows, 1)}
+    db.execute('CREATE TABLE s.bcs(barcode, ord)')
+    db.executemany('INSERT INTO s.bcs VALUES(?,?)', ((int(bc), ords[id(r)]) for bc, r in bc_rows))
+    db.execute('CREATE TABLE s.bc AS SELECT barcode, f.id AS food_id FROM s.bcs JOIN s.f USING (ord)')
+    write_app(db, 's')
 
-    def conv(i, r):
-        st, sq = r['serving_text'], r['serving_qty']
-        if st and sq is not None:
-            m = SERVING_REPEATS_QTY.fullmatch(st)
-            if m and abs(float(m.group(1)) - sq) < 0.05:
-                st = None
-        return (i, r['name'], brands.get(r['brand']), tenths(sq),
-                None if r['serving_unit'] is None else int(r['serving_unit'] == 'ml'), st, pack(r))
-    ids = {}
-    for i, r in enumerate(rows, 1):
-        ids[id(r)] = i
+
+def write_app(db, s):
+    """Fills the app database db from schema s attached to it: s.m holds staged rows, s.f(id, ord) the foods in
+    display rank (id: the food id), s.bc(barcode, food_id) the barcodes."""
+    db.executescript(APP_SCHEMA)
+    # most common brands get the smallest ids
+    db.execute("""CREATE TABLE %s.bid AS SELECT row_number() OVER (ORDER BY count(*) DESC, min(f.id)) AS id,
+                    m.brand AS name FROM %s.f JOIN %s.m USING (ord) WHERE m.brand IS NOT NULL GROUP BY m.brand""" % (s, s, s))
+    db.execute('CREATE UNIQUE INDEX %s.bid_name ON bid(name)' % s)
+    db.execute('INSERT INTO brands SELECT id, name FROM %s.bid ORDER BY id' % s)
     db.executemany('INSERT INTO nutrients VALUES(?,?,?,?,?)', ((i, n[0], n[1], n[2], n[3]) for i, n in enumerate(NUTRIENTS)))
-    db.executemany('INSERT INTO foods VALUES(?,?,?,?,?,?,?)', (conv(ids[id(r)], r) for r in rows))
-    db.executemany('INSERT INTO barcodes VALUES(?,?)', sorted((int(bc), ids[id(r)]) for bc, r in bc_rows))
-    # kcal_label: kcal per serving, or per 100 g/ml without one, rounded as the app shows it.
-    def label(r):
-        sq = r['serving_qty']
-        return (tenths(r['kcal']) * (1000 if sq is None else tenths(sq)) + 5000) // 10000
+    db.execute("""INSERT INTO foods SELECT f.id, m.name, b.id, m.app_sq, m.app_su, m.app_st, m.nutrients
+                  FROM %s.f JOIN %s.m USING (ord) LEFT JOIN %s.bid b ON b.name = m.brand ORDER BY f.id""" % (s, s, s))
+    db.execute('INSERT INTO barcodes SELECT barcode, food_id FROM %s.bc ORDER BY barcode' % s)
     log('foods written')
-    db.executemany('INSERT INTO foods_fts(rowid, name, brand, kcal_label) VALUES(?,?,?,?)',
-                   ((ids[id(r)], r['name'], r['brand'], label(r)) for r in rows))
+    db.execute("""INSERT INTO foods_fts(rowid, name, brand, kcal_label)
+                  SELECT f.id, m.name, m.brand, m.label FROM %s.f JOIN %s.m USING (ord) ORDER BY f.id""" % (s, s))
     log('fts written')
     db.execute("INSERT INTO foods_fts(foods_fts) VALUES('optimize')")
     db.commit()
+    db.execute('DETACH ' + s)
     db.execute('VACUUM')
 
 
 def kcal_disagree(a, b):
     m = max(a, b)
     return m > 0 and abs(a - b) / m > 0.10
+
+
+def merge(db):
+    """Fills table m with the rows of all sources (ord: their order), a GTIN that USDA Branded and OFF both have
+    taking Branded's row. OFF keeps the most recently modified row per GTIN, the first one on a tie."""
+    db.execute("""CREATE TABLE offw AS SELECT * FROM (
+                    SELECT *, row_number() OVER (PARTITION BY barcode ORDER BY date DESC, ord) AS rn,
+                           min(ord) OVER (PARTITION BY barcode) AS first
+                    FROM off WHERE barcode IS NOT NULL) WHERE rn = 1""")
+    db.execute('CREATE UNIQUE INDEX offw_bc ON offw(barcode)')
+    db.execute('CREATE UNIQUE INDEX br_bc ON br(barcode)')
+    m = collections.Counter()
+    one = lambda sql: db.execute(sql).fetchone()[0]
+    off_kept = one('SELECT count(barcode) FROM off')
+    m['off_barcodes'] = one('SELECT count(*) FROM offw')
+    m['usda_branded_barcodes'] = one('SELECT count(barcode) FROM br')
+    m['overlap'] = one('SELECT count(*) FROM offw JOIN br USING (barcode)')
+    m['off_only'] = m['off_barcodes'] - m['overlap']
+    m['usda_only'] = m['usda_branded_barcodes'] - m['overlap']
+    for o, u in db.execute('SELECT offw.kcal, br.kcal FROM offw JOIN br USING (barcode)'):
+        if kcal_disagree(o, u):
+            m['overlap_kcal_differs_gt10pct'] += 1
+    m['overlap_usda_no_serving_off_has'] = one(
+        'SELECT count(*) FROM offw JOIN br USING (barcode) WHERE br.sq_raw IS NULL AND offw.sq_raw IS NOT NULL')
+    cols = ', '.join(STAGED)
+    bcols = ', '.join('b.' + c for c in STAGED)
+    db.execute('CREATE TABLE m(%s)' % STAGE_COLS)
+    # GTINs in the order OFF first had them (Branded's row where it has the GTIN too), then the GTINs only Branded
+    # has, then the rows without a GTIN: OFF's, Branded's, the generic foods.
+    db.execute("""INSERT INTO m(%s)
+                  SELECT %s FROM (
+                    SELECT 0 AS part, offw.first AS k, %s FROM offw JOIN br b USING (barcode)
+                    UNION ALL SELECT 0, first, %s FROM offw
+                              WHERE NOT EXISTS (SELECT 1 FROM br WHERE br.barcode = offw.barcode)
+                    UNION ALL SELECT 1, ord, %s FROM br WHERE barcode IS NOT NULL
+                              AND NOT EXISTS (SELECT 1 FROM offw WHERE offw.barcode = br.barcode)
+                    UNION ALL SELECT 2, ord, %s FROM off WHERE barcode IS NULL
+                    UNION ALL SELECT 3, ord, %s FROM br WHERE barcode IS NULL
+                    UNION ALL SELECT 4, ord, %s FROM gen)
+                  ORDER BY part, k""" % (cols, cols, bcols, cols, cols, cols, cols, cols))
+    m['merged_total'] = one('SELECT count(*) FROM m')
+    m['by_source'] = {SRC[s]: n for s, n in db.execute(
+        'SELECT source, count(*) FROM m GROUP BY source ORDER BY min(ord)')}
+    return dict(m), off_kept
 
 
 def main():
@@ -621,114 +985,124 @@ def main():
     for d in (data, out):
         cachedir_tag(d)
     usda = os.path.join(data, 'usda')
+    # Processes: one reads OFF (another thread decompresses) for k_off that parse its US lines; one reads USDA
+    # Branded's food_nutrient.csv for another that reads the rest and chooses the records to keep, which k_br
+    # then finish; one loads the generic USDA foods. The VM this was tuned on runs about four at full speed.
+    k_off, k_br = 2, 3
+    stage = {k: os.path.join(out, 'stage-%s.sqlite' % k) for k in
+             ['main', 'brec', 'gen'] + ['off%d' % w for w in range(k_off)] + ['br%d' % w for w in range(k_br)]}
+    results = multiprocessing.Queue()
+    procs = []
 
-    off, off_nobc = load_off(os.path.join(data, 'off', 'en.openfoodfacts.org.products.csv.gz'))
-    br, br_nobc = load_branded(find_zip(usda, 'FoodData_Central_branded_food_csv_'))
-    gen = []
-    gen += load_generic(find_zip(usda, 'FoodData_Central_foundation_food_csv_'), 'foundation_food', 3)
-    gen += load_generic(find_zip(usda, 'FoodData_Central_sr_legacy_food_csv_'), 'sr_legacy_food', 4)
-    gen += load_generic(find_zip(usda, 'FoodData_Central_survey_food_csv_'), 'survey_fndds_food', 5, by_nbr=True)
+    def start(name, fn, *args):
+        procs.append(multiprocessing.Process(target=run_job, args=(results, name, fn) + args, daemon=True))
+        procs[-1].start()
+    off_qs = [multiprocessing.Queue(16) for _ in range(k_off)]
+    nut_q = multiprocessing.Queue(16)
+    br_path = find_zip(usda, 'FoodData_Central_branded_food_csv_')
+    start('off_read', read_off, os.path.join(data, 'off', 'en.openfoodfacts.org.products.csv.gz'), off_qs)
+    for w in range(k_off):
+        start('off%d' % w, load_off, off_qs[w], stage['off%d' % w])
+    start('nut', read_nutrients, br_path, nut_q)
+    start('brec', load_branded, br_path, stage['brec'], nut_q)
+    start('gen', load_generics, usda, stage['gen'])
+    done = {}
+    while len(done) < len(procs):
+        name, result, error = results.get()
+        if error:
+            sys.exit('%s failed:\n%s' % (name, error))
+        done[name] = result
+        if name == 'brec':
+            keep = [(o, pos, ok) for pos, (o, ok) in enumerate(result[2], 1)]
+            for w in range(k_br):
+                start('br%d' % w, finish_branded, stage['brec'], stage['br%d' % w], keep[w::k_br])
+    for p in procs:
+        p.join()
+    off_st, creators = collections.Counter(), collections.Counter()
+    off_st['rows_total'] = done['off_read']
+    for w in range(k_off):
+        st, cr, oor = done['off%d' % w]
+        off_st.update(st)
+        creators.update(cr)
+        out_of_range.update(oor)
+    br_st, countries, _ = done['brec']
+    for w in range(k_br):
+        st, oor = done['br%d' % w]
+        br_st.update(st)
+        out_of_range.update(oor)
+    gen_st, oor = done['gen']
+    out_of_range.update(oor)
+    for k, v in ([('off', dict(off_st)), ('off_kept_top_creators', creators.most_common(6)),
+                  ('usda_branded_market_country_top', countries.most_common(8)), ('usda_branded', dict(br_st))]
+                 + gen_st):
+        stats[k] = v
+        log(k, v)
 
-    # cross-source dedupe by GTIN: USDA Branded wins
-    ov = set(off) & set(br)
-    m = collections.Counter()
-    m['off_barcodes'] = len(off)
-    m['usda_branded_barcodes'] = len(br)
-    m['overlap'] = len(ov)
-    m['off_only'] = len(off) - len(ov)
-    m['usda_only'] = len(br) - len(ov)
-    for bc in ov:
-        o, u = off[bc], br[bc]
-        if kcal_disagree(o['kcal'], u['kcal']):
-            m['overlap_kcal_differs_gt10pct'] += 1
-        if u['serving_qty'] is None and o['serving_qty'] is not None:
-            m['overlap_usda_no_serving_off_has'] += 1
-    merged = dict(off)
-    merged.update(br)
-    rows = list(merged.values()) + off_nobc + br_nobc + gen
-    m['merged_total'] = len(rows)
-    m['by_source'] = dict(collections.Counter(SRC[r['source']] for r in rows))
-    stats['merge'] = dict(m)
-    log('merge', dict(m))
+    db = stage_open(stage['main'])
+    # the staged rows, in a table per source
+    for table, parts in (('off', ['off%d' % w for w in range(k_off)]), ('br', ['br%d' % w for w in range(k_br)]),
+                         ('gen', ['gen'])):
+        db.execute('CREATE TABLE %s(%s)' % (table, STAGE_COLS))
+        for p in parts:
+            db.execute('ATTACH ? AS p', (stage[p],))
+            db.execute('INSERT INTO %s SELECT * FROM p.%s' % (table, table))
+            db.commit()
+            db.execute('DETACH p')
+    stats['merge'], off_kept = merge(db)
+    off = stats['off']
+    off['dup_barcode_within_source'] = off_kept - stats['merge']['off_barcodes']
+    off['kept_with_barcode'] = stats['merge']['off_barcodes']
+    off['kept_without_barcode'] = db.execute('SELECT count(*) FROM off WHERE barcode IS NULL').fetchone()[0]
+    log('merge', stats['merge'])
+    db.commit()
 
-    # data-quality counters on merged rows
-    dq = collections.Counter()
-    for r in rows:
-        if r['serving_qty'] is None:
-            dq['no_serving_qty'] += 1
-        if r['kcal'] == 0:
-            dq['kcal_zero'] += 1
-        c, f, p = r['carb'], r['fat'], r['protein']
-        if None in (c, f, p):
-            dq['missing_some_macro'] += 1
-        else:
-            if c > 100 or f > 100 or p > 100 or c < 0 or f < 0 or p < 0:
-                dq['macro_outside_0_100'] += 1
-            est = 4 * c + 9 * f + 4 * p
-            if r['kcal'] > 50 and abs(est - r['kcal']) / r['kcal'] > 0.5:
-                dq['atwater_mismatch_gt50pct'] += 1
-        if r['sodium_mg'] is not None and r['sodium_mg'] > 40000:
-            dq['sodium_gt_40g_per100'] += 1
-        for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg'):
-            if r[k] is not None:
-                dq['has_' + k] += 1
-        for i, v in enumerate(r['more']):
-            if v == v:
-                dq['has_' + MORE[i][0]] += 1
-        if r['sat'] is not None and f is not None and r['sat'] > f + 0.5:
-            dq['sat_gt_fat'] += 1
-        if r['name'] and (r['name'].isupper()):
-            dq['name_all_caps'] += 1
-        if r['name'] and len(r['name']) < 4:
-            dq['name_lt4_chars'] += 1
-    key = collections.Counter((r['name'].lower(), (r['brand'] or '').lower(), round(r['kcal']))
-                              for r in rows if r['source'] in (1, 2))
-    dq['branded_same_name_brand_kcal_groups_gt1'] = sum(1 for v in key.values() if v > 1)
-    dq['branded_rows_in_such_groups'] = sum(v for v in key.values() if v > 1)
-    stats['data_quality'] = dict(dq)
-    log('dq', dict(dq))
+    one = lambda sql: db.execute(sql).fetchone()[0]
+    sums = db.execute('SELECT %s FROM m' % ', '.join('total((dq >> %d) & 1)' % i for i in range(len(DQ)))).fetchone()
+    dq = {k: int(n) for k, n in zip(DQ, sums) if n and k != 'serving_100_cleared'}
+    groups = 'SELECT count(*) AS n FROM m WHERE source IN (1, 2) GROUP BY lname, lbrand, rkcal HAVING n > 1'
+    dq['branded_same_name_brand_kcal_groups_gt1'] = one('SELECT count(*) FROM (%s)' % groups)
+    dq['branded_rows_in_such_groups'] = one('SELECT coalesce(sum(n), 0) FROM (%s)' % groups)
+    stats['data_quality'] = dq
+    log('dq', dq)
+    stats['serving_100_cleared'] = int(sums[DQ.index('serving_100_cleared')])
+    log('serving_100_cleared', stats['serving_100_cleared'])
 
-    # a "serving" that is just 100 g/ml is the per-100 basis, not a serving
-    n100 = 0
-    for r in rows:
-        if r['serving_qty'] == 100 and re.fullmatch(r'(?i)\s*(100(\.0+)?\s*(g|gr|grm|gram|grams|ml|mlt)?\.?)?\s*',
-                                                    r['serving_text'] or ''):
-            r['serving_qty'] = r['serving_unit'] = r['serving_text'] = None
-            n100 += 1
-    stats['serving_100_cleared'] = n100
-    log('serving_100_cleared', n100)
-
-    # barcode -> row; survives pruning so every barcode of a collapsed duplicate still resolves
-    bc_rows = [(r['barcode'], r) for r in rows if r['barcode']]
-    # prune: drop 0-kcal rows; collapse rows equal in name, brand, rounded kcal and serving
+    # prune: drop 0-kcal rows; collapse rows equal in name, brand, rounded kcal and serving into the first by
+    # preference: USDA Branded, then generic USDA, then OFF; rows with a serving first. keeper: that row's ord.
     pr = collections.Counter()
-    pr['rows_in'] = len(rows)
-    rows = [r for r in rows if r['kcal'] != 0]
-    pr['dropped_kcal_zero'] = pr['rows_in'] - len(rows)
-    # keep order of preference: USDA Branded, then generic USDA, then OFF; rows with a serving first
-    rows.sort(key=lambda r: (r['source'] == 1, r['serving_qty'] is None, r['source'], r['source_id']))
-    keep = {}
-    for r in rows:
-        k = (r['name'].lower(), (r['brand'] or '').lower(), round(r['kcal']), r['serving_qty'], r['serving_unit'])
-        w = keep.setdefault(k, r)
-        if w is not r:
-            r['dup_of'] = w
-    pr['dropped_duplicates'] = len(rows) - len(keep)
-    rows = list(keep.values())
-    pr['rows_out'] = len(rows)
-    bc_rows = [(bc, r.get('dup_of', r)) for bc, r in bc_rows if r['kcal'] != 0]
-    pr['barcodes_out'] = len(bc_rows)
+    pr['rows_in'] = one('SELECT count(*) FROM m')
+    db.execute("""CREATE TABLE k AS SELECT ord, first_value(ord) OVER (
+                    PARTITION BY lname, lbrand, rkcal, sq, su ORDER BY source = 1, sq IS NULL, source, source_id, ord)
+                    AS keeper
+                  FROM m WHERE kcal != 0""")
+    pr['dropped_kcal_zero'] = pr['rows_in'] - one('SELECT count(*) FROM k')
+    db.execute('CREATE TABLE f(id INTEGER PRIMARY KEY, ord)')
+    db.execute('INSERT INTO f(ord) SELECT ord FROM (SELECT m.* FROM k JOIN m USING (ord) WHERE k.keeper = k.ord) '
+               'ORDER BY ' + RANK)
+    pr['rows_out'] = one('SELECT count(*) FROM f')
+    db.execute('CREATE UNIQUE INDEX f_ord ON f(ord)')
+    big = db.execute('SELECT name, sq FROM m JOIN f USING (ord) WHERE too_big').fetchall()
+    if big:
+        sys.exit('servings too big for the database: %s' % big[:5])
+    pr['dropped_duplicates'] = pr['rows_in'] - pr['dropped_kcal_zero'] - pr['rows_out']
+    db.execute("""CREATE TABLE bc AS SELECT CAST(m.barcode AS INTEGER) AS barcode, f.id AS food_id
+                  FROM m JOIN k USING (ord) JOIN f ON f.ord = k.keeper WHERE m.barcode IS NOT NULL""")
+    pr['barcodes_out'] = one('SELECT count(*) FROM bc')
     stats['prune'] = dict(pr)
     stats['nutrient_out_of_range'] = dict(out_of_range)
     log('prune', dict(pr))
+    db.commit()
+    db.close()
 
     db_path = os.path.join(out, 'apk', 'foods.sqlite')
     if os.path.exists(db_path):
         os.remove(db_path)
-    db = sqlite3.connect(db_path)
-    rows.sort(key=lambda r: (r['source'], r['barcode'] or '', r['source_id']))
-    write_app_db(db, rows, bc_rows)
-    db.close()
+    app = sqlite3.connect(db_path)
+    app.execute('ATTACH ? AS s', (stage['main'],))
+    write_app(app, 's')
+    app.close()
+    for path in stage.values():
+        os.remove(path)
     stats['build_seconds'] = round(time.time() - t0, 1)
     with open(os.path.join(out, 'stats.json'), 'w') as f:
         json.dump(stats, f, indent=1)
