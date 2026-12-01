@@ -38,6 +38,10 @@ restore() {
   adb shell 'wm size reset; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done' >/dev/null 2>&1
 }
 trap restore EXIT
+# A camera app left running for hours can stop answering its shutter button (fillsANewFoodFromLabelPhotos): start
+# the suite with it closed. It is whichever app takes photos for other apps (com.android.camera2 on the emulator).
+CAMERA=$(adb shell cmd package resolve-activity --brief -a android.media.action.IMAGE_CAPTURE | tail -1 | cut -d/ -f1)
+[[ "$CAMERA" == *.* ]] && adb shell am force-stop "$CAMERA"
 adb logcat -c
 adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.nomlog.uitest/org.fischman.nomlog.uitest.EmulatorRunner |
 python3 -c '
