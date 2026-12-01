@@ -67,7 +67,7 @@ static int offOpen(sqlite3_vfs *vfs, sqlite3_filename name, sqlite3_file *f, int
 }
 
 /* Registers the VFS (once). Returns an error message, or null. */
-JNIEXPORT jstring JNICALL Java_org_fischman_m2fp_ApkVfs_nativeRegister(JNIEnv *env, jclass cls) {
+JNIEXPORT jstring JNICALL Java_org_fischman_nomlog_ApkVfs_nativeRegister(JNIEnv *env, jclass cls) {
   if (orig) return NULL;
   void *lib = dlopen("libsqliteJni.so", RTLD_NOW | RTLD_NOLOAD);
   if (!lib) return (*env)->NewStringUTF(env, "libsqliteJni.so is not loaded");

@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "m2fp"
+rootProject.name = "nomlog"
 include(":app", ":uitest")

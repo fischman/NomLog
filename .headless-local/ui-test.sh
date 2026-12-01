@@ -8,7 +8,7 @@
 #   debugRelease      test the minified build
 # With SEED=N in the environment the tests run in an order shuffled by N.
 #
-# The tests wipe m2fp's data on the emulator. The app's build needs the food database (fooddb/README.md).
+# The tests wipe NomLog's data on the emulator. The app's build needs the food database (fooddb/README.md).
 
 set -uo pipefail
 START=$(date +%s)
@@ -28,10 +28,10 @@ install() {  # install APK PACKAGE [flag]
 
 ARGS=()
 ./gradlew -q --console=plain ":app:assemble${TYPE^}" ":uitest:assemble${TYPE^}" || exit 1
-install "app/build/outputs/apk/$TYPE/app-$TYPE.apk" org.fischman.m2fp || exit 1
-install "uitest/build/outputs/apk/$TYPE/uitest-$TYPE.apk" org.fischman.m2fp.uitest -g || exit 1
+install "app/build/outputs/apk/$TYPE/app-$TYPE.apk" org.fischman.nomlog || exit 1
+install "uitest/build/outputs/apk/$TYPE/uitest-$TYPE.apk" org.fischman.nomlog.uitest -g || exit 1
 
-[ -n "${2:-}" ] && ARGS+=(-e class "org.fischman.m2fp.uitest.$2")
+[ -n "${2:-}" ] && ARGS+=(-e class "org.fischman.nomlog.uitest.$2")
 [ -n "${SEED:-}" ] && ARGS+=(-e seed "$SEED")
 # The tests make the display tall and turn animations off; put both back even if the run is cut short.
 restore() {
@@ -39,7 +39,7 @@ restore() {
 }
 trap restore EXIT
 adb logcat -c
-adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.m2fp.uitest/org.fischman.m2fp.uitest.EmulatorRunner |
+adb shell am instrument -w -r ${ARGS[@]+"${ARGS[@]}"} org.fischman.nomlog.uitest/org.fischman.nomlog.uitest.EmulatorRunner |
 python3 -c '
 import re, sys, time
 began = {}; done = []; test = None; failures = []; stack = []

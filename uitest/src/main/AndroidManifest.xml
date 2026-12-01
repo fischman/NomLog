@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The tests write exercise sessions to Health Connect, as a fitness app would, for m2fp to sync. -->
+    <!-- The tests write exercise sessions to Health Connect, as a fitness app would, for NomLog to sync. -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
 
     <queries>
-        <package android:name="org.fischman.m2fp" />
+        <package android:name="org.fischman.nomlog" />
     </queries>
 
-    <application android:label="m2fp UI test">
+    <application android:label="NomLog UI test">
         <!-- Health Connect only grants permissions to apps that can show a rationale for them. -->
         <activity android:name=".RationaleActivity" android:exported="true"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE">

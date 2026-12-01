@@ -3,10 +3,10 @@ plugins {
     id("org.jlleitschuh.gradle.ktlint")
 }
 
-// Black-box end-to-end tests for :app. The test APK is its own app ("self-instrumenting"): it drives m2fp only
+// Black-box end-to-end tests for :app. The test APK is its own app ("self-instrumenting"): it drives NomLog only
 // through its UI, so it can test minified builds, and it writes Health Connect records as another app would.
 android {
-    namespace = "org.fischman.m2fp.uitest"
+    namespace = "org.fischman.nomlog.uitest"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
@@ -16,14 +16,14 @@ android {
     defaultConfig {
         minSdk = 37
         targetSdk = 37
-        testInstrumentationRunner = "org.fischman.m2fp.uitest.EmulatorRunner"
+        testInstrumentationRunner = "org.fischman.nomlog.uitest.EmulatorRunner"
     }
 
     signingConfigs {
         getByName("debug") {
-            storeFile = rootProject.file("keystore/m2fp.keystore")
+            storeFile = rootProject.file("keystore/nomlog.keystore")
             storePassword = "android"
-            keyAlias = "m2fp"
+            keyAlias = "nomlog"
             keyPassword = "android"
         }
     }

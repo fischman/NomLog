@@ -20,11 +20,11 @@ install() {  # install APK PACKAGE [flag]
 }
 
 ./gradlew -q --console=plain :app:assembleDebug :app:assembleDebugAndroidTest || exit 1
-install app/build/outputs/apk/debug/app-debug.apk org.fischman.m2fp || exit 1
-install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk org.fischman.m2fp.test || exit 1
+install app/build/outputs/apk/debug/app-debug.apk org.fischman.nomlog || exit 1
+install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk org.fischman.nomlog.test || exit 1
 ARGS=()
-[ -n "${1:-}" ] && ARGS+=(-e class "org.fischman.m2fp.$1")
-OUT=$(adb shell am instrument -w ${ARGS[@]+"${ARGS[@]}"} org.fischman.m2fp.test/org.fischman.m2fp.EmulatorRunner)
+[ -n "${1:-}" ] && ARGS+=(-e class "org.fischman.nomlog.$1")
+OUT=$(adb shell am instrument -w ${ARGS[@]+"${ARGS[@]}"} org.fischman.nomlog.test/org.fischman.nomlog.EmulatorRunner)
 echo "$OUT" | grep -v '^$'
 echo "== device tests: $(( ($(date +%s%N) - START) / 1000000 )) ms wall"
 echo "$OUT" | grep -q '^OK ('

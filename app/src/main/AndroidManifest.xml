@@ -21,7 +21,7 @@
         android:backupAgent=".AutoBackupAgent"
         android:fullBackupOnly="true"
         android:icon="@drawable/ic_launcher"
-        android:label="m2fp"
+        android:label="NomLog"
         android:theme="@style/AppTheme">
 
         <!-- Asks Google Play services to fetch its barcode scanner module when the app is installed. -->

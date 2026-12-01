@@ -1,4 +1,4 @@
-# m2fp
+# NomLog
 
 Personal food and exercise diary for Android (a MyFitnessPal replacement). Offline-first, no servers.
 
@@ -23,7 +23,7 @@ other hardware):
 
 ```sh
 .headless-local/device-test.sh            # database and backup tests, inside the debug app; leave the app's data alone
-.headless-local/ui-test.sh                # end-to-end tests of the debug build; they wipe m2fp's data
+.headless-local/ui-test.sh                # end-to-end tests of the debug build; they wipe NomLog's data
 .headless-local/ui-test.sh debugRelease   # ... of the minified build (3 to 7 s a test; debug is slower)
 ```
 
@@ -32,13 +32,13 @@ animations off; `ui-test.sh` puts both back when it ends. The helpers act once a
 wait, so a busy machine (a build running alongside) does not fail tests. A test for which the app had to be started
 again fails, saying so.
 
-User data is kept three ways: in the app, in Android Auto Backup, and in `m2fp-backup.json` in a folder on the
+User data is kept three ways: in the app, in Android Auto Backup, and in `nomlog-backup.json` in a folder on the
 phone that is picked in the app (again after a reinstall). The file is what survives an uninstall; Auto Backup also
 needs the same signing key to restore.
 
-All build types are signed with `keystore/m2fp.keystore` (git-ignored; created with
-`keytool -genkeypair -keystore keystore/m2fp.keystore -storepass android -keypass android -alias m2fp -keyalg RSA
--validity 36500 -dname "CN=m2fp local"`). Keep that file: an APK signed with a different key cannot update an
+All build types are signed with `keystore/nomlog.keystore` (git-ignored; created with
+`keytool -genkeypair -keystore keystore/nomlog.keystore -storepass android -keypass android -alias nomlog -keyalg RSA
+-validity 36500 -dname "CN=nomlog local"`). Keep that file: an APK signed with a different key cannot update an
 installed app, and `build-and-deploy.sh` then uninstalls first, which deletes the diary. Export first
 (Settings > Export) if in doubt.
 

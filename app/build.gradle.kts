@@ -6,7 +6,7 @@ plugins {
 
 // One signing key for all build types, git-ignored for privacy and security. Copy it by hand to any other checkout
 // to let its builds update an installed app.
-val keystoreFile = rootProject.file("keystore/m2fp.keystore")
+val keystoreFile = rootProject.file("keystore/nomlog.keystore")
 
 // The food database the app ships, which fooddb/build.py writes into a directory of its own.
 val foodDbAssets = rootProject.file("fooddb/out/apk")
@@ -16,18 +16,18 @@ tasks.named("preBuild") {
 }
 
 android {
-    namespace = "org.fischman.m2fp"
+    namespace = "org.fischman.nomlog"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
-        applicationId = "org.fischman.m2fp"
+        applicationId = "org.fischman.nomlog"
         minSdk = 37
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
-        testInstrumentationRunner = "org.fischman.m2fp.EmulatorRunner"
+        testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -43,7 +43,7 @@ android {
         getByName("debug") {
             storeFile = keystoreFile
             storePassword = "android"
-            keyAlias = "m2fp"
+            keyAlias = "nomlog"
             keyPassword = "android"
         }
     }

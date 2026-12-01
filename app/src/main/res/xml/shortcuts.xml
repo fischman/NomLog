@@ -8,8 +8,8 @@
         android:shortcutShortLabel="@string/log_shortcut_short"
         android:shortcutLongLabel="@string/log_shortcut_long">
         <intent
-            android:action="org.fischman.m2fp.LOG"
-            android:targetPackage="org.fischman.m2fp"
-            android:targetClass="org.fischman.m2fp.MainActivity" />
+            android:action="org.fischman.nomlog.LOG"
+            android:targetPackage="org.fischman.nomlog"
+            android:targetClass="org.fischman.nomlog.MainActivity" />
     </shortcut>
 </shortcuts>

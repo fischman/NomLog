@@ -3,8 +3,8 @@
  * the version 1 layouts of sqlite3_vfs and sqlite3_io_methods, and some constants. These layouts have not changed
  * since SQLite 3.5; a VFS declaring iVersion 1 is read only that far.
  */
-#ifndef M2FP_SQLITE_VFS_H
-#define M2FP_SQLITE_VFS_H
+#ifndef NOMLOG_SQLITE_VFS_H
+#define NOMLOG_SQLITE_VFS_H
 
 typedef long long int sqlite3_int64;
 typedef const char *sqlite3_filename;

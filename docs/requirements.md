@@ -1,4 +1,4 @@
-# m2fp requirements
+# NomLog requirements
 
 Personal replacement for the MyFitnessPal Android app, in daily use. Items under [Open questions](#open-questions)
 are undecided.
@@ -31,7 +31,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - X3. Cardio entries can be entered manually.
 - X4. Cardio entries sync from Health Connect, so activities recorded elsewhere (e.g. Strava) appear without manual
   entry.
-- X5. Calories burned for a synced activity are the value Health Connect reports; m2fp does not compute its own.
+- X5. Calories burned for a synced activity are the value Health Connect reports; NomLog does not compute its own.
 - X6. A user-configurable multiplier applies to burned calories, keyed by activity name, source and type.
   Default 1.0. A rule on the name beats one on the source, which beats one on the type. Rules apply to manual
   entries too (source `manual`). The multiplier screen's boxes select their text on tap and have a clear button.
@@ -147,12 +147,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 ### Export and import (E)
 
 - E1. Export all user data to a JSON file.
-- E2. Import an m2fp JSON export in replace mode: existing user data is discarded first.
-- E3. Import an m2fp JSON export in merge mode: imported data is combined with existing user data. Foods match by
+- E2. Import a NomLog JSON export in replace mode: existing user data is discarded first.
+- E3. Import a NomLog JSON export in merge mode: imported data is combined with existing user data. Foods match by
   content; diary entries, exercises and saved meals that already exist are skipped; existing goals, settings and
   multipliers win.
 - E6. Import in replace mode can be undone for a few seconds afterwards, as deletions can.
-- E4. Import accepts only m2fp's own format. No MyFitnessPal format support.
+- E4. Import accepts only NomLog's own format. No MyFitnessPal format support.
 - E5. No standalone "clear all" function.
 
 ### Backup and storage (B)
@@ -162,8 +162,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   the food database is in the APK, not in the app's data (F6).
 - B3. Single user, phone only.
 - B4. No data loss through uninstall and reinstall. A copy of all data (the export JSON; the app calls it the "local
-  copy", leaving "backup" to Android's) is kept in a folder in shared storage that the user picks (`m2fp-backup.json`,
-  suggested folder `Documents/m2fp`), rewritten whenever the app is left after a change, with the last copy of each of
+  copy", leaving "backup" to Android's) is kept in a folder in shared storage that the user picks (`nomlog-backup.json`,
+  suggested folder `Documents/NomLog`), rewritten whenever the app is left after a change, with the last copy of each of
   the 7 previous days it was written on. On start, a local copy newer than the app's data replaces it; that covers a
   fresh install and an install Android restored an older Auto Backup into. After a reinstall the user picks the folder
   again; the app asks for no storage permission.
@@ -173,7 +173,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - T1. Native Android app in Kotlin.
 - T2. UI in Jetpack Compose.
 - T3. Health Connect via its AndroidX client library.
-- T4. Package name `org.fischman.m2fp` (provisional).
+- T4. The app is called NomLog (decided 2026-11-30; it was m2fp before), package `org.fischman.nomlog`.
 - T5. Buildable from the command line only; no Android Studio.
 - T6. Build tooling is https://github.com/fischman/headless-android-helpers as a git submodule at `.headless`.
 - T11. Supports only the latest Android SDK level, on Pixel 8 and newer.
@@ -215,4 +215,3 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 ## Open questions
 
 - Q7. **Weightlifting scope** (L1). What an entry records; whether it carries calories.
-- Q23. **Project name.** `m2fp` is tentative.
