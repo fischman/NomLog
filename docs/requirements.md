@@ -107,6 +107,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F6. Not in Android Auto Backup: it is part of the APK, not of the app's data (see B2).
 - F7. Barcode scan finds a food; the user then enters only the quantity. Scanning uses the scanner in Google Play
   services, so that the app needs neither the camera nor the internet permission.
+- F19. A barcode can also be typed into the search box (user, 2026-12-01): a search of only digits, 8 to 14 of
+  them, is looked up as a barcode, like a scan (F7), in place of the database's text matches. An unknown barcode
+  offers "Create food" with the barcode filled in (C6), as an unknown scanned one does.
 - F8. Text search finds a food. The search screen has a search box on top and a result list below it; the box
   filters the list as the user types.
 - F9. Search draws from the full database (plus custom foods and saved meals), case-insensitive, using SQLite
@@ -118,7 +121,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   plus brand first.
 - F14. Among database matches, foods with a serving size rank above foods with only per-100 g/ml values. A
   "serving" of exactly 100 g/ml with no household description counts as per-100, not as a serving.
-- F15. A number typed in the search box matches exactly (not as a prefix), and also matches the calorie figure shown for a food (per serving, or per
+- F15. A number typed in the search box (shorter than a barcode, F19) matches exactly (not as a prefix), and also matches the calorie figure shown for a food (per serving, or per
   100 g/ml when it has no serving size).
 - F16. A recent food is listed with the amount of its latest diary entry (and that amount's calories), and picking
   it starts from that amount in the unit it was entered in. A food never logged starts from one serving.

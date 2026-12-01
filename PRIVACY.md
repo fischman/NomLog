@@ -34,8 +34,8 @@ in Health Connect's settings.
 Barcode scanning uses the Google code scanner, which is part of Google Play services and runs there. NomLog receives
 only the scanned barcode. Google says its ML Kit libraries, including this scanner, collect device information, app
 information, and performance metrics for diagnostics and usage analytics, and send them to Google. See
-[Google's ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) and [Google's Privacy Policy](https://policies.google.com/privacy). Scanning is optional: you can search foods by name
-instead.
+[Google's ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) and [Google's Privacy Policy](https://policies.google.com/privacy). Scanning is optional: you can type a barcode or
+search foods by name instead.
 
 ## Photos of Food Labels
 

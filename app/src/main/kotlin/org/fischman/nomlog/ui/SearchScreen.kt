@@ -47,12 +47,14 @@ import org.fischman.nomlog.Screen
 import org.fischman.nomlog.barcodeNumbers
 import org.fischman.nomlog.fmt0
 import org.fischman.nomlog.searchWords
+import org.fischman.nomlog.typedBarcode
 import java.time.LocalDate
 
 /**
  * Picks a food for a meal. Before anything is typed the list shows saved meals and recently used foods, each with
  * the amount of its latest diary entry, which is also what picking it starts from; typing
- * filters those and adds food-database matches below them.
+ * filters those and adds food-database matches below them. A search of only digits, 8 to 14 of them, is a barcode:
+ * the food it belongs to takes the place of the database matches.
  */
 @Composable
 fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
@@ -95,6 +97,11 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     var message by remember { mutableStateOf<String?>(null) }
     var missingBarcode by remember { mutableStateOf<Long?>(null) }
 
+    /** The food a barcode belongs to: the user's foods first, then the food database. */
+    fun byBarcode(numbers: List<Long>) = numbers.firstNotNullOfOrNull { db.foodByBarcode(it) ?: app.foodDb.byBarcode(it) }
+    val typed = remember(query) { typedBarcode(query) }
+    val typedFood = remember(typed, version) { byBarcode(typed) }
+
     /** Opens Google Play services' scan screen and goes on with the food the barcode belongs to. */
     fun scan() {
         val options = GmsBarcodeScannerOptions.Builder()
@@ -103,7 +110,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
             .addOnSuccessListener { b ->
                 val numbers = barcodeNumbers(b.rawValue ?: "", upcE = b.format == Barcode.FORMAT_UPC_E)
                 val n = numbers.firstOrNull()
-                val food = numbers.firstNotNullOfOrNull { db.foodByBarcode(it) ?: app.foodDb.byBarcode(it) }
+                val food = byBarcode(numbers)
                 when {
                     n == null -> message = "Could not read a product barcode (${b.rawValue})"
                     food != null -> choose(food)
@@ -142,7 +149,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
 
     LaunchedEffect(Unit) { focus.requestFocus() }
     LaunchedEffect(query) {
-        if (searchWords(query).isEmpty()) {
+        if (searchWords(query).isEmpty() || typed.isNotEmpty()) {
             dbFoods = emptyList()
         } else {
             delay(100) // let fast typing settle
@@ -206,7 +213,24 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                         onAdd = { quickAdd(f) },
                     ) { choose(f) }
                 }
-                if (query.isNotBlank()) {
+                if (typed.isNotEmpty()) {
+                    item { SectionTitle("Barcode") }
+                    if (typedFood != null) {
+                        item { FoodRow(typedFood, onAdd = { quickAdd(typedFood) }) { choose(typedFood) } }
+                    } else {
+                        item {
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                Text(
+                                    "No food with barcode ${typed.first()}." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = { nav.push(Screen.FoodEdit(null, typed.first(), date, meal)) }) {
+                                    Text("Create food")
+                                }
+                            }
+                        }
+                    }
+                } else if (query.isNotBlank()) {
                     item { SectionTitle("Food database") }
                     if (!app.foodDb.available) {
                         item {

@@ -724,6 +724,27 @@ class NomLogUiTest {
         }
     }
 
+    /** A barcode typed in the search box finds its food; an unknown one offers to create a food with it. */
+    @Test
+    fun typedBarcodeFindsAFood() {
+        start()
+        addFoodTo("Snacks")
+        field(0).text = "073390000165"
+        waitFor(By.text("Barcode"))
+        tapTo(By.text("Mentos Fruit"), By.text("Add to Snacks"))
+        click(By.text("Save"))
+        waitFor(By.text("Added Mentos Fruit"))
+
+        field(0).text = "99999999999999"
+        waitFor(By.text("No food with barcode 99999999999999."))
+        tapTo(By.text("Create food"), By.text("Barcode 99999999999999"))
+        click(By.text("←"))
+        waitFor(By.text(Pattern.compile("Add to Snacks, .*")))
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text("Mentos Fruit"))
+    }
+
     /**
      * The user picks a backup folder; the backup file is written there when the app is left, brought back after the
      * app's data is lost once the folder is picked again, and replaced by the next backup.

@@ -358,6 +358,12 @@ fun barcodeNumbers(raw: String, upcE: Boolean = false): List<Long> {
     return listOfNotNull(barcodeNumber(raw, upcE), if (!upcE && digits.length == 8) barcodeNumber(raw, upcE = true) else null).distinct()
 }
 
+/** The numbers to look up a barcode typed in the search box by: a search of only digits, 8 to 14 of them, is a barcode. */
+fun typedBarcode(query: String): List<Long> {
+    val q = query.trim()
+    return if (q.length in 8..14 && q.all { it in '0'..'9' }) barcodeNumbers(q) else emptyList()
+}
+
 private val SMALL_WORDS = setOf("a", "an", "and", "for", "in", "of", "or", "the", "to", "with")
 
 /** Abbreviations that stay in capitals in a name. Chosen with the user from those the food database's mixed-case names keep in capitals. */

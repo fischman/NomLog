@@ -36,6 +36,18 @@ class ModelTest {
     }
 
     @Test
+    fun typedBarcodes() {
+        assertEquals(listOf(73390000165L), typedBarcode(" 073390000165 "))
+        assertEquals(listOf(757492L, 7574000092L), typedBarcode("00757492"))
+        assertEquals(listOf(99999999999999L), typedBarcode("99999999999999"))
+        // Shorter numbers are calorie figures (F15); words, and digits mixed with them, are a text search.
+        assertEquals(emptyList<Long>(), typedBarcode("1234567"))
+        assertEquals(emptyList<Long>(), typedBarcode("123456789012345"))
+        assertEquals(emptyList<Long>(), typedBarcode("cheerios 140"))
+        assertEquals(emptyList<Long>(), typedBarcode("0733 9000 0165"))
+    }
+
+    @Test
     fun weeks() {
         val thu = LocalDate.of(2026, 11, 26)
         assertEquals(DayOfWeek.THURSDAY, thu.dayOfWeek)
