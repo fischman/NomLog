@@ -893,7 +893,8 @@ CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFE
 -- the kcal figure shown: per serving if there is one, else per 100 g/ml. detail='none' stores no positions or
 -- columns: the app's queries are all-words-must-match, with no phrases or column filters. Food ids are assigned
 -- in display-rank order (see RANK), so "MATCH ? ORDER BY rowid LIMIT n" returns the best n without sorting.
-CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none',
+-- columnsize=0 drops the token counts per row, which only bm25() ranking uses (13.5 MB).
+CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none', columnsize=0,
   tokenize='unicode61 remove_diacritics 2');
 """
 # Display rank, over staged rows: foods with a serving first, then shorter name + brand. The last terms only order
