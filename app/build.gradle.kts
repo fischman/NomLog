@@ -8,10 +8,13 @@ plugins {
 // to let its builds update an installed app.
 val keystoreFile = rootProject.file("keystore/nomlog.keystore")
 
+// The version of com.github.luben:zstd-jni; its library's file name has it too (BuildConfig.ZSTD_LIB).
+val zstdJni = "1.5.7-26"
+
 // The food database the app ships, which fooddb/build.py writes into a directory of its own.
 val foodDbAssets = rootProject.file("fooddb/out/apk")
 tasks.named("preBuild") {
-    val db = foodDbAssets.resolve("foods.sqlite")
+    val db = foodDbAssets.resolve("foods.zdb")
     doFirst { check(db.isFile) { "No food database at $db: build it (fooddb/README.md)" } }
 }
 
@@ -28,6 +31,8 @@ android {
         versionCode = 1
         versionName = "0.1"
         testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
+        // zstd-jni's library (libzstd-jni-<version>.so), whose zstd the food database's VFS uses.
+        buildConfigField("String", "ZSTD_LIB", "\"zstd-jni-$zstdJni\"")
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -35,9 +40,9 @@ android {
     ndkVersion = "30.0.16248370"
     externalNativeBuild { ndkBuild { path = file("src/main/jni/Android.mk") } }
 
-    // The food database ships as an asset, uncompressed so that FoodDb can read it in place.
+    // The food database ships as an asset of zstd chunks, stored as is so that FoodDb can read it in place.
     sourceSets["main"].assets.srcDir(foodDbAssets)
-    androidResources { noCompress += "sqlite" }
+    androidResources { noCompress += "zdb" }
 
     signingConfigs {
         getByName("debug") {
@@ -63,6 +68,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     testOptions {
@@ -93,6 +99,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     // SQLite with a VFS of the app's own, to read the food database inside the APK (FoodDb).
     implementation("androidx.sqlite:sqlite-bundled:2.7.1")
+    // zstd, built for Android, to decompress the food database: the VFS calls its library's C functions (its Java
+    // classes go unused, and R8 drops them). BSD-2-Clause; zstd itself is BSD-3-Clause.
+    implementation("com.github.luben:zstd-jni:$zstdJni@aar")
 
     testImplementation("junit:junit:4.13.2")
     // Robolectric renders the screenshots (ScreenshotTest); the tests proper do not use it.

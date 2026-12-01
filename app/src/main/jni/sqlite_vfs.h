@@ -55,10 +55,13 @@ struct sqlite3_vfs {
 
 #define SQLITE_OK                  0
 #define SQLITE_ERROR               1
+#define SQLITE_NOMEM               7
 #define SQLITE_READONLY            8
+#define SQLITE_CORRUPT            11
 #define SQLITE_NOTFOUND           12
 #define SQLITE_CANTOPEN           14
 #define SQLITE_IOERR              10
+#define SQLITE_IOERR_READ         (SQLITE_IOERR | (1<<8))
 #define SQLITE_IOERR_SHORT_READ   (SQLITE_IOERR | (2<<8))
 #define SQLITE_OPEN_READONLY      0x00000001
 #define SQLITE_OPEN_READWRITE     0x00000002

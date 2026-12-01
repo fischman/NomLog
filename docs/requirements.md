@@ -98,10 +98,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F2. US products first. Other regions possible later (L4).
 - F3. Lookup works offline.
 - F4. Stored in a file separate from user data.
-- F5. Shipped inside the APK (decided 2026-11-29, so that a Play Store release needs nothing else), stored
-  uncompressed and read in place: no second copy on the device. Its version is the app's. Not hosted on the
-  internet. Reading it in place takes the app's own SQLite (androidx.sqlite's bundled SQLite) with a small native
-  VFS, since Android's SQLite opens only whole files; native code for arm64 (phones) and x86_64 (emulator).
+- F5. Shipped inside the APK (decided 2026-11-29, so that a Play Store release needs nothing else) and read in
+  place: no second copy on the device. Its version is the app's. Not hosted on the internet. Reading it in place
+  takes the app's own SQLite (androidx.sqlite's bundled SQLite) with a small native VFS, since Android's SQLite
+  opens only whole files; native code for arm64 (phones) and x86_64 (emulator). Stored as zstd-compressed 64 KB
+  chunks that the VFS decompresses as SQLite reads them (user, 2026-12-01): 66 MB instead of 115 MB; on a Pixel 8,
+  searches as the user types took about 4% longer and a barcode lookup stayed under 1 ms.
 - F12. The app handles a food database it cannot read: diary display still works (D4); search and barcode
   lookup show the error.
 - F6. Not in Android Auto Backup: it is part of the APK, not of the app's data (see B2).

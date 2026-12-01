@@ -4,13 +4,15 @@
 FoodData Central; its docstring and comments say what goes in and how it is stored. `make_fixture.py` writes the
 small database the tests use (`app/src/test/resources/foods.sqlite`) through the same code.
 
-Stdlib Python only. The inputs are untrusted downloads: run with `python3 -I`.
+Stdlib Python only, 3.14 or later (for `compression.zstd`; `uv` fetches it). The inputs are untrusted downloads: run
+with `-I`.
 
 ## Files
 
 - `data/` (git-ignored): the downloads build.py reads.
-- `out/` (git-ignored): what build.py writes. `out/apk/foods.sqlite` is the database; the app build puts `out/apk`
-  into the APK's assets. `out/stats.json` counts what each step kept and dropped.
+- `out/` (git-ignored): what build.py writes. `out/foods.sqlite` is the database, and `out/apk/foods.zdb` the same
+  database as zstd chunks for the app (build.py, `write_zdb`); the app build puts `out/apk` into the APK's assets.
+  `out/stats.json` counts what each step kept and dropped.
 
 build.py writes a `CACHEDIR.TAG` into both, so that backup tools can skip them.
 
@@ -26,7 +28,8 @@ for f in FoodData_Central_branded_food_csv_2026-10-29.zip \
          FoodData_Central_survey_food_csv_2024-10-31.zip; do
   curl -L -o data/usda/$f https://fdc.nal.usda.gov/fdc-datasets/$f
 done
-python3 -I build.py      # about 100 s and 1 GB of memory (8 vCPUs); the database is about 115 MB
+uv run --python 3.14 --no-project python -I build.py   # about 2 min and 1 GB of memory (8 vCPUs)
+                                                        # foods.sqlite: about 115 MB; foods.zdb: about 66 MB
 ```
 
 Current USDA file names are listed at https://fdc.nal.usda.gov/download-datasets/ (build.py takes the lexically last

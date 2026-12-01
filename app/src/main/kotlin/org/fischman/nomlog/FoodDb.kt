@@ -10,8 +10,9 @@ import java.io.File
 
 /**
  * The read-only food database built by fooddb/build.py (schema: APP_SCHEMA there). It ships inside
- * the APK, stored uncompressed (see app/build.gradle.kts), and is read in place with androidx.sqlite's bundled
- * SQLite through the [ApkVfs]: Android's own SQLite can only open a file of its own. Food ids change between
+ * the APK as zstd-compressed chunks (fooddb/build.py, write_zdb), in an asset stored uncompressed (see
+ * app/build.gradle.kts), and is read in place with androidx.sqlite's bundled SQLite through the [ApkVfs], which
+ * decompresses the chunks SQLite reads: Android's own SQLite can only open a file of its own. Food ids change between
  * builds, so nothing outside this class holds on to them.
  */
 class FoodDb(
@@ -52,7 +53,7 @@ class FoodDb(
                     return
                 }
                 val uri = afd.use {
-                    "file:${context.applicationInfo.sourceDir}?vfs=apkoff&immutable=1&offset=${it.startOffset}&size=${it.length}"
+                    "file:${context.applicationInfo.sourceDir}?vfs=apkzdb&immutable=1&offset=${it.startOffset}&size=${it.length}"
                 }
                 ApkVfs.register()?.let {
                     error = "Food database cannot be read: $it"
@@ -151,7 +152,7 @@ class FoodDb(
     }
 
     companion object {
-        const val NAME = "foods.sqlite"
+        const val NAME = "foods.zdb"
 
         private const val SELECT = "SELECT f.name, (SELECT name FROM brands WHERE id = f.brand_id), f.serving_qty, f.serving_unit, " +
             "f.serving_text, f.nutrients FROM foods f"
