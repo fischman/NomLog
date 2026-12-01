@@ -15,6 +15,15 @@ tasks.named("preBuild") {
     doFirst { check(db.isFile) { "No food database at $db: build it (fooddb/README.md)" } }
 }
 
+// The commit the app is built from, for the About screen: HEAD's short hash, plus "-dirty" when the checkout has any
+// change git sees (untracked files too; `git describe --dirty` misses those). "unknown" outside a git checkout.
+fun git(vararg args: String) = providers.exec {
+    commandLine("git", *args)
+    isIgnoreExitValue = true
+}.standardOutput.asText.get().trim()
+val gitCommit = git("rev-parse", "--short", "HEAD").ifEmpty { "unknown" } +
+    if (git("status", "--porcelain").isNotEmpty()) "-dirty" else ""
+
 android {
     namespace = "org.fischman.nomlog"
     compileSdk {
@@ -26,7 +35,7 @@ android {
         minSdk = 37
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1"
+        versionName = "0.1 ($gitCommit)"
         testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
