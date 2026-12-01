@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the app's food database from Open Food Facts (US) + USDA FoodData Central.
+"""Builds the app's food database from Open Food Facts (US and Canada) + USDA FoodData Central.
 
 Stdlib only. Run with `python3 -I` (inputs are untrusted downloads).
 
@@ -14,7 +14,8 @@ Nutrients are stored per 100 g (or per 100 ml for liquids, as labelled) because 
 four sources publish them on that basis; per-serving = value * serving_qty / 100.
 
 What goes in:
-- OFF: rows whose countries_tags contains en:united-states.
+- OFF: rows whose countries_tags contains en:united-states, and rows whose barcode has a US or Canada GS1 prefix
+  (000-019, 030-039, 060-139, 754-755: the first 3 of 13 digits; see us_ca_code).
 - USDA Branded: market_country United States or US; per GTIN the record with the latest publication_date (then
   available_date, fdc_id). Branded wins over OFF for a GTIN both have.
 - USDA Foundation / SR Legacy / FNDDS: generic foods, no barcode; the first food_portion row (by seq_num) with a
@@ -438,16 +439,27 @@ def gz_lines(path):
         yield rest
 
 
+# GS1 prefixes (the first 3 digits of a GTIN-13) assigned to the US and Canada.
+US_CA_GS1 = frozenset('%03d' % i for i in (*range(0, 20), *range(30, 40), *range(60, 140), 754, 755))
+
+
+def us_ca_code(code):
+    """True if code is a barcode of 7-13 significant digits whose GS1 prefix is a US or Canada one."""
+    t = code.strip().lstrip('0')
+    return t.isdigit() and 7 <= len(t) <= 13 and t.rjust(13, '0')[:3] in US_CA_GS1
+
+
 def read_off(path, queues):
-    """Sends the OFF header line, then the lines with en:united-states as [(line number, line)] in batches, to the
-    queues in turn, then None to each. Returns the number of lines."""
+    """Sends the OFF header line, then the lines with en:united-states or a US/Canada barcode (the first field, code)
+    as [(line number, line)] in batches, to the queues in turn, then None to each. Returns the number of lines."""
     lines = gz_lines(path)
     hdr = next(lines)
+    assert hdr.startswith(b'code\t'), hdr[:100]
     for q in queues:
         q.put(hdr)
     batch, n_batch, n_lines = [], 0, 0
     for n_lines, line in enumerate(lines, 1):
-        if b'en:united-states' in line:
+        if b'en:united-states' in line or us_ca_code(line[:line.find(b'\t')].decode('ascii', 'replace')):
             batch.append((n_lines, line))
             if len(batch) == 2000:
                 queues[n_batch % len(queues)].put(batch)
@@ -482,9 +494,12 @@ def load_off(q, stage):
         if len(rec) != nh:
             st['rows_bad_field_count_candidate_us'] += 1
             continue
-        if 'en:united-states' not in rec[i_ct].split(','):
+        if 'en:united-states' in rec[i_ct].split(','):
+            st['rows_us'] += 1
+        elif us_ca_code(rec[i_code]):
+            st['rows_us_ca_barcode_not_tagged_us'] += 1
+        else:
             continue
-        st['rows_us'] += 1
         name = clean_text(rec[i_name])
         kcal = fnum(rec[i_kcal])
         if kcal is None:
