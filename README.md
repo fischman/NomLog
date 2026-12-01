@@ -1,9 +1,12 @@
 # NomLog
 
-Personal food and exercise diary for Android (a MyFitnessPal replacement). Offline-first, no servers.
+Personal food and exercise diary for Android. Offline-first, no servers.
 
-- Requirements: [docs/requirements.md](docs/requirements.md)
-- Food database build: [fooddb/README.md](fooddb/README.md)
+## **CAVEAT**
+
+This was almost entirely written using LLMs. I (a human) have reviewed
+the code for non-maliciousness, and it works well, but most of the
+code was not written by me.
 
 ## Build
 
@@ -48,3 +51,17 @@ installed app, and `build-and-deploy.sh` then uninstalls first, which deletes th
 
 The APK contains the food database, stored uncompressed and read in place (`FoodDb`, `ApkVfs`,
 `app/src/main/jni`). Building the app needs it: build it first (`fooddb/README.md`).
+
+## License
+
+NomLog is released into the public domain under the [Unlicense](https://unlicense.org/),
+except for the bits pulled in from elsewhere:
+- the icons in
+  `app/src/main/kotlin/org/fischman/nomlog/ui/AppIcons.kt` which are
+  from [google/material-design-icons](https://github.com/google/material-design-icons) and licensed
+  under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0.html).
+- [OpenFoodFacts](https://world.openfoodfacts.org/data): used under [ODbL v1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- [USDA FoodData Licensing](https://fdc.nal.usda.gov/api-guide#:~:text=setting%20is%20needed.-,Licensing,-USDA%20FoodData%20Central): "data are in the public domain and
+  they are not copyrighted. They are published under [CC0 1.0 Universal (CC0 1.0)](https://creativecommons.org/publicdomain/zero/1.0/)".
+- `app/src/test/resources/foods.sqlite`: a test fixture derived from above food DBs.
+

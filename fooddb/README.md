@@ -31,11 +31,3 @@ python3 -I build.py      # about 100 s and 1 GB of memory (8 vCPUs); the databas
 
 Current USDA file names are listed at https://fdc.nal.usda.gov/download-datasets/ (build.py takes the lexically last
 zip per prefix).
-
-## Licences (as stated by the sources)
-
-- OFF (https://world.openfoodfacts.org/data): "The Open Food Facts database is available under
-  the Open Database License (ODbL). The individual contents of the database are available under
-  the Database Contents License (DbCL)." ODbL share-alike applies to the merged DB.
-- USDA FDC (https://fdc.nal.usda.gov/api-guide/): "USDA FoodData Central data are in the public
-  domain and they are not copyrighted. They are published under CC0 1.0 Universal (CC0 1.0)".
