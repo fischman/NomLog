@@ -26,7 +26,7 @@ for f in FoodData_Central_branded_food_csv_2026-10-29.zip \
          FoodData_Central_survey_food_csv_2024-10-31.zip; do
   curl -L -o data/usda/$f https://fdc.nal.usda.gov/fdc-datasets/$f
 done
-python3 -I build.py      # about 100 s and 1 GB of memory (8 vCPUs); the database is about 130 MB
+python3 -I build.py      # about 100 s and 1 GB of memory (8 vCPUs); the database is about 115 MB
 ```
 
 Current USDA file names are listed at https://fdc.nal.usda.gov/download-datasets/ (build.py takes the lexically last
