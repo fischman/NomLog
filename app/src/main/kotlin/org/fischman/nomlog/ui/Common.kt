@@ -329,9 +329,9 @@ fun ConfirmDeleteDialog(what: String, onDismiss: () -> Unit, onDelete: () -> Uni
     )
 }
 
-/** Picks a target day (and, if [withMeal], a meal) for "copy to". */
+/** Picks a day (and, if [withMeal], a meal) to copy to or from. */
 @Composable
-fun CopyToDialog(title: String, withMeal: Boolean, date: LocalDate, meal: Int, onDismiss: () -> Unit, onCopy: (LocalDate, Int) -> Unit) {
+fun CopyDialog(title: String, withMeal: Boolean, date: LocalDate, meal: Int, onDismiss: () -> Unit, onCopy: (LocalDate, Int) -> Unit) {
     var d by remember { mutableStateOf(date) }
     var m by remember { mutableIntStateOf(meal) }
     var picking by remember { mutableStateOf(false) }

@@ -2,7 +2,7 @@ package org.fischman.nomlog.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -157,6 +157,19 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
         }
     }
 
+    // Appends another day's meal to this one.
+    fun copyFrom(d: LocalDate, m: Int) {
+        val n = db.copyMeal(d, m, date, meal)
+        app.changed()
+        say(if (n == 0) "Nothing in ${MEALS[m]}, ${dayLabel(d)}" else "Copied $n from ${MEALS[m]}, ${dayLabel(d)}")
+    }
+    var copyingFrom by remember { mutableStateOf(false) }
+    if (copyingFrom) {
+        CopyDialog("Copy to ${MEALS[meal]} from", withMeal = true, date = date.minusDays(1), meal = meal, onDismiss = {
+            copyingFrom = false
+        }, onCopy = ::copyFrom)
+    }
+
     Scaffold(
         topBar = { TopBar("Add to ${MEALS[meal]}, ${dayLabel(date)}", onBack = { nav.pop() }) },
         snackbarHost = { SnackbarHost(snack, Modifier.imePadding()) },
@@ -175,9 +188,16 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus),
             )
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { scan() }) { Text("Scan barcode") }
                 OutlinedButton(onClick = { nav.push(Screen.FoodEdit(null, date = date, meal = meal)) }) { Text("New food") }
+                val previous = date.minusDays(1)
+                OutlinedButton(onClick = { copyFrom(previous, meal) }) {
+                    // "Copy yesterday", "Copy today", or "Copy Mon, Nov 30".
+                    val label = dayLabel(previous)
+                    Text("Copy " + if (label.contains(',')) label else label.lowercase())
+                }
+                OutlinedButton(onClick = { copyingFrom = true }) { Text("Copy from…") }
             }
             val known = recents.map { it.key }.toSet()
             val fromDb = dbFoods.filter { it.key !in known }

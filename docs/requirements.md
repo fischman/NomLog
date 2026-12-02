@@ -22,6 +22,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - D5. Each meal offers "copy from yesterday": copies yesterday's entries of the same meal into it.
 - D6. Each meal offers "copy to": copies its entries to a chosen day and meal (covers both another meal the same
   day and another day).
+- D12. The meal's add-food screen (beside "Scan barcode" and "New food") also offers "Copy yesterday" (user,
+  2026-12-02): appends the same meal of the day before the screen's day to it ("Copy today" from tomorrow,
+  "Copy Mon, Nov 30" further off). "Copy from…" picks the day and meal to append, defaulting to the day before
+  and the same meal.
 
 ### Exercise (X)
 

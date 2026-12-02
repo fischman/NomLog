@@ -321,6 +321,39 @@ class NomLogUiTest {
         waitFor(By.text("Test soup"))
     }
 
+    /** The add-food screen appends the day before's same meal, or a chosen day's chosen meal. */
+    @Test
+    fun copiesMealsFromTheAddFoodScreen() {
+        start()
+        logTestSoup()
+        click(By.text("›"))
+        waitFor(By.text("Tomorrow"))
+        addFoodTo("Breakfast")
+        waitFor(By.text("Add to Breakfast, Tomorrow"))
+        click(By.text("Copy today"))
+        waitFor(By.text("Copied 1 from Breakfast, Today"))
+
+        // Copy from… defaults to the day before and this meal; the copy is appended to what is there.
+        click(By.text("Copy from…"))
+        waitFor(By.text("Copy to Breakfast from"))
+        click(By.text("Copy"))
+        waitFor(By.text("Copied 1 from Breakfast, Today"))
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        waitUntilNotNull("two Test soup entries") { device.findObjects(By.text("Test soup")).takeIf { it.size == 2 } }
+
+        // From the meal picked in the dialog.
+        addFoodTo("Lunch")
+        click(By.text("Copy from…"))
+        waitFor(By.text("Copy to Lunch from"))
+        click(By.text("Copy"))
+        waitFor(By.text("Nothing in Lunch, Today"))
+        click(By.text("Copy from…"))
+        click(By.text("Breakfast"), last = true)
+        click(By.text("Copy"))
+        waitFor(By.text("Copied 1 from Breakfast, Today"))
+    }
+
     /** Creates the custom food "Test soup" (180 kcal) and logs one serving for today's breakfast. */
     private fun logTestSoup() {
         addFoodTo("Breakfast")

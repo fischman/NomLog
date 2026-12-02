@@ -72,7 +72,7 @@ fun DiaryScreen(app: App, nav: Nav) {
     }
 
     copyMeal?.let { m ->
-        CopyToDialog("Copy ${MEALS[m]} to", withMeal = true, date = LocalDate.now(), meal = m, onDismiss = {
+        CopyDialog("Copy ${MEALS[m]} to", withMeal = true, date = LocalDate.now(), meal = m, onDismiss = {
             copyMeal = null
         }) { d, toMeal ->
             val n = db.copyMeal(day, m, d, toMeal)
@@ -81,7 +81,7 @@ fun DiaryScreen(app: App, nav: Nav) {
         }
     }
     copyCategory?.let { c ->
-        CopyToDialog("Copy ${CATEGORY_NAMES[c]} to", withMeal = false, date = LocalDate.now(), meal = 0, onDismiss = {
+        CopyDialog("Copy ${CATEGORY_NAMES[c]} to", withMeal = false, date = LocalDate.now(), meal = 0, onDismiss = {
             copyCategory = null
         }) { d, _ ->
             val n = db.copyExercises(day, c, d)
