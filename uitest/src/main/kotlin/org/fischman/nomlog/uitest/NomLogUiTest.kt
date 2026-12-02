@@ -207,7 +207,7 @@ class NomLogUiTest {
                 find(By.text(Pattern.compile("(?i)no thanks")))?.tap()
                 find(By.desc("Shutter")) != null
             }
-            tapTo(By.desc("Shutter"), By.desc("Done"))
+            shoot()
             tapTo(By.desc("Done"), By.text("$n photo" + if (n == 1) "" else "s"))
         }
         tapTo(By.text("Send"), By.text("Sharing 2 images"))
@@ -233,6 +233,29 @@ class NomLogUiTest {
         backFromSearch("Label oats")
         waitFor(By.text("Label oats"))
         waitFor(By.text("−150"))
+    }
+
+    /**
+     * Taps the camera app's shutter until it shows "Done". The camera app sometimes drops a tap that comes as its
+     * preview starts (it logs no EventTapOnShutterButton, and the screen does not change), so a tap that has not led
+     * to "Done" within 4 s is repeated, up to 3 taps; a capture took up to 2.8 s in passing runs.
+     */
+    private fun shoot() = timed("shoot") {
+        var taps = 0
+        var lastTap = 0L
+        poll(15_000) {
+            device.findObject(By.desc("Done")) ?: run {
+                if (taps < 3 && System.nanoTime() - lastTap > 4_000_000_000L) {
+                    device.findObject(By.desc("Shutter"))?.let {
+                        if (taps > 0) Log.w(TAG, "shutter tap ${taps + 1}: no Done after the last one")
+                        tapAt(it.visibleCenter)
+                        taps++
+                        lastTap = System.nanoTime()
+                    }
+                }
+                null
+            }
+        } ?: throw AssertionError("$taps shutter taps did not lead to Done\n" + screenText().joinToString("\n"))
     }
 
     /** A food whose serving is "1.5 cups" takes an amount in cups, and the diary entry keeps it in cups. */
