@@ -201,6 +201,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                 ::onName,
                 label = { Text("Name") },
                 singleLine = true,
+                keyboardOptions = TITLE_CASE,
                 modifier = Modifier.fillMaxWidth(),
                 trailingIcon = if (e.id == 0L) ({ ClearButton(name) { onName("") } }) else null,
             )

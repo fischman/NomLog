@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -369,13 +370,20 @@ fun CopyToDialog(title: String, withMeal: Boolean, date: LocalDate, meal: Int, o
     )
 }
 
+/** Keyboard options for a name the user makes up: ask the keyboard to start each word with a capital. */
+val TITLE_CASE = KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+
 @Composable
 fun TextPromptDialog(title: String, label: String, initial: String, onDismiss: () -> Unit, onOk: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text(label) }, singleLine = true) },
+        text = {
+            OutlinedTextField(value = text, onValueChange = {
+                text = it
+            }, label = { Text(label) }, singleLine = true, keyboardOptions = TITLE_CASE)
+        },
         confirmButton = {
             TextButton(enabled = text.isNotBlank(), onClick = {
                 onOk(text.trim())

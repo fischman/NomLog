@@ -148,6 +148,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   (its ⋮ > Save as meal).
 - C4. Logging a saved meal inserts its foods as separate entries.
 - C3. Custom foods and saved meals are user data (backed up, exported), not part of the food database file.
+- C7. Names the user types (food, brand, saved meal, exercise) ask the keyboard for Title Case (user,
+  2026-12-02); the keyboard may ignore the hint, and the user can still type lower case.
 
 ### Export and import (E)
 

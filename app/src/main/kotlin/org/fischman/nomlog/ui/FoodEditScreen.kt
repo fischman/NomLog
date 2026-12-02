@@ -123,10 +123,12 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
                 }
                 pasteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-            OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(name, {
+                name = it
+            }, label = { Text("Name") }, singleLine = true, keyboardOptions = TITLE_CASE, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(brand, {
                 brand = it
-            }, label = { Text("Brand (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }, label = { Text("Brand (optional)") }, singleLine = true, keyboardOptions = TITLE_CASE, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
                 servingDesc,
                 { servingDesc = it },
