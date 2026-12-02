@@ -27,8 +27,10 @@ What goes in:
 - A serving of exactly 100 g/ml with no household text is cleared (the per-100 basis, not a serving).
 - Rows equal in name, brand, rounded kcal and serving collapse into one (preferring USDA Branded, then rows with a
   serving); every barcode of a collapsed row still resolves through the barcodes table.
-- Barcodes are normalised to GTIN-14 (digits only, zero-padded). Codes with < 7 significant digits or > 14 digits
-  count as no barcode. Bad check digits are counted but kept. UPC-E is not expanded (the app expands UPC-E scans).
+- Barcodes are normalised to GTIN-14 (digits only, zero-padded). Codes with > 14 digits, or < 7 significant digits
+  count as no barcode, except that a code of 8 or more digits with a good check digit is kept however many of
+  them are leading zeros (Trader Joe's EAN-8s such as 00958127). Other bad check digits are counted but kept.
+  UPC-E is not expanded (the app expands UPC-E scans).
 
 How: OFF, USDA Branded and the generic USDA foods load in processes of their own at once, each streaming its rows,
 finished as far as a row can be on its own, into a staging SQLite file in out/ (deleted at the end); merging,
@@ -168,10 +170,12 @@ def norm_barcode(raw, st):
     if len(t) > 14:
         st['barcode_too_long'] += 1
         return None
-    if len(t) < 7:  # <8 digits even counting a leading zero: internal / store codes
-        st['barcode_too_short'] += 1
-        return None
     g = t.rjust(14, '0')
+    if len(t) < 7:  # <8 digits even counting a leading zero: internal / store codes, unless a checked EAN-8 or longer
+        if len(s) < 8 or not gtin_check_ok(g):
+            st['barcode_too_short'] += 1
+            return None
+        st['barcode_short_kept'] += 1
     if not gtin_check_ok(g):
         st['barcode_bad_checkdigit'] += 1  # kept anyway; counted for data-quality report
     return g
