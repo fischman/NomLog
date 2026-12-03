@@ -187,4 +187,12 @@ class ModelTest {
         assertEquals("0.567 × 1.5 cups (8 fl oz)", e.copy(unit = 1).quantityText)
         assertEquals(85.0, e.nutrients.kcal, 1e-9)
     }
+
+    @Test
+    fun genericFoodIsLoggedInKcal() {
+        val inKcal = GENERIC.measures.single { it.unit == "kcal" }
+        val e = Entry(date = LocalDate.of(2026, 12, 3), meal = 1, food = GENERIC, servings = 250 / inKcal.perServing, unit = inKcal.code)
+        assertEquals("250 kcal", e.quantityText)
+        assertEquals(Nutrients(kcal = 250.0), e.nutrients)
+    }
 }

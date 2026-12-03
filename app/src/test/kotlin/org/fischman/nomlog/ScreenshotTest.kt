@@ -91,7 +91,7 @@ class ScreenshotTest {
         rule.onNodeWithText("Yogurt, strawberry").performClick()
         shot("4-quantity")
         rule.onNodeWithText("←").performClick()
-        rule.onNodeWithText("New food").performClick()
+        rule.onNodeWithText("New Food").performClick()
         shot("5-new-food")
         rule.onNodeWithText("←").performClick()
         rule.onNodeWithText("←").performClick()

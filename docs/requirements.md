@@ -22,10 +22,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - D5. Each meal offers "copy from yesterday": copies yesterday's entries of the same meal into it.
 - D6. Each meal offers "copy to": copies its entries to a chosen day and meal (covers both another meal the same
   day and another day).
-- D12. The meal's add-food screen (beside "Scan barcode" and "New food") also offers "Copy yesterday" (user,
-  2026-12-02): appends the same meal of the day before the screen's day to it ("Copy today" from tomorrow,
-  "Copy Mon, Nov 30" further off). "Copy from…" picks the day and meal to append, defaulting to the day before
-  and the same meal.
+- D12. The meal's add-food screen has one row of buttons under the search box (user, 2026-12-03): a barcode icon
+  (scan, F7), "New Food" (C6), "Quick Cal" (D13) and "Copy from…", which picks a day and meal to append to this
+  one, defaulting to the day before and the same meal.
+- D13. "Quick Cal" asks for a number of calories, nothing else, and logs it to the meal as the food "Generic", in
+  kcal (user, 2026-12-03). The screen stays open, as after other foods (F18).
 
 ### Exercise (X)
 
@@ -146,7 +147,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   for a JSON description (schema in FoodJson) to the Claude app, or through the share sheet if it is not
   installed. The prompt also goes to the clipboard. The user copies Claude's JSON, comes back, and pastes it:
   the form is filled in for review before saving, including other nutrients and a barcode Claude read.
-- C6. A new food made from a meal's search ("New food", or "Create food" for an unknown barcode) is also
+- C6. A new food made from a meal's search ("New Food", or "Create food" for an unknown barcode) is also
   logged to that meal, one serving, when saved (F18). One made from Settings > My foods is not.
 - C2. The user can create saved meals: named combinations of foods and quantities, made from a diary meal
   (its ⋮ > Save as meal).

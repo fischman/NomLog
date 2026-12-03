@@ -2,7 +2,8 @@ package org.fischman.nomlog.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,6 +42,7 @@ import kotlinx.coroutines.withContext
 import org.fischman.nomlog.App
 import org.fischman.nomlog.Entry
 import org.fischman.nomlog.Food
+import org.fischman.nomlog.GENERIC
 import org.fischman.nomlog.IN_SERVINGS
 import org.fischman.nomlog.MEALS
 import org.fischman.nomlog.Nav
@@ -47,6 +50,7 @@ import org.fischman.nomlog.Screen
 import org.fischman.nomlog.barcodeNumbers
 import org.fischman.nomlog.fmt0
 import org.fischman.nomlog.searchWords
+import org.fischman.nomlog.toNumber
 import org.fischman.nomlog.typedBarcode
 import java.time.LocalDate
 
@@ -91,6 +95,14 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
         db.addEntry(date, meal, f, servings, unit)
         app.changed()
         say("Added ${f.name}")
+    }
+
+    /** Logs a number of calories as [GENERIC], in kcal. */
+    fun quickCal(kcal: Double) {
+        val inKcal = GENERIC.measures.first { it.unit == "kcal" }
+        db.addEntry(date, meal, GENERIC, kcal / inKcal.perServing, inKcal.code)
+        app.changed()
+        say("Added ${GENERIC.name}, ${fmt0(kcal)} kcal")
     }
     fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal)) }
     val context = LocalContext.current
@@ -164,6 +176,8 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
         say(if (n == 0) "Nothing in ${MEALS[m]}, ${dayLabel(d)}" else "Copied $n from ${MEALS[m]}, ${dayLabel(d)}")
     }
     var copyingFrom by remember { mutableStateOf(false) }
+    var quickCalOpen by remember { mutableStateOf(false) }
+    if (quickCalOpen) QuickCalDialog(onDismiss = { quickCalOpen = false }, onAdd = ::quickCal)
     if (copyingFrom) {
         CopyDialog("Copy to ${MEALS[meal]} from", withMeal = true, date = date.minusDays(1), meal = meal, onDismiss = {
             copyingFrom = false
@@ -188,16 +202,23 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).focusRequester(focus),
             )
-            FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { scan() }) { Text("Scan barcode") }
-                OutlinedButton(onClick = { nav.push(Screen.FoodEdit(null, date = date, meal = meal)) }) { Text("New food") }
-                val previous = date.minusDays(1)
-                OutlinedButton(onClick = { copyFrom(previous, meal) }) {
-                    // "Copy yesterday", "Copy today", or "Copy Mon, Nov 30".
-                    val label = dayLabel(previous)
-                    Text("Copy " + if (label.contains(',')) label else label.lowercase())
+            // One row filling the width: an icon and short labels, with less side padding than a button's default 24 dp.
+            val tight = PaddingValues(horizontal = 8.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { scan() }, contentPadding = tight) {
+                    Icon(AppIcons.Barcode, contentDescription = "Scan barcode")
                 }
-                OutlinedButton(onClick = { copyingFrom = true }) { Text("Copy from…") }
+                OutlinedButton(onClick = {
+                    nav.push(Screen.FoodEdit(null, date = date, meal = meal))
+                }, Modifier.weight(1f), contentPadding = tight) {
+                    Text("New Food", maxLines = 1)
+                }
+                OutlinedButton(onClick = {
+                    quickCalOpen = true
+                }, Modifier.weight(1f), contentPadding = tight) { Text("Quick Cal", maxLines = 1) }
+                OutlinedButton(onClick = { copyingFrom = true }, Modifier.weight(1f), contentPadding = tight) {
+                    Text("Copy from…", maxLines = 1)
+                }
             }
             val known = recents.map { it.key }.toSet()
             val fromDb = dbFoods.filter { it.key !in known }
@@ -287,5 +308,26 @@ fun FoodRow(f: Food, onAdd: (() -> Unit)? = null, onClick: () -> Unit) {
         fmt0(f.per.kcal),
         onAdd = onAdd,
         onClick = onClick,
+    )
+}
+
+/** Asks for a number of calories, and nothing else, to log as [GENERIC]. */
+@Composable
+private fun QuickCalDialog(onDismiss: () -> Unit, onAdd: (Double) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val kcal = text.toNumber()?.takeIf { it > 0 }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Quick Cal") },
+        text = { NumberField("Calories", text, { text = it }, Modifier.focusRequester(focus), suffix = "kcal") },
+        confirmButton = {
+            TextButton(enabled = kcal != null, onClick = {
+                onAdd(kcal!!)
+                onDismiss()
+            }) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

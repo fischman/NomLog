@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
 /**
- * The app's icons, 24 × 24, as SVG path data. All but the camera are from Google's Material Design icons (the
+ * The app's icons, 24 × 24, as SVG path data. All but the camera and the barcode are from Google's Material Design icons (the
  * "materialicons" style, Apache License 2.0, credited on the About screen); each one's comment links the file its
  * path is copied from.
  */
@@ -41,6 +41,13 @@ object AppIcons {
         "M9,3 L15,3 L17,5 L20,5 C21.1,5,22,5.9,22,7 L22,19 C22,20.1,21.1,21,20,21 L4,21 C2.9,21,2,20.1,2,19 L2,7 " +
             "C2,5.9,2.9,5,4,5 L7,5 Z M12,8 A5,5,0,1,1,11.99,8 Z M12,10 A3,3,0,1,0,12.01,10 Z",
         PathFillType.EvenOdd,
+    )
+
+    /** Drawn for NomLog. A barcode: bars of three widths. */
+    val Barcode = icon(
+        "Barcode",
+        "M2,5h2v14h-2z M5,5h1v14h-1z M7,5h2v14h-2z M10,5h1v14h-1z M12,5h3v14h-3z M16,5h1v14h-1z M18,5h1v14h-1z " +
+            "M20,5h2v14h-2z",
     )
 
     // Black, which Icon tints.

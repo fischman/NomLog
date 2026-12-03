@@ -35,7 +35,7 @@ android {
         minSdk = 37
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0 ($gitCommit)"
+        versionName = "1.1 ($gitCommit)"
         testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

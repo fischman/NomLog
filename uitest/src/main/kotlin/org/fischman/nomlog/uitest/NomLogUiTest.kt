@@ -197,7 +197,7 @@ class NomLogUiTest {
     fun fillsANewFoodFromLabelPhotos() {
         start()
         addFoodTo("Breakfast")
-        click(By.text("New food"))
+        click(By.text("New Food"))
         waitFor(By.text("Paste food JSON"))
 
         for (n in 1..2) {
@@ -263,7 +263,7 @@ class NomLogUiTest {
     fun entersAnAmountInTheServingsUnit() {
         start()
         addFoodTo("Breakfast")
-        click(By.text("New food"))
+        click(By.text("New Food"))
         waitFor(By.text("Per serving:"))
         field(0).text = "Test cereal"
         field(2).text = "1.5 cups"
@@ -344,7 +344,7 @@ class NomLogUiTest {
         waitFor(By.text("Test soup"))
     }
 
-    /** The add-food screen appends the day before's same meal, or a chosen day's chosen meal. */
+    /** The add-food screen appends a chosen day's chosen meal, by default the day before's same meal. */
     @Test
     fun copiesMealsFromTheAddFoodScreen() {
         start()
@@ -353,10 +353,12 @@ class NomLogUiTest {
         waitFor(By.text("Tomorrow"))
         addFoodTo("Breakfast")
         waitFor(By.text("Add to Breakfast, Tomorrow"))
-        click(By.text("Copy today"))
-        waitFor(By.text("Copied 1 from Breakfast, Today"))
 
-        // Copy from… defaults to the day before and this meal; the copy is appended to what is there.
+        // Copy from… defaults to the day before and this meal; a second copy is appended to the first.
+        click(By.text("Copy from…"))
+        waitFor(By.text("Copy to Breakfast from"))
+        click(By.text("Copy"))
+        waitFor(By.text("Copied 1 from Breakfast, Today"))
         click(By.text("Copy from…"))
         waitFor(By.text("Copy to Breakfast from"))
         click(By.text("Copy"))
@@ -377,10 +379,27 @@ class NomLogUiTest {
         waitFor(By.text("Copied 1 from Breakfast, Today"))
     }
 
+    /** "Quick Cal" logs a number of calories, and nothing else, as "Generic", and stays on the add-food screen. */
+    @Test
+    fun quickCalLogsCaloriesOnly() {
+        start()
+        addFoodTo("Lunch")
+        click(By.text("Quick Cal"))
+        waitFor(By.text("Calories"))
+        field(0).text = "250"
+        click(By.text("Add"))
+        waitFor(By.text("Added Generic, 250 kcal"))
+        waitFor(By.text("Add to Lunch, Today"))
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        scrollTo(By.text("Generic"))
+        waitFor(By.text("250 kcal"))
+    }
+
     /** Creates the custom food "Test soup" (180 kcal) and logs one serving for today's breakfast. */
     private fun logTestSoup() {
         addFoodTo("Breakfast")
-        click(By.text("New food"))
+        click(By.text("New Food"))
         waitFor(By.text("Per serving:"))
         // Fields in order: name, brand, serving, serving size, calories, carbs, fat, protein, sodium, saturated,
         // trans, polyunsaturated, monounsaturated, cholesterol.
@@ -774,7 +793,7 @@ class NomLogUiTest {
     fun scanButtonReachesPlayServices() {
         start()
         addFoodTo("Breakfast")
-        click(By.text("Scan barcode"))
+        click(By.desc("Scan barcode"))
         waitUntil("Play services' answer") {
             find(By.text(Pattern.compile("Scan failed: .*module.*"))) != null || find(By.pkg("com.google.android.gms")) != null
         }

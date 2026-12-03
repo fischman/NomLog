@@ -180,6 +180,12 @@ fun labelMeasures(desc: String): List<Measure> {
     }
 }
 
+/**
+ * What "Quick Cal" logs: calories and nothing else. Its serving is described as 100 kcal so that an entry can be
+ * given in kcal, and reads "Generic, N kcal".
+ */
+val GENERIC = Food(name = "Generic", servingDesc = "100 kcal", per = Nutrients(kcal = 100.0))
+
 /** A diary line. [servings] is always in servings; [unit] is the code of the [Measure] the user typed the amount in. */
 data class Entry(val id: Long = 0, val date: LocalDate, val meal: Int, val food: Food, val servings: Double, val unit: Int = IN_SERVINGS) {
     val nutrients get() = food.per * servings
