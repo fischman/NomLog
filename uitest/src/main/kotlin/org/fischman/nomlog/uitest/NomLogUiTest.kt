@@ -67,15 +67,16 @@ class NomLogUiTest {
         }
         // First, because the system takes a moment to finish with the stopped app (see launch()).
         stopAndClear()
-        // find, because these commands do not go through a shell that would expand the wildcard.
-        shell("find /sdcard/Download -name nomlog-*.json -delete")
-        instrumentation.context.contentResolver.delete(downloads, null, null) // the files this app put there
-        shell("rm -rf $BACKUP_DIR")
     }
 
-    /** Typing a few letters finds foods in the database; one is logged, edited by weight, and deleted. */
+    /**
+     * The add-food screen: typing a few letters finds foods in the database, and one is logged, edited by weight,
+     * deleted and brought back; a typed barcode finds its food, and an unknown one offers to create a food with it;
+     * "Quick Cal" logs calories alone; a long-pressed entry offers to delete it; "Scan barcode" hands over to Google
+     * Play services.
+     */
     @Test
-    fun searchesTheFoodDatabaseAndLogsAFood() {
+    fun addFoodScreen() {
         start()
         addFoodTo("Lunch")
         // A result's name: not the search box (which also says "cheerios"), nor a "brand · serving" line.
@@ -135,35 +136,63 @@ class NomLogUiTest {
         click(By.text("Undo"))
         waitFor(By.text(name))
         waitGone(By.text("−0"))
-    }
+        waitGone(By.text("Undo"))
 
-    /** Long-pressing a diary entry offers to delete it; the deletion can be undone. */
-    @Test
-    fun longPressDeletesAnEntry() {
-        start()
-        addFoodTo("Breakfast")
-        val cheerios = By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))
-        field(0).text = "cheerios"
-        val name = waitFor(cheerios).text
-        tapTo(By.text(name), By.text("Add to Breakfast"))
+        // A barcode typed in the search box finds its food; an unknown one offers to create a food with it.
+        addFoodTo("Snacks")
+        field(0).text = "073390000165"
+        waitFor(By.text("Barcode"))
+        tapTo(By.text("Mentos Fruit"), By.text("Add to Snacks"))
         click(By.text("Save"))
-        backFromSearch(name)
+        waitFor(By.text("Added Mentos Fruit"))
+        field(0).text = "99999999999999"
+        waitFor(By.text("No food with barcode 99999999999999."))
+        tapTo(By.text("Create food"), By.text("Barcode 99999999999999"))
+        click(By.text("←"))
+        waitFor(By.text(Pattern.compile("Add to Snacks, .*")))
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text("Mentos Fruit"))
 
-        waitFor(By.text(name)).longClick()
-        waitFor(By.text("Delete $name?"))
-        // Cancel leaves it.
+        // "Quick Cal" logs a number of calories, and nothing else, as "Generic", and stays on the add-food screen.
+        addFoodTo("Dinner")
+        click(By.text("Quick Cal"))
+        waitFor(By.text("Calories"))
+        field(0).text = "250"
+        click(By.text("Add"))
+        waitFor(By.text("Added Generic, 250 kcal"))
+        waitFor(By.text("Add to Dinner, Today"))
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        scrollTo(By.text("Generic"))
+        waitFor(By.text("250 kcal"))
+
+        // Long-pressing an entry offers to delete it; Cancel leaves it, and the deletion can be undone.
+        waitFor(By.text("Generic")).longClick()
+        waitFor(By.text("Delete Generic?"))
         click(By.text("Cancel"))
-        waitGone(By.text("Delete $name?"))
-        waitFor(By.text(name)).longClick()
+        waitGone(By.text("Delete Generic?"))
+        waitFor(By.text("Generic")).longClick()
         click(By.text("Delete"))
-        waitGone(By.text(name))
+        waitGone(By.text("Generic"))
         click(By.text("Undo"))
-        waitFor(By.text(name))
+        waitFor(By.text("Generic"))
+
+        // "Scan barcode" hands over to Google Play services. On the emulator Play services never gets its scanner
+        // module, so the scan itself cannot be tested here; what shows is either its scan screen or its refusal.
+        addFoodTo("Breakfast")
+        click(By.desc("Scan barcode"))
+        waitUntil("Play services' answer") {
+            find(By.text(Pattern.compile("Scan failed: .*module.*"))) != null || find(By.pkg("com.google.android.gms")) != null
+        }
     }
 
-    /** A custom food is created and logged; the meal is saved and logged again as a saved meal. */
+    /**
+     * A custom food is created and logged; the meal is saved and logged again as a saved meal. A food whose serving
+     * is "1.5 cups" takes an amount in cups, and the diary entry keeps it in cups.
+     */
     @Test
-    fun customFoodAndSavedMeal() {
+    fun customFoods() {
         start()
         logTestSoup()
         waitFor(By.text("600 / 2300 mg"))
@@ -187,6 +216,65 @@ class NomLogUiTest {
         toWeek()
         waitFor(By.text("Average"))
         waitUntil("360 kcal for today, total and average") { device.findObjects(By.text("360")).size == 3 }
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        waitFor(By.text("Remaining"))
+
+        // A food whose serving is in cups. Saving a food made from a meal's search also logs one serving of it there.
+        addFoodTo("Breakfast")
+        click(By.text("New Food"))
+        waitFor(By.text("Per serving:"))
+        field(0).text = "Test cereal"
+        field(2).text = "1.5 cups"
+        field(4).text = "150"
+        click(By.text("Save"))
+        backFromSearch("Test cereal")
+        waitFor(By.text("−510"))
+        tapTo(By.text("Test cereal"), By.text("Edit entry"))
+        waitFor(By.text("150 kcal"))
+
+        // Tapping into the amount selects it, so a typed digit replaces it.
+        field(0).tap()
+        // The box selects its text a frame after it takes focus.
+        waitUntil("the amount selected") { focusedFieldAllSelected() }
+        device.pressKeyCode(KeyEvent.KEYCODE_2)
+        waitUntil("the typed digit alone") { field(0).text == "2" }
+        waitFor(By.text("300 kcal"))
+        field(0).text = "1"
+        waitFor(By.text("150 kcal"))
+
+        // Picking the unit restates the amount in it: one serving is 1.5 cups.
+        tapTo(By.text("servings"), By.text("cups")).tap()
+        waitUntil("1.5 cups") { field(0).text == "1.5" }
+        field(0).text = "0.85"
+        waitFor(By.text("85 kcal"))
+        click(By.text("Save"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text("−445"))
+
+        tapTo(By.text("0.85 cups"), By.text("Edit entry"))
+        assertEquals("0.85", field(0).text)
+        waitFor(By.text("cups"))
+        waitFor(By.text("85 kcal"))
+
+        // Among recent foods it is listed with that amount, and picking it starts from it.
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        addFoodTo("Dinner")
+        waitFor(By.text("Add to Dinner, Today"))
+        field(0).text = "cereal"
+        tapTo(By.text("0.85 cups"), By.text("85 kcal"))
+        assertEquals("0.85", field(0).text)
+        click(By.text("Save"))
+        backFromSearch("Test cereal")
+        waitFor(By.text("−530"))
+
+        // The circled + logs that amount without asking.
+        addFoodTo("Snacks")
+        field(0).text = "cereal"
+        waitFor(By.text("0.85 cups"))
+        click(By.desc("Quick add"))
+        backFromSearch("Test cereal")
+        waitFor(By.text("−615"))
     }
 
     /**
@@ -258,95 +346,12 @@ class NomLogUiTest {
         } ?: throw AssertionError("$taps shutter taps did not lead to Done\n" + screenText().joinToString("\n"))
     }
 
-    /** A food whose serving is "1.5 cups" takes an amount in cups, and the diary entry keeps it in cups. */
+    /**
+     * The add-food screen appends a chosen day's chosen meal, by default the day before's same meal. A diary meal is
+     * copied to another day and meal, and copied from the day before.
+     */
     @Test
-    fun entersAnAmountInTheServingsUnit() {
-        start()
-        addFoodTo("Breakfast")
-        click(By.text("New Food"))
-        waitFor(By.text("Per serving:"))
-        field(0).text = "Test cereal"
-        field(2).text = "1.5 cups"
-        field(4).text = "150"
-        // Saving a food made from a meal's search also logs one serving of it there.
-        click(By.text("Save"))
-        backFromSearch("Test cereal")
-        waitFor(By.text("−150"))
-        tapTo(By.text("Test cereal"), By.text("Edit entry"))
-        waitFor(By.text("150 kcal"))
-
-        // Tapping into the amount selects it, so a typed digit replaces it.
-        field(0).tap()
-        device.waitForIdle()
-        device.pressKeyCode(KeyEvent.KEYCODE_2)
-        waitUntil("the typed digit alone") { field(0).text == "2" }
-        waitFor(By.text("300 kcal"))
-        field(0).text = "1"
-        waitFor(By.text("150 kcal"))
-
-        // Picking the unit restates the amount in it: one serving is 1.5 cups.
-        tapTo(By.text("servings"), By.text("cups")).tap()
-        waitUntil("1.5 cups") { field(0).text == "1.5" }
-        field(0).text = "0.85"
-        waitFor(By.text("85 kcal"))
-        click(By.text("Save"))
-        waitFor(By.text("Remaining"))
-        waitFor(By.text("−85"))
-
-        tapTo(By.text("0.85 cups"), By.text("Edit entry"))
-        assertEquals("0.85", field(0).text)
-        waitFor(By.text("cups"))
-        waitFor(By.text("85 kcal"))
-
-        // Among recent foods it is listed with that amount, and picking it starts from it.
-        click(By.text("←"))
-        waitFor(By.text("Remaining"))
-        addFoodTo("Lunch")
-        waitFor(By.text("Add to Lunch, Today"))
-        waitFor(By.text("85"))
-        tapTo(By.text("0.85 cups"), By.text("85 kcal"))
-        assertEquals("0.85", field(0).text)
-        click(By.text("Save"))
-        backFromSearch("Test cereal")
-        waitFor(By.text("−170"))
-
-        // The circled + logs that amount without asking.
-        addFoodTo("Dinner")
-        waitFor(By.text("0.85 cups"))
-        click(By.desc("Quick add"))
-        backFromSearch("Test cereal")
-        waitFor(By.text("−255"))
-    }
-
-    /** A meal is copied to another day and meal, and copied from the day before. */
-    @Test
-    fun copiesMealsBetweenDays() {
-        start()
-        logTestSoup()
-        menu("Breakfast", "Copy to…")
-        waitFor(By.text("Copy"))
-        // The dialog's own "next day" arrow is the lower of the two on screen.
-        device.findObjects(By.text("›")).maxBy { it.visibleBounds.top }.tap()
-        waitFor(By.text("Tomorrow"))
-        click(By.text("Dinner"), last = true)
-        click(By.text("Copy"))
-        waitFor(By.text(Pattern.compile("Copied 1 to Dinner, Tomorrow")))
-
-        click(By.text("›"))
-        waitFor(By.text("Tomorrow"))
-        waitFor(By.text("Test soup"))
-        assertEquals(1, device.findObjects(By.text("Test soup")).size)
-
-        // Copy from yesterday, seen from the day after tomorrow.
-        click(By.text("›"))
-        waitGone(By.text("Test soup"))
-        menu("Dinner", "Copy from yesterday")
-        waitFor(By.text("Test soup"))
-    }
-
-    /** The add-food screen appends a chosen day's chosen meal, by default the day before's same meal. */
-    @Test
-    fun copiesMealsFromTheAddFoodScreen() {
+    fun copiesMeals() {
         start()
         logTestSoup()
         click(By.text("›"))
@@ -359,6 +364,8 @@ class NomLogUiTest {
         waitFor(By.text("Copy to Breakfast from"))
         click(By.text("Copy"))
         waitFor(By.text("Copied 1 from Breakfast, Today"))
+        // A tap while the last dialog is still going would land on it.
+        waitGone(By.text("Copy to Breakfast from"))
         click(By.text("Copy from…"))
         waitFor(By.text("Copy to Breakfast from"))
         click(By.text("Copy"))
@@ -373,27 +380,37 @@ class NomLogUiTest {
         waitFor(By.text("Copy to Lunch from"))
         click(By.text("Copy"))
         waitFor(By.text("Nothing in Lunch, Today"))
+        waitGone(By.text("Copy to Lunch from"))
         click(By.text("Copy from…"))
+        waitFor(By.text("Copy to Lunch from"))
         click(By.text("Breakfast"), last = true)
         click(By.text("Copy"))
         waitFor(By.text("Copied 1 from Breakfast, Today"))
-    }
-
-    /** "Quick Cal" logs a number of calories, and nothing else, as "Generic", and stays on the add-food screen. */
-    @Test
-    fun quickCalLogsCaloriesOnly() {
-        start()
-        addFoodTo("Lunch")
-        click(By.text("Quick Cal"))
-        waitFor(By.text("Calories"))
-        field(0).text = "250"
-        click(By.text("Add"))
-        waitFor(By.text("Added Generic, 250 kcal"))
-        waitFor(By.text("Add to Lunch, Today"))
         click(By.text("←"))
         waitFor(By.text("Remaining"))
-        scrollTo(By.text("Generic"))
-        waitFor(By.text("250 kcal"))
+        waitUntilNotNull("three Test soup entries") { device.findObjects(By.text("Test soup")).takeIf { it.size == 3 } }
+
+        // A meal's "Copy to…", from today to tomorrow's dinner.
+        click(By.text("‹"))
+        waitFor(By.text("Today"))
+        menu("Breakfast", "Copy to…")
+        waitFor(By.text("Copy"))
+        // The dialog's own "next day" arrow is the lower of the two on screen.
+        device.findObjects(By.text("›")).maxBy { it.visibleBounds.top }.tap()
+        waitFor(By.text("Tomorrow"))
+        click(By.text("Dinner"), last = true)
+        click(By.text("Copy"))
+        waitFor(By.text(Pattern.compile("Copied 1 to Dinner, Tomorrow")))
+        click(By.text("›"))
+        waitFor(By.text("Tomorrow"))
+        waitUntilNotNull("four Test soup entries") { device.findObjects(By.text("Test soup")).takeIf { it.size == 4 } }
+
+        // Copy from yesterday, seen from the day after tomorrow: only tomorrow's dinner.
+        click(By.text("›"))
+        waitGone(By.text("Test soup"))
+        menu("Dinner", "Copy from yesterday")
+        waitFor(By.text("Test soup"))
+        assertEquals(1, device.findObjects(By.text("Test soup")).size)
     }
 
     /** Creates the custom food "Test soup" (180 kcal) and logs one serving for today's breakfast. */
@@ -416,16 +433,46 @@ class NomLogUiTest {
     }
 
     /**
-     * The launcher shortcut asks what to log and opens that "add" screen for today; back from there is the diary,
-     * with the app still in front.
-     * Started the way a launcher starts a shortcut: its intent, in a cleared task.
+     * Getting around: swiping changes the day and the week; the week tables cover the kinds of fat; the pages under
+     * Settings open. The launcher shortcut asks what to log and opens that "add" screen for today; back from there
+     * is the diary, with the app still in front. Android backs the app up (to the emulator's local test transport),
+     * and the Debug sync screen says when.
      */
     @Test
-    fun launcherShortcutAsksWhatToLog() {
+    fun navigationShortcutAndDebugScreen() {
         start()
         assertTrue("shortcut published", shell("dumpsys shortcut").contains("ShortcutInfo {id=log,"))
+        // Swiping over the diary changes the day.
+        swipe(next = true)
+        waitFor(By.text("Tomorrow"))
+        swipe(next = false)
+        waitFor(By.text("Today"))
+        toWeek()
+        waitFor(By.text("Net kcal"))
+        waitFor(By.text("Sat fat"))
+        assertEquals(2, device.findObjects(By.text("Total")).size)
+        // Swiping over the week changes the week; weeks end on Sunday by default.
+        val short = DateTimeFormatter.ofPattern("MMM d")
+        fun week(end: LocalDate) = By.text("${end.minusDays(6).format(short)} – ${end.format(short)}")
+        val sunday = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
+        waitFor(week(sunday))
+        swipe(next = false)
+        waitFor(week(sunday.minusDays(7)))
+        swipe(next = true)
+        waitFor(week(sunday))
+        // Back leads to the diary, and its menu to Settings.
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        waitFor(By.text("Remaining"))
         toSettings()
+        tapTo(By.text("My foods"), By.text("No custom foods yet."))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        tapTo(By.text("Saved meals"), By.text(Pattern.compile("No saved meals yet.*")))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        appMenu("About")
+        waitFor(By.text("Food data"))
+        waitFor(By.text(Pattern.compile(".*Open Food Facts.*ODbL.*", Pattern.DOTALL)))
 
+        // The launcher shortcut, started the way a launcher starts one: its intent, in a cleared task.
         shell("am start -n $ACTIVITY -a org.fischman.nomlog.LOG -f 0x10008000")
         tapTo(By.text("Lunch"), By.text("Add to Lunch, Today"))
         // The search box takes focus and brings the keyboard up; the first back closes that.
@@ -435,20 +482,44 @@ class NomLogUiTest {
         waitFor(By.text("Add to Lunch, Today"))
         device.pressBack()
         waitFor(By.text("Remaining"))
-
         shell("am start -n $ACTIVITY -a org.fischman.nomlog.LOG -f 0x10008000")
         waitFor(By.text("Log to"))
         tapTo(By.text("Exercise"), By.text("Add exercise"))
         device.pressBack()
         waitFor(By.text("Remaining"))
+
+        // Android's backup, and the Debug sync screen.
+        val before = LocalDate.now()
+        val done = "Backup finished with result: Success"
+        var result = shell("bmgr backupnow $APP") // Android stops the app for this
+        if (!result.contains(done)) {
+            // The emulator was not set up for it yet. (Not done up front: bmgr takes a second per call.)
+            shell("bmgr enable true")
+            shell("bmgr transport com.android.localtransport/.LocalTransport")
+            result = shell("bmgr backupnow $APP")
+        }
+        assertTrue(result, result.contains(done))
+        launch()
+        appMenu("Debug sync")
+        waitFor(By.text("Data last collected by Android"))
+        // The date is the one before or after the backup, should midnight fall in between.
+        waitFor(
+            By.text(
+                Pattern.compile("($before|${LocalDate.now()}) \\d\\d:\\d\\d:\\d\\d \\(backup\\); database \\d+\\.\\d kB; quota 25\\.0 MB"),
+            ),
+        )
+        waitFor(By.text("none since this install"))
+        waitFor(By.text("Health Connect"))
+        waitFor(By.text("Sync last 24 hours"))
     }
 
     /**
-     * An activity entered by hand is offered for the next entry with its minutes and calories; calories follow
-     * minutes at its rate, and typing calories changes the rate, which the entry after that starts from.
+     * Exercise entered by hand extends the budget. An activity entered by hand is offered for the next entry with its
+     * minutes and calories; calories follow minutes at its rate, and typing calories changes the rate, which the entry
+     * after that starts from. A goal change shows in the diary; the weekly view totals the week.
      */
     @Test
-    fun learnsCardioActivities() {
+    fun manualExerciseGoalsAndWeek() {
         fun addExercise() {
             tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
             waitUntil("exercise form") { fields().size == 3 }
@@ -465,6 +536,10 @@ class NomLogUiTest {
         field(2).text = "400"
         click(By.text("Save"))
         scrollTo(By.text("Volleyball"))
+        scrollToTop()
+        waitFor(By.text("+400"))
+        waitFor(By.text("2400")) // remaining: 2000 goal + 400 exercise
+        waitFor(By.text("0 / 300 g")) // carbs target follows the extended budget: 2400 × 50% / 4
 
         addExercise()
         waitFor(By.text("Recent"))
@@ -494,30 +569,14 @@ class NomLogUiTest {
         click(By.desc("Quick add"))
         scrollToTop()
         waitFor(By.text("+1400"))
-    }
-
-    /** Manual exercise extends the budget; a goal change shows in the diary; the weekly view totals the week. */
-    @Test
-    fun exerciseGoalsAndWeek() {
-        start()
-        tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
-        waitUntil("exercise form") { fields().size == 3 }
-        field(0).text = "Volleyball"
-        field(1).text = "90"
-        field(2).text = "400"
-        click(By.text("Save"))
-        scrollTo(By.text("Volleyball"))
-        scrollToTop()
-        waitFor(By.text("+400"))
-        waitFor(By.text("2400")) // remaining: 2000 goal + 400 exercise
-        waitFor(By.text("0 / 300 g")) // carbs target follows the extended budget: 2400 × 50% / 4
+        waitFor(By.text("3400"))
 
         toSettings()
         waitFor(By.text("Goals"))
         field(0).text = "1800"
         click(By.text("Save goals (from today)"))
         tapTo(By.text("←"), By.text("1800"))
-        waitFor(By.text("2200"))
+        waitFor(By.text("3200"))
 
         toWeek()
         waitFor(By.text("Total"))
@@ -544,8 +603,8 @@ class NomLogUiTest {
         waitFor(By.text("Remaining"))
         toWeek()
         waitFor(week(end))
-        // Net calories for today: no food, 400 burned. A day without food does not count, so there is no average.
-        waitFor(By.text("-400"))
+        // Net calories for today: no food, 1400 burned. A day without food does not count, so there is no average.
+        waitFor(By.text("-1400"))
         assertNull(find(By.text("Average")))
         click(By.text(today.format(DateTimeFormatter.ofPattern("EEE d"))))
         waitFor(By.text("Remaining"))
@@ -675,77 +734,29 @@ class NomLogUiTest {
         assertNull(find(differs))
     }
 
-    /** Android backs the app up (to the emulator's local test transport); the Debug sync screen says when. */
+    /**
+     * Export writes all data to a file chosen in the system file picker. Import reads a file chosen there; Replace
+     * puts its data in place of what was there, and can be undone.
+     */
     @Test
-    fun debugScreenShowsAndroidBackup() {
-        start()
-        val before = LocalDate.now()
-        val done = "Backup finished with result: Success"
-        var result = shell("bmgr backupnow $APP") // Android stops the app for this
-        if (!result.contains(done)) {
-            // The emulator was not set up for it yet. (Not done up front: bmgr takes a second per call.)
-            shell("bmgr enable true")
-            shell("bmgr transport com.android.localtransport/.LocalTransport")
-            result = shell("bmgr backupnow $APP")
-        }
-        assertTrue(result, result.contains(done))
-        launch()
-        appMenu("Debug sync")
-        waitFor(By.text("Data last collected by Android"))
-        // The date is the one before or after the backup, should midnight fall in between.
-        waitFor(
-            By.text(
-                Pattern.compile("($before|${LocalDate.now()}) \\d\\d:\\d\\d:\\d\\d \\(backup\\); database \\d+\\.\\d kB; quota 25\\.0 MB"),
-            ),
+    fun exportsAndImportsThroughTheFilePicker() {
+        // What an earlier run may have left in Downloads. find, because these commands do not go through a shell
+        // that would expand the wildcard.
+        shell("find /sdcard/Download -name nomlog-*.json -delete")
+        instrumentation.context.contentResolver.delete(downloads, null, null) // the files this app put there
+        // The file picker opens in the folder it was last used in, if that is still there: the backup test's.
+        shell("rm -rf $BACKUP_DIR")
+        // What Export writes (ExportImport.kt), reduced to one exercise.
+        writeDownload(
+            "nomlog-to-import.json",
+            """{"format": "nomlog", "version": 3, "tables": {"exercise": [
+            {"date": "$today", "name": "Imported walk", "minutes": 30, "kcal": 123}]}}""",
         )
-        waitFor(By.text("none since this install"))
-        waitFor(By.text("Health Connect"))
-        waitFor(By.text("Sync last 24 hours"))
-    }
-
-    /** The pages under Settings open, and the week tables cover the kinds of fat. */
-    @Test
-    fun settingsPagesAndWeekTables() {
-        start()
-        // Swiping over the diary changes the day.
-        swipe(next = true)
-        waitFor(By.text("Tomorrow"))
-        swipe(next = false)
-        waitFor(By.text("Today"))
-        toWeek()
-        waitFor(By.text("Net kcal"))
-        waitFor(By.text("Sat fat"))
-        assertEquals(2, device.findObjects(By.text("Total")).size)
-        // Swiping over the week changes the week; weeks end on Sunday by default.
-        val short = DateTimeFormatter.ofPattern("MMM d")
-        fun week(end: LocalDate) = By.text("${end.minusDays(6).format(short)} – ${end.format(short)}")
-        val sunday = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.SUNDAY))
-        waitFor(week(sunday))
-        swipe(next = false)
-        waitFor(week(sunday.minusDays(7)))
-        swipe(next = true)
-        waitFor(week(sunday))
-        // Back leads to the diary, and its menu to Settings.
-        press(android.view.KeyEvent.KEYCODE_BACK)
-        waitFor(By.text("Remaining"))
-        toSettings()
-        tapTo(By.text("My foods"), By.text("No custom foods yet."))
-        press(android.view.KeyEvent.KEYCODE_BACK)
-        tapTo(By.text("Saved meals"), By.text(Pattern.compile("No saved meals yet.*")))
-        press(android.view.KeyEvent.KEYCODE_BACK)
-        appMenu("About")
-        waitFor(By.text("Food data"))
-        waitFor(By.text(Pattern.compile(".*Open Food Facts.*ODbL.*", Pattern.DOTALL)))
-    }
-
-    /** Export writes all data to a file chosen in the system file picker. */
-    @Test
-    fun exportsThroughTheFilePicker() {
         start()
         tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
         waitUntil("exercise form") { fields().size == 3 }
         field(0).text = "Exported walk"
-        field(2).text = "123"
+        field(2).text = "321"
         click(By.text("Save"))
         scrollTo(By.text("Exported walk"))
 
@@ -754,24 +765,10 @@ class NomLogUiTest {
         // The system picker, with the suggested file name filled in.
         tapAndLeave(waitFor(By.text(Pattern.compile("(?i)save")).clickable(true), 20_000))
         waitFor(By.text("Exported"))
+        dismiss("OK")
         val exported = shell("cat /sdcard/Download/nomlog-$today.json")
         assertTrue(exported, exported.contains("\"format\": \"nomlog\"") && exported.contains("Exported walk"))
-    }
 
-    /**
-     * Import reads a file chosen in the system file picker; Replace puts its data in place of what was there, and
-     * can be undone.
-     */
-    @Test
-    fun importsThroughTheFilePicker() {
-        // What Export writes (ExportImport.kt), reduced to one exercise.
-        writeDownload(
-            "nomlog-to-import.json",
-            """{"format": "nomlog", "version": 3, "tables": {"exercise": [
-            {"date": "$today", "name": "Imported walk", "minutes": 30, "kcal": 123}]}}""",
-        )
-        start()
-        toSettings()
         tapOut(By.text("Import"))
         tapAndLeave(waitFor(By.text("nomlog-to-import.json"), 20_000))
         waitFor(By.text("Merge"))
@@ -780,44 +777,11 @@ class NomLogUiTest {
         click(By.text("←"))
         scrollTo(By.text("Imported walk"))
         waitFor(By.text("+123"))
+        assertNull(find(By.text("Exported walk")))
         // Replace can be undone, while its bar shows (about 10 s).
         click(By.text("Undo"))
         waitGone(By.text("Imported walk"))
-    }
-
-    /**
-     * "Scan barcode" hands over to Google Play services. On the emulator Play services never gets its scanner
-     * module, so the scan itself cannot be tested here; what shows is either its scan screen or its refusal.
-     */
-    @Test
-    fun scanButtonReachesPlayServices() {
-        start()
-        addFoodTo("Breakfast")
-        click(By.desc("Scan barcode"))
-        waitUntil("Play services' answer") {
-            find(By.text(Pattern.compile("Scan failed: .*module.*"))) != null || find(By.pkg("com.google.android.gms")) != null
-        }
-    }
-
-    /** A barcode typed in the search box finds its food; an unknown one offers to create a food with it. */
-    @Test
-    fun typedBarcodeFindsAFood() {
-        start()
-        addFoodTo("Snacks")
-        field(0).text = "073390000165"
-        waitFor(By.text("Barcode"))
-        tapTo(By.text("Mentos Fruit"), By.text("Add to Snacks"))
-        click(By.text("Save"))
-        waitFor(By.text("Added Mentos Fruit"))
-
-        field(0).text = "99999999999999"
-        waitFor(By.text("No food with barcode 99999999999999."))
-        tapTo(By.text("Create food"), By.text("Barcode 99999999999999"))
-        click(By.text("←"))
-        waitFor(By.text(Pattern.compile("Add to Snacks, .*")))
-        click(By.text("←"))
-        waitFor(By.text("Remaining"))
-        waitFor(By.text("Mentos Fruit"))
+        waitFor(By.text("Exported walk"))
     }
 
     /**
@@ -826,6 +790,8 @@ class NomLogUiTest {
      */
     @Test
     fun backupFileBringsDataBack() {
+        // What an earlier run may have left. (Two commands: these do not go through a shell.)
+        shell("rm -rf $BACKUP_DIR")
         shell("mkdir -p $BACKUP_DIR")
         start()
         chooseBackupFolder()
@@ -890,11 +856,15 @@ class NomLogUiTest {
         // Not `am start -W`: if the start fails it blocks for 10 s.
         shell("am start -n $ACTIVITY")
         val started = System.nanoTime()
+        // Whether the process died is checked twice a second, after the first: a shell command takes 20 ms.
+        var checked = started
         val up = poll(20_000) {
+            val now = System.nanoTime()
             if (device.findObject(By.text("Remaining")) != null) {
                 true
-            } else if (System.nanoTime() - started > 1_000_000_000 && shell("pidof $APP").isBlank()) {
-                false
+            } else if (now - started > 1_000_000_000 && now - checked > 500_000_000) {
+                checked = now
+                if (shell("pidof $APP").isBlank()) false else null
             } else {
                 null
             }
@@ -1104,6 +1074,14 @@ class NomLogUiTest {
         tapAt(waitUntilNotNull("on screen: $sel") { device.findObject(sel)?.visibleCenter })
         poll { device.findObject(expect) }
             ?: throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
+    }
+
+    /** Whether the text box with input focus has all its text selected. */
+    private fun focusedFieldAllSelected(): Boolean {
+        val node = instrumentation.uiAutomation.rootInActiveWindow
+            ?.findFocus(android.view.accessibility.AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        val length = node.text?.length ?: return false
+        return length > 0 && node.textSelectionStart == 0 && node.textSelectionEnd == length
     }
 
     /** Whether the soft keyboard is up. (Disabling the input methods, as the setup does, does not keep it down.) */
