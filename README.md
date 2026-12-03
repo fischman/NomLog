@@ -2,6 +2,22 @@
 
 Personal food and exercise diary for Android. Offline-first, no servers.
 
+## Motivation
+
+This app was born of over a decade of using another tracking app and
+being annoyed by a myriad of the choices its developers made. Some of
+the aspects of NomLog I particularly appreciate in comparison with its
+predecessor include:
+- Activity sync from Strava is rock solid in NomLog, across all
+  activity types. A few years ago, "walking" stopped syncing entirely
+  (forcing use of "hike" in Strava), but even other types that do sync
+  sometimes are always opaque and impossible to debug from the outside
+  (and customer support was useless when I tried to engage them).
+- Offline and instant access to the full food database.
+- Barcode scanning built-in, not a "premium" feature, and also offline.
+- No social features, no nags, no streaks, etc.
+- UI is fast, limited to the features I use, and has no upsells.
+
 ## **CAVEAT**
 
 This was almost entirely written using LLMs. I (a human) have reviewed
