@@ -35,7 +35,7 @@ android {
         minSdk = 37
         targetSdk = 37
         // Bump once per Play release; the version name follows it (versionCode 1 was 1.0, 2 is 1.1).
-        val release = 2
+        val release = 3
         versionCode = release
         versionName = "1.${release - 1} ($gitCommit)"
         testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
