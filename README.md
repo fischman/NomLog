@@ -35,9 +35,12 @@ animations off; `ui-test.sh` puts both back when it ends. The helpers act once a
 wait, so a busy machine (a build running alongside) does not fail tests. A test for which the app had to be started
 again fails, saying so.
 
-User data is kept three ways: in the app, in Android Auto Backup, and in `nomlog-backup.json` in a folder on the
-phone that is picked in the app (again after a reinstall). The file is what survives an uninstall; Auto Backup also
-needs the same signing key to restore.
+User data is kept three ways: in the app, in Android Auto Backup, and in `nomlog-backup.json`
+(`nomlog-local-backup.json` for local builds) in a folder on the phone that is picked in the app (again after a
+reinstall). The file is what survives an uninstall; Auto Backup also needs the same signing key to restore.
+
+The debug and debugRelease builds are the app `org.fischman.nomlog.local` ("NomLog LOCAL", red icon), which
+installs next to the Play Store's `org.fischman.nomlog`.
 
 All build types are signed with `keystore/nomlog.keystore` (git-ignored; created with
 `keytool -genkeypair -keystore keystore/nomlog.keystore -storepass android -keypass android -alias nomlog -keyalg RSA

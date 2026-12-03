@@ -21,7 +21,7 @@
         android:backupAgent=".AutoBackupAgent"
         android:fullBackupOnly="true"
         android:icon="@drawable/ic_launcher"
-        android:label="NomLog"
+        android:label="@string/app_name"
         android:theme="@style/AppTheme">
 
         <!-- Asks Google Play services to fetch its barcode scanner module when the app is installed. -->
@@ -36,7 +36,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Hands photos of food labels to the camera app, which writes them, and to Claude, which reads them. -->

@@ -407,7 +407,7 @@ class NomLogUiTest {
         assertTrue("shortcut published", shell("dumpsys shortcut").contains("ShortcutInfo {id=log,"))
         toSettings()
 
-        shell("am start -n $APP/.MainActivity -a $APP.LOG -f 0x10008000")
+        shell("am start -n $ACTIVITY -a org.fischman.nomlog.LOG -f 0x10008000")
         tapTo(By.text("Lunch"), By.text("Add to Lunch, Today"))
         // The search box takes focus and brings the keyboard up; the first back closes that.
         waitUntil("keyboard up") { keyboardShown() }
@@ -417,7 +417,7 @@ class NomLogUiTest {
         device.pressBack()
         waitFor(By.text("Remaining"))
 
-        shell("am start -n $APP/.MainActivity -a $APP.LOG -f 0x10008000")
+        shell("am start -n $ACTIVITY -a org.fischman.nomlog.LOG -f 0x10008000")
         waitFor(By.text("Log to"))
         tapTo(By.text("Exercise"), By.text("Add exercise"))
         device.pressBack()
@@ -819,14 +819,14 @@ class NomLogUiTest {
         val name = "Backed-up walk"
         waitFor(By.text(name))
         press(android.view.KeyEvent.KEYCODE_HOME)
-        // The file itself, complete: while it is being written there is only nomlog-backup.json.tmp.
-        waitUntil("backup file written") { shell("cat $BACKUP_DIR/nomlog-backup.json").contains(name) }
+        // The file itself, complete: while it is being written there is only $BACKUP.tmp.
+        waitUntil("backup file written") { shell("cat $BACKUP_DIR/$BACKUP").contains(name) }
 
         // What a reinstall leaves: no app data, and the file.
         stopAndClear()
         start()
         chooseBackupFolder()
-        waitFor(By.text("Restored data from the local copy Documents/NomLog/nomlog-backup.json"))
+        waitFor(By.text("Restored data from the local copy Documents/NomLog/$BACKUP"))
         scrollTo(By.text(name))
 
         // A second backup replaces the first and leaves nothing else behind.
@@ -836,7 +836,7 @@ class NomLogUiTest {
         waitFor(By.text("456"))
         press(android.view.KeyEvent.KEYCODE_HOME)
         waitUntil("backup file replaced") {
-            shell("cat $BACKUP_DIR/nomlog-backup.json").contains("456") && shell("ls $BACKUP_DIR").trim() == "nomlog-backup.json"
+            shell("cat $BACKUP_DIR/$BACKUP").contains("456") && shell("ls $BACKUP_DIR").trim() == BACKUP
         }
     }
 
@@ -869,7 +869,7 @@ class NomLogUiTest {
         if (cleared) waitUntil("NomLog's old task removed") { !shell("dumpsys activity activities").contains(OLD_TASK) }
         cleared = false
         // Not `am start -W`: if the start fails it blocks for 10 s.
-        shell("am start -n $APP/.MainActivity")
+        shell("am start -n $ACTIVITY")
         val started = System.nanoTime()
         val up = poll(20_000) {
             if (device.findObject(By.text("Remaining")) != null) {
@@ -1180,7 +1180,11 @@ class NomLogUiTest {
 
     companion object {
         private const val TAG = "NomLogUiTest"
-        private const val APP = "org.fischman.nomlog"
+
+        // The locally built app, which both build types the tests run on (debug, debugRelease) are.
+        private const val APP = "org.fischman.nomlog.local"
+        private const val ACTIVITY = "$APP/org.fischman.nomlog.MainActivity"
+        private const val BACKUP = "nomlog-local-backup.json"
         private const val BACKUP_DIR = "/sdcard/Documents/NomLog"
         private val INJECT = android.app.UiAutomation::class.java.getMethod(
             "injectInputEvent",

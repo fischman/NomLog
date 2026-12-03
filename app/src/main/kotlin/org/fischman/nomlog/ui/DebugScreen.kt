@@ -77,7 +77,7 @@ private fun backupFileFacts(app: App): Facts {
         }
         out += "Earlier days kept" to (
             files.map { it.name }.filter { Backup.DATED.matches(it) }.sorted()
-                .joinToString { it.removePrefix("nomlog-backup-").removeSuffix(".json") }.ifEmpty { "none" }
+                .joinToString { it.removePrefix("${Backup.STEM}-").removeSuffix(".json") }.ifEmpty { "none" }
             )
     } catch (e: Exception) {
         out += "Folder cannot be read" to e.toString()

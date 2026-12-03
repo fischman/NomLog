@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The launcher icon's background and bars; red in the local builds (src/local/res). -->
+    <color name="icon_bg">#1B5E20</color>
+    <color name="icon_bars">#A5D6A7</color>
+</resources>

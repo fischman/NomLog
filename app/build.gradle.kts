@@ -58,6 +58,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".local"
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -66,12 +69,20 @@ android {
         create("debugRelease") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".local"
             matchingFallbacks += "release"
         }
     }
 
+    // The locally built types are a separate app, "NomLog LOCAL" with a red icon, so they can be installed next to
+    // the one from the Play Store (release, built by build-and-deploy.sh --release-aab) without touching its data.
+    sourceSets["debug"].res.srcDir("src/local/res")
+    sourceSets["debugRelease"].res.srcDir("src/local/res")
+
     buildFeatures {
         compose = true
+        // For BuildConfig.APPLICATION_ID (Backup).
+        buildConfig = true
     }
 
     testOptions {

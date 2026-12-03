@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The locally built app (debug, debugRelease), told apart from the Play Store one by its name and red icon. -->
+<resources>
+    <string name="app_name">NomLog LOCAL</string>
+    <color name="icon_bg">#B71C1C</color>
+    <color name="icon_bars">#EF9A9A</color>
+</resources>

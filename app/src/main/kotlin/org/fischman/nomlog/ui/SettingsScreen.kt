@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.launch
@@ -41,6 +42,7 @@ import org.fischman.nomlog.ExportImport
 import org.fischman.nomlog.Goal
 import org.fischman.nomlog.Multiplier
 import org.fischman.nomlog.Nav
+import org.fischman.nomlog.R
 import org.fischman.nomlog.Screen
 import org.fischman.nomlog.Undo
 import org.fischman.nomlog.UserDb
@@ -378,7 +380,7 @@ fun AboutScreen(nav: Nav) {
             Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("NomLog", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text(
                 "A personal food and exercise diary. Version ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}.",
             )

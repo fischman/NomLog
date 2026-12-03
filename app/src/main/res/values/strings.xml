@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launcher shortcut labels must be string resources. -->
+    <string name="app_name">NomLog</string>
     <string name="log_shortcut_short">Log</string>
     <string name="log_shortcut_long">Log food or exercise</string>
 </resources>

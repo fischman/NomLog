@@ -173,8 +173,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   the food database is in the APK, not in the app's data (F6).
 - B3. Single user, phone only.
 - B4. No data loss through uninstall and reinstall. A copy of all data (the export JSON; the app calls it the "local
-  copy", leaving "backup" to Android's) is kept in a folder in shared storage that the user picks (`nomlog-backup.json`,
-  suggested folder `Documents/NomLog`), rewritten whenever the app is left after a change, with the last copy of each of
+  copy", leaving "backup" to Android's) is kept in a folder in shared storage that the user picks (`nomlog-backup.json`, or
+  `nomlog-local-backup.json` for the local builds (T15), suggested folder `Documents/NomLog`), rewritten whenever the app is left after a change, with the last copy of each of
   the 7 previous days it was written on. On start, a local copy newer than the app's data replaces it; that covers a
   fresh install and an install Android restored an older Auto Backup into. After a reinstall the user picks the folder
   again; the app asks for no storage permission.
@@ -209,6 +209,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   if needed: a module build file that reads `hasProperty("sideload")` gets `-Psideload` on `--release`.
 - T14. Tests run only on an emulator, never on a phone: the test scripts pick the running emulator and the test
   APKs refuse to run on other hardware.
+- T15. The locally built types (debug, debugRelease) are a separate app, package `org.fischman.nomlog.local`, named
+  "NomLog LOCAL", with the icon's green replaced by red, so they install next to the Play Store app without touching
+  its data. The Play bundle (release) is `org.fischman.nomlog`. The launcher shortcut is made in code
+  (`MainActivity`), since a shortcuts XML file has to name the package.
 
 ## Later
 

@@ -1,5 +1,6 @@
 package org.fischman.nomlog
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -32,6 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -101,6 +105,7 @@ class MainActivity : ComponentActivity() {
         // recreates the activity.
         val asksWhatToLog = savedInstanceState == null && intent?.action == ACTION_LOG
         enableEdgeToEdge()
+        publishShortcut()
         val app = application as App
         // Each time the app comes to the front: pick up a backup file changed while it was in the background, and
         // sync exercise.
@@ -116,6 +121,21 @@ class MainActivity : ComponentActivity() {
                 Root(app, asksWhatToLog)
             }
         }
+    }
+
+    /**
+     * The launcher shortcut, listed on a long press of the app icon, from where it can be dragged to the home screen.
+     * Made here rather than in a shortcuts XML file, which would have to name the package, and so could not serve
+     * the local builds (org.fischman.nomlog.local) too.
+     */
+    private fun publishShortcut() {
+        val shortcut = ShortcutInfoCompat.Builder(this, "log")
+            .setShortLabel(getString(R.string.log_shortcut_short))
+            .setLongLabel(getString(R.string.log_shortcut_long))
+            .setIcon(IconCompat.createWithResource(this, R.drawable.ic_shortcut_log))
+            .setIntent(Intent(ACTION_LOG, null, this, MainActivity::class.java))
+            .build()
+        ShortcutManagerCompat.setDynamicShortcuts(this, listOf(shortcut))
     }
 
     override fun onStop() {

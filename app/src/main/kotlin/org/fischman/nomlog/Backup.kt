@@ -133,7 +133,7 @@ class Backup(
         val current = files.firstOrNull { it.name == NAME }
         if (current != null) {
             val day = Instant.ofEpochMilli(current.modified).atZone(ZoneId.systemDefault()).toLocalDate()
-            val copy = "nomlog-backup-$day.json"
+            val copy = "$STEM-$day.json"
             if (day < LocalDate.now()) {
                 if (files.any { it.name == copy }) f.delete(copy)
                 f.rename(NAME, copy)
@@ -145,9 +145,14 @@ class Backup(
     }
 
     companion object {
-        const val NAME = "nomlog-backup.json"
-        const val TMP = "$NAME.tmp"
+        /**
+         * "nomlog-backup", or "nomlog-local-backup" for the local builds, so that each app only ever reads its own
+         * backup files, even if both use the same folder.
+         */
+        val STEM = BuildConfig.APPLICATION_ID.removePrefix("org.fischman.").replace('.', '-') + "-backup"
+        val NAME = "$STEM.json"
+        val TMP = "$NAME.tmp"
         const val KEEP = 7
-        val DATED = Regex("nomlog-backup-\\d{4}-\\d\\d-\\d\\d\\.json")
+        val DATED = Regex("${Regex.escape(STEM)}-\\d{4}-\\d\\d-\\d\\d\\.json")
     }
 }

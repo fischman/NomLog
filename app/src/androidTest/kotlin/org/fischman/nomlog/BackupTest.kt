@@ -100,7 +100,7 @@ class BackupTest {
         val names = dir.list()!!.sorted()
         assertEquals(Backup.KEEP + 1, names.size)
         assertEquals(10L, backup.fileModified())
-        assertTrue(names.toString(), names.first().matches(Regex("nomlog-backup-\\d{4}-\\d\\d-\\d\\d\\.json")))
+        assertTrue(names.toString(), Backup.DATED.matches(names.first()))
     }
 
     @Test
