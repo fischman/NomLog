@@ -34,7 +34,7 @@ android {
         applicationId = "org.fischman.nomlog"
         minSdk = 37
         targetSdk = 37
-        versionCode = 1
+        versionCode = 2
         versionName = "1.1 ($gitCommit)"
         testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
