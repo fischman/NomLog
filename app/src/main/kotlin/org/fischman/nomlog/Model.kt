@@ -195,6 +195,28 @@ data class Entry(val id: Long = 0, val date: LocalDate, val meal: Int, val food:
         }
 }
 
+/**
+ * A recipe as a food: its ingredients' nutrients together, divided by the number of [servings] it makes. A serving's
+ * weight is known when every ingredient's is, all in the same unit (g or ml): the recipe can then be logged by weight.
+ */
+fun recipeFood(base: Food, servings: Double, items: List<Entry>): Food {
+    val total = items.fold(Nutrients()) { a, e -> a + e.nutrients }
+    val units = items.map { it.food.servingUnit }.distinct()
+    val weight = if (items.isNotEmpty() && units.size == 1 && items.all { it.food.servingAmount != null }) {
+        items.sumOf { it.servings * it.food.servingAmount!! }
+    } else {
+        null
+    }
+    return base.copy(
+        servingDesc = "1 serving",
+        servingAmount = weight?.let { it / servings }?.takeIf { it > 0 },
+        servingUnit = if (weight != null) units.single() else "g",
+        per = total * (1 / servings),
+        custom = true,
+        per100 = false,
+    )
+}
+
 const val CARDIO = 0
 const val WEIGHTS = 1
 

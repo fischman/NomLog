@@ -9,15 +9,17 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 5) {
+class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 6) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
         for (sql in SCHEMA) db.execSQL(sql)
     }
 
-    // No install has a database older than version 5, the current one.
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    // No install has a database older than version 5. Version 6 added recipes.
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 6) for (sql in RECIPE_SCHEMA) db.execSQL(sql)
+    }
 
     // ---- settings
 
@@ -146,10 +148,11 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     /**
      * Creates or updates a custom food. Diary entries logged before an update keep the food as it was then: they
      * move to a hidden copy of the old version, as entries of a food-database food keep their copy when the database
-     * changes. Saved meals follow the update.
+     * changes. Saved meals and recipes follow the update: the recipes that contain the food are worked out again.
+     * [used] counts the save as a use of the food, for the order of recent foods.
      */
-    fun saveCustomFood(f: Food): Long {
-        val v = values(f.copy(custom = true)).apply { put("last_used", System.currentTimeMillis()) }
+    fun saveCustomFood(f: Food, used: Boolean = true): Long {
+        val v = values(f.copy(custom = true)).apply { if (used) put("last_used", System.currentTimeMillis()) }
         if (f.id == 0L) return db.insertOrThrow("food", null, v)
         db.beginTransaction()
         try {
@@ -160,6 +163,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
                 db.execSQL("UPDATE entry SET food_id = ? WHERE food_id = ?", arrayOf<Any>(copy, f.id))
             }
             db.update("food", v, "id = ?", arrayOf(f.id.toString()))
+            if (old != f.copy(custom = true)) updateRecipesUsing(f.id)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -329,6 +333,90 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         }
     }
 
+    // ---- recipes
+
+    /** A recipe: [food] is it as a food (see [recipeFood]), made of [items] and making [servings] servings. */
+    data class Recipe(val food: Food, val servings: Double, val items: List<Entry>)
+
+    fun recipe(foodId: Long): Recipe? {
+        val servings = db.rawQuery("SELECT servings FROM recipe WHERE food_id = ?", arrayOf(foodId.toString())).use {
+            if (it.moveToFirst()) it.getDouble(0) else null
+        } ?: return null
+        val items = db.rawQuery(
+            "SELECT i.id, i.servings, i.in_units, $FOOD_COLS FROM recipe_item i JOIN food f ON f.id = i.food_id " +
+                "WHERE i.recipe_id = ? ORDER BY i.id",
+            arrayOf(foodId.toString()),
+        ).use { c ->
+            List(c.count) {
+                c.moveToPosition(it)
+                Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2))
+            }
+        }
+        return Recipe(food(foodId) ?: return null, servings, items)
+    }
+
+    /** The food ids of all recipes. */
+    fun recipeIds(): Set<Long> = db.rawQuery("SELECT food_id FROM recipe", null).use { c ->
+        buildSet { while (c.moveToNext()) add(c.getLong(0)) }
+    }
+
+    /** The recipes that contain food [id], directly or inside other recipes: those it cannot itself contain. */
+    fun recipesContaining(id: Long): Set<Long> {
+        val out = mutableSetOf<Long>()
+        val todo = ArrayDeque(listOf(id))
+        while (todo.isNotEmpty()) {
+            for (r in usersOf(todo.removeFirst())) if (out.add(r)) todo += r
+        }
+        return out
+    }
+
+    private fun usersOf(foodId: Long): List<Long> =
+        db.rawQuery("SELECT DISTINCT recipe_id FROM recipe_item WHERE food_id = ?", arrayOf(foodId.toString())).use { c ->
+            List(c.count) {
+                c.moveToPosition(it)
+                c.getLong(0)
+            }
+        }
+
+    /**
+     * Creates or updates a recipe from [base] (its id and name). Its nutrients are worked out from [items] (see
+     * [recipeFood]); as for other custom foods, diary entries logged before an update keep the recipe as it was.
+     */
+    fun saveRecipe(base: Food, servings: Double, items: List<Entry>): Long {
+        require(servings > 0 && items.isNotEmpty())
+        db.beginTransaction()
+        try {
+            val foodIds = items.map { internFood(it.food) }
+            require(
+                base.id == 0L ||
+                    foodIds.none {
+                        it == base.id || it in recipesContaining(base.id)
+                    },
+            ) { "A recipe cannot contain itself" }
+            val id = saveCustomFood(recipeFood(base, servings, items))
+            db.execSQL("INSERT OR REPLACE INTO recipe(food_id, servings) VALUES(?, ?)", arrayOf<Any>(id, servings))
+            db.delete("recipe_item", "recipe_id = ?", arrayOf(id.toString()))
+            items.forEachIndexed { i, e ->
+                db.execSQL(
+                    "INSERT INTO recipe_item(recipe_id, food_id, servings, in_units) VALUES(?,?,?,?)",
+                    arrayOf<Any>(id, foodIds[i], e.servings, e.unit),
+                )
+            }
+            db.setTransactionSuccessful()
+            return id
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Works out again the recipes that contain food [foodId], after it changed. */
+    private fun updateRecipesUsing(foodId: Long) {
+        for (r in usersOf(foodId)) {
+            val recipe = recipe(r) ?: continue
+            saveCustomFood(recipeFood(recipe.food, recipe.servings, recipe.items), used = false)
+        }
+    }
+
     // ---- exercise
 
     private fun exercise(c: Cursor) = Exercise(
@@ -451,7 +539,20 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             "deleted, pending, dup_ok"
 
         /** Tables in dependency order, as exported and imported. */
-        val TABLES = listOf("setting", "goal", "food", "entry", "saved_meal", "saved_meal_item", "exercise", "multiplier")
+        val TABLES = listOf(
+            "setting", "goal", "food", "entry", "saved_meal", "saved_meal_item", "recipe", "recipe_item", "exercise", "multiplier",
+        )
+
+        /**
+         * A recipe is a custom food (food_id) whose nutrients are worked out from its items, divided by the servings
+         * it makes. Item amounts are as in entry.
+         */
+        val RECIPE_SCHEMA = listOf(
+            "CREATE TABLE recipe(food_id INTEGER PRIMARY KEY REFERENCES food(id), servings REAL NOT NULL)",
+            "CREATE TABLE recipe_item(id INTEGER PRIMARY KEY, recipe_id INTEGER NOT NULL REFERENCES recipe(food_id), " +
+                "food_id INTEGER NOT NULL REFERENCES food(id), servings REAL NOT NULL, in_units INTEGER NOT NULL DEFAULT 0)",
+            "CREATE INDEX recipe_item_food ON recipe_item(food_id)",
+        )
 
         val SCHEMA = listOf(
             "CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -488,6 +589,6 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             "CREATE INDEX exercise_hc ON exercise(hc_id)",
             // kind: 'name', 'source' or 'type'.
             "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
-        )
+        ) + RECIPE_SCHEMA
     }
 }

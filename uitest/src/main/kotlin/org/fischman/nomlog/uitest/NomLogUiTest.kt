@@ -275,6 +275,47 @@ class NomLogUiTest {
         click(By.desc("Quick add"))
         backFromSearch("Test cereal")
         waitFor(By.text("−615"))
+
+        // A recipe of the two foods, making 2 servings: ingredients come from the food search, like a meal's.
+        toSettings()
+        tapTo(By.text("Custom recipes"), By.text("New")).tap()
+        waitFor(By.text("Servings it makes"))
+        field(0).text = "Test stew"
+        field(1).text = "2"
+        tapTo(By.text("Add ingredient"), By.text("Add to Test stew"))
+        field(0).text = "soup"
+        tapTo(By.text("Test soup"), By.text("180 kcal"))
+        field(0).text = "2"
+        waitFor(By.text("360 kcal"))
+        click(By.text("Save"))
+        waitFor(By.text("Added Test soup"))
+        field(0).text = "cereal"
+        waitFor(By.text("0.85 cups"))
+        click(By.desc("Quick add"))
+        waitFor(By.text("Added Test cereal"))
+        tapTo(By.text("←"), By.text("Servings it makes"))
+        waitFor(By.text("Per serving: 223 kcal")) // (360 + 85) / 2
+        // An ingredient's amount can be changed.
+        tapTo(By.text("0.85 cups"), By.text("Edit ingredient"))
+        field(0).text = "1.7"
+        waitFor(By.text("170 kcal"))
+        tapTo(By.text("Save"), By.text("Per serving: 265 kcal"))
+        click(By.text("Save"))
+        tapTo(By.text("Test stew"), By.text("Edit recipe"))
+        waitFor(By.text("1.7 cups"))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        waitFor(By.text("Custom recipes"))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        waitFor(By.text("Remaining"))
+
+        // The recipe is logged like any food: one serving.
+        addFoodTo("Lunch")
+        field(0).text = "stew"
+        tapTo(By.text("Test stew"), By.text("265 kcal"))
+        click(By.text("Save"))
+        backFromSearch("Test stew")
+        waitFor(By.text("−880"))
     }
 
     /**
@@ -464,7 +505,9 @@ class NomLogUiTest {
         press(android.view.KeyEvent.KEYCODE_BACK)
         waitFor(By.text("Remaining"))
         toSettings()
-        tapTo(By.text("My foods"), By.text("No custom foods yet."))
+        tapTo(By.text("Custom foods"), By.text("No custom foods yet."))
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        tapTo(By.text("Custom recipes"), By.text("No recipes yet."))
         press(android.view.KeyEvent.KEYCODE_BACK)
         tapTo(By.text("Saved meals"), By.text(Pattern.compile("No saved meals yet.*")))
         press(android.view.KeyEvent.KEYCODE_BACK)

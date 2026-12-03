@@ -148,11 +148,19 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   installed. The prompt also goes to the clipboard. The user copies Claude's JSON, comes back, and pastes it:
   the form is filled in for review before saving, including other nutrients and a barcode Claude read.
 - C6. A new food made from a meal's search ("New Food", or "Create food" for an unknown barcode) is also
-  logged to that meal, one serving, when saved (F18). One made from Settings > My foods is not.
+  logged to that meal, one serving, when saved (F18). One made from Settings > Custom foods is not.
 - C2. The user can create saved meals: named combinations of foods and quantities, made from a diary meal
   (its ⋮ > Save as meal).
 - C4. Logging a saved meal inserts its foods as separate entries.
-- C3. Custom foods and saved meals are user data (backed up, exported), not part of the food database file.
+- C8. The user can create recipes (user, 2026-12-03): a name, the number of servings it makes, and any number of
+  ingredients, each a food (from the food database, a custom food, or another recipe) and an amount, picked through
+  the food search and the amount screen as for a meal. Made and edited from Settings > Custom recipes; Settings >
+  Custom foods lists the other custom foods. A recipe is a custom food whose serving is its ingredients' nutrients
+  divided by its servings; it is logged, saved in meals and used in other recipes like any food. A serving's weight is known, so it can be logged by weight, when every ingredient's
+  weight is, all in g or all in ml. A recipe cannot contain itself, directly or through other recipes.
+- C9. Editing a custom food or recipe works out again the recipes that contain it; diary entries logged before
+  keep the values they were logged with (D4).
+- C3. Custom foods, saved meals and recipes are user data (backed up, exported), not part of the food database file.
 - C7. Names the user types (food, brand, saved meal, exercise) ask the keyboard for Title Case (user,
   2026-12-02); the keyboard may ignore the hint, and the user can still type lower case.
 
@@ -161,7 +169,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - E1. Export all user data to a JSON file.
 - E2. Import a NomLog JSON export in replace mode: existing user data is discarded first.
 - E3. Import a NomLog JSON export in merge mode: imported data is combined with existing user data. Foods match by
-  content; diary entries, exercises and saved meals that already exist are skipped; existing goals, settings and
+  content; diary entries, exercises and saved meals that already exist are skipped, and a recipe that already exists keeps its
+  ingredients; existing goals, settings and
   multipliers win.
 - E6. Import in replace mode can be undone for a few seconds afterwards, as deletions can.
 - E4. Import accepts only NomLog's own format. No MyFitnessPal format support.

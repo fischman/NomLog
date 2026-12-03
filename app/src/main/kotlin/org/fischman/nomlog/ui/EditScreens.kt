@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.fischman.nomlog.App
 import org.fischman.nomlog.DECLINED
+import org.fischman.nomlog.Entry
 import org.fischman.nomlog.Exercise
 import org.fischman.nomlog.IN_SERVINGS
 import org.fischman.nomlog.MEALS
@@ -47,7 +48,8 @@ import org.fischman.nomlog.toNumber
 /**
  * Asks how much of a food, in any of its [Food.measures]: servings, g/ml, or a unit its serving is described in.
  * Saving adds a diary entry and returns to the meal's search, or updates the entry being edited and returns to the
- * diary.
+ * diary. For a recipe's ingredient, it adds the ingredient and returns to the search, or changes the ingredient
+ * being edited and returns to the recipe.
  */
 @Composable
 fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
@@ -59,9 +61,21 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
     val typed = text.toNumber()
     val result = typed?.let { it / measure.perServing }?.takeIf { it > 0 }
 
+    val recipe = s.recipe
+    val title = when {
+        recipe != null && s.item != null -> "Edit ingredient"
+        recipe != null -> "Add to ${recipe.label}"
+        s.entryId == null -> "Add to ${MEALS[s.meal]}"
+        else -> "Edit entry"
+    }
     Scaffold(topBar = {
-        TopBar(if (s.entryId == null) "Add to ${MEALS[s.meal]}" else "Edit entry", onBack = { nav.pop() }, actions = {
-            if (s.entryId != null) {
+        TopBar(title, onBack = { nav.pop() }, actions = {
+            if (recipe != null && s.item != null) {
+                TextButton(onClick = {
+                    recipe.items.removeAt(s.item)
+                    nav.pop()
+                }) { Text("Remove") }
+            } else if (s.entryId != null) {
                 TextButton(onClick = {
                     app.deleted(s.food.name, app.userDb.deleteEntry(s.entryId))
                     nav.home()
@@ -114,7 +128,16 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
                 )
             }
             Button(enabled = result != null, onClick = {
-                if (s.entryId == null) {
+                if (recipe != null) {
+                    val item = Entry(date = s.date, meal = s.meal, food = food, servings = result!!, unit = measure.code)
+                    if (s.item != null) {
+                        recipe.items[s.item] = item
+                    } else {
+                        recipe.items += item
+                        app.logged = "Added ${food.name}"
+                    }
+                    nav.pop()
+                } else if (s.entryId == null) {
                     app.userDb.addEntry(s.date, s.meal, food, result!!, measure.code)
                     app.changed()
                     app.logged = "Added ${food.name}"

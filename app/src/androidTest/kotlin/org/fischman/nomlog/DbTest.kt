@@ -198,6 +198,81 @@ class DbTest {
         assertEquals(emptyList<UserDb.SavedMeal>(), db.savedMeals())
     }
 
+    /**
+     * A recipe is a custom food that the diary, saved meals and other recipes use like any other; editing an
+     * ingredient changes the recipes that contain it, and past diary entries stay as they were.
+     */
+    @Test
+    fun recipes() {
+        val banana = foodDb.search("banana").single()
+        val pudding = db.saveRecipe(
+            Food(name = "Pudding", servingDesc = "", per = Nutrients()),
+            2.0,
+            listOf(Entry(date = day, meal = 0, food = oats, servings = 2.0), Entry(date = day, meal = 0, food = banana, servings = 1.0)),
+        )
+        assertEquals((300.0 + 89.0) / 2, db.food(pudding)!!.per.kcal, 1e-6)
+        assertEquals(listOf("Oats", "Bananas, raw"), db.recipe(pudding)!!.items.map { it.food.name })
+        assertEquals(setOf(pudding), db.recipeIds())
+        db.addEntry(day, 0, db.food(pudding)!!, 1.0)
+        db.saveMealAs("Dessert", day, 0)
+        // A recipe in a recipe.
+        val bowl = db.saveRecipe(
+            Food(name = "Bowl", servingDesc = "", per = Nutrients()),
+            1.0,
+            listOf(
+                Entry(date = day, meal = 0, food = db.food(pudding)!!, servings = 2.0),
+                Entry(date = day, meal = 0, food = oats, servings = 1.0),
+            ),
+        )
+        assertEquals(389.0 + 150.0, db.food(bowl)!!.per.kcal, 1e-6)
+        assertEquals(setOf(bowl), db.recipesContaining(pudding))
+        assertEquals(setOf(pudding, bowl), db.recipesContaining(db.recipe(pudding)!!.items[0].food.id))
+        assertFalse(
+            runCatching {
+                db.saveRecipe(db.food(pudding)!!, 2.0, listOf(Entry(date = day, meal = 0, food = db.food(bowl)!!, servings = 1.0)))
+            }.isSuccess,
+        )
+
+        // Oats at 100 kcal instead of 150: both recipes and the saved meal follow; the diary keeps what was logged.
+        val oatsId = db.recipe(pudding)!!.items[0].food.id
+        db.saveCustomFood(db.food(oatsId)!!.copy(per = oats.per.copy(kcal = 100.0)))
+        assertEquals((200.0 + 89.0) / 2, db.food(pudding)!!.per.kcal, 1e-6)
+        assertEquals(289.0 + 100.0, db.food(bowl)!!.per.kcal, 1e-6)
+        assertEquals((200.0 + 89.0) / 2, db.savedMeals().single().nutrients.kcal, 1e-6)
+        assertEquals((300.0 + 89.0) / 2, db.entries(day).single().food.per.kcal, 1e-6)
+
+        // Export and import carry recipes; a merge of the same data adds none.
+        val other = UserDb(app, null)
+        ExportImport.import(other, ExportImport.export(db), replace = false)
+        val imported = other.recipeIds().map { other.recipe(it)!! }.associateBy { it.food.name }
+        assertEquals(setOf("Pudding", "Bowl"), imported.keys)
+        assertEquals(listOf("Pudding", "Oats"), imported.getValue("Bowl").items.map { it.food.name })
+        assertEquals("Nothing new to import", ExportImport.import(other, ExportImport.export(db), replace = false))
+        assertEquals(2, other.recipeIds().size)
+        other.close()
+    }
+
+    /** A database from before recipes (version 5) gets their tables. */
+    @Test
+    fun upgradeAddsRecipes() {
+        val name = "upgrade-test.db"
+        app.deleteDatabase(name)
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name), null).use { old ->
+            for (sql in UserDb.SCHEMA - UserDb.RECIPE_SCHEMA.toSet()) old.execSQL(sql)
+            old.version = 5
+        }
+        val upgraded = UserDb(app, name)
+        assertEquals(emptySet<Long>(), upgraded.recipeIds())
+        upgraded.saveRecipe(
+            Food(name = "Pudding", servingDesc = "", per = Nutrients()),
+            1.0,
+            listOf(Entry(date = day, meal = 0, food = oats, servings = 1.0)),
+        )
+        assertEquals(1, upgraded.recipeIds().size)
+        upgraded.close()
+        app.deleteDatabase(name)
+    }
+
     @Test
     fun exercise() {
         val run = Exercise(date = day, name = "Run", minutes = 30.0, kcal = 300.0)

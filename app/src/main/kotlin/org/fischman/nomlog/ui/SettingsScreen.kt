@@ -141,7 +141,8 @@ fun SettingsScreen(app: App, nav: Nav) {
             HorizontalDivider()
 
             SectionTitle("Foods")
-            ListRow("My foods", "Custom foods", "›") { nav.push(Screen.CustomFoods) }
+            ListRow("Custom foods", "", "›") { nav.push(Screen.CustomFoods) }
+            ListRow("Custom recipes", "", "›") { nav.push(Screen.CustomRecipes) }
             ListRow("Saved meals", "", "›") { nav.push(Screen.SavedMeals) }
             Text(foodDbLine(app), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
@@ -243,13 +244,40 @@ private fun WeekEndPicker(app: App) {
 @Composable
 fun CustomFoodsScreen(app: App, nav: Nav) {
     val version = app.dataVersion.intValue
-    val foods = remember(version) { app.userDb.recentFoods("", 1000, customOnly = true) }
+    val foods = remember(version) {
+        val recipes = app.userDb.recipeIds()
+        app.userDb.recentFoods("", 1000, customOnly = true).filter { it.id !in recipes }
+    }
     Scaffold(topBar = {
-        TopBar("My foods", onBack = { nav.pop() }, actions = { TextButton(onClick = { nav.push(Screen.FoodEdit(null)) }) { Text("New") } })
+        TopBar("Custom foods", onBack = { nav.pop() }, actions = {
+            TextButton(onClick = { nav.push(Screen.FoodEdit(null)) }) { Text("New") }
+        })
     }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
             if (foods.isEmpty()) item { Text("No custom foods yet.", Modifier.padding(16.dp)) }
             items(foods, key = { it.id }) { f -> FoodRow(f) { nav.push(Screen.FoodEdit(f)) } }
+        }
+    }
+}
+
+/** The user's recipes (see [RecipeScreen]). */
+@Composable
+fun CustomRecipesScreen(app: App, nav: Nav) {
+    val version = app.dataVersion.intValue
+    val recipes = remember(version) {
+        val ids = app.userDb.recipeIds()
+        app.userDb.recentFoods("", 1000, customOnly = true).filter { it.id in ids }
+    }
+    Scaffold(topBar = {
+        TopBar("Custom recipes", onBack = { nav.pop() }, actions = {
+            TextButton(onClick = { nav.push(Screen.RecipeEdit(RecipeDraft(null))) }) { Text("New") }
+        })
+    }) { pad ->
+        LazyColumn(Modifier.fillMaxSize().padding(pad)) {
+            if (recipes.isEmpty()) item { Text("No recipes yet.", Modifier.padding(16.dp)) }
+            items(recipes, key = { it.id }) { f ->
+                FoodRow(f) { app.userDb.recipe(f.id)?.let { nav.push(Screen.RecipeEdit(RecipeDraft(it))) } }
+            }
         }
     }
 }

@@ -94,6 +94,8 @@ object ExportImport {
                 }
                 // Imported food id -> local food id.
                 val foodId = mutableMapOf<Long, Long>()
+                // Imported foods that were not here: only those take their recipe from the import.
+                val added = mutableSetOf<Long>()
                 for (r in rows(tables, "food")) {
                     val local = d.rawQuery(
                         "SELECT id FROM food WHERE dedupe_key = ? AND custom = ? AND hidden = ? LIMIT 1",
@@ -101,7 +103,10 @@ object ExportImport {
                     ).use {
                         if (it.moveToFirst()) it.getLong(0) else null
                     }
-                    foodId[r.getLong("id")] = local ?: d.insertOrThrow("food", null, values(r, setOf("id"))).also { count("food") }
+                    foodId[r.getLong("id")] = local ?: d.insertOrThrow("food", null, values(r, setOf("id"))).also {
+                        count("food")
+                        added += it
+                    }
                 }
                 for (r in rows(tables, "entry")) {
                     val f = foodId[r.getLong("food_id")] ?: continue
@@ -132,6 +137,23 @@ object ExportImport {
                         null,
                         values(r, setOf("id")).apply {
                             put("meal_id", m)
+                            put("food_id", f)
+                        },
+                    )
+                }
+                for (r in rows(tables, "recipe")) {
+                    val f = foodId[r.getLong("food_id")]?.takeIf { it in added } ?: continue
+                    d.insertOrThrow("recipe", null, values(r).apply { put("food_id", f) })
+                    count("recipe")
+                }
+                for (r in rows(tables, "recipe_item")) {
+                    val recipe = foodId[r.getLong("recipe_id")]?.takeIf { it in added } ?: continue
+                    val f = foodId[r.getLong("food_id")] ?: continue
+                    d.insertOrThrow(
+                        "recipe_item",
+                        null,
+                        values(r, setOf("id")).apply {
+                            put("recipe_id", recipe)
                             put("food_id", f)
                         },
                     )

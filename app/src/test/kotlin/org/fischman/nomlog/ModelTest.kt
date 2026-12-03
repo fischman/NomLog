@@ -195,4 +195,38 @@ class ModelTest {
         assertEquals("250 kcal", e.quantityText)
         assertEquals(Nutrients(kcal = 250.0), e.nutrients)
     }
+
+    @Test
+    fun recipeIsItsIngredientsPerServing() {
+        val day = LocalDate.of(2026, 12, 3)
+        val rice = Food(name = "Rice", servingDesc = "1 cup (180 g)", servingAmount = 180.0, per = Nutrients(200.0, 45.0, 0.5, 4.0, 2.0))
+        val beans =
+            Food(
+                name = "Beans",
+                servingDesc = "100 g/ml",
+                servingAmount = 100.0,
+                per = Nutrients(130.0, 23.0, 0.5, 9.0, 1.0),
+                per100 = true,
+            )
+        val items = listOf(
+            Entry(date = day, meal = 0, food = rice, servings = 2.0),
+            Entry(date = day, meal = 0, food = beans, servings = 3.0, unit = IN_WEIGHT),
+        )
+        val base = Food(id = 7, name = "Rice and beans", servingDesc = "", per = Nutrients())
+        val r = recipeFood(base, 4.0, items)
+        assertEquals(7L, r.id)
+        assertEquals("1 serving", r.servingDesc)
+        assertEquals((400.0 + 390.0) / 4, r.per.kcal, 1e-9)
+        assertEquals((90.0 + 69.0) / 4, r.per.carb, 1e-9)
+        assertTrue(r.custom)
+        assertFalse(r.per100)
+        // 360 g of rice and 300 g of beans, in 4 servings.
+        assertEquals(165.0, r.servingAmount!!, 1e-9)
+        assertEquals(listOf("servings", "g"), r.measures.map { it.unit })
+        // An ingredient of unknown weight, or one in ml among ones in g, leaves the serving's weight unknown.
+        assertNull(recipeFood(base, 4.0, items + Entry(date = day, meal = 0, food = GENERIC, servings = 1.0)).servingAmount)
+        assertNull(
+            recipeFood(base, 4.0, items + Entry(date = day, meal = 0, food = rice.copy(servingUnit = "ml"), servings = 1.0)).servingAmount,
+        )
+    }
 }

@@ -42,6 +42,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.fischman.nomlog.ui.AboutScreen
 import org.fischman.nomlog.ui.CustomFoodsScreen
+import org.fischman.nomlog.ui.CustomRecipesScreen
 import org.fischman.nomlog.ui.DayNutrientsScreen
 import org.fischman.nomlog.ui.DebugSyncScreen
 import org.fischman.nomlog.ui.DiaryScreen
@@ -49,6 +50,8 @@ import org.fischman.nomlog.ui.ExerciseScreen
 import org.fischman.nomlog.ui.FoodEditScreen
 import org.fischman.nomlog.ui.MultipliersScreen
 import org.fischman.nomlog.ui.QuantityScreen
+import org.fischman.nomlog.ui.RecipeDraft
+import org.fischman.nomlog.ui.RecipeScreen
 import org.fischman.nomlog.ui.SavedMealsScreen
 import org.fischman.nomlog.ui.SearchScreen
 import org.fischman.nomlog.ui.SettingsScreen
@@ -61,20 +64,36 @@ sealed interface Screen {
     data object Settings : Screen
     data object About : Screen
     data object CustomFoods : Screen
+    data object CustomRecipes : Screen
     data object SavedMeals : Screen
     data object Multipliers : Screen
     data object DebugSync : Screen
 
     /** Every nutrient's total for the diary's day. */
     data object DayNutrients : Screen
-    data class Search(val date: LocalDate, val meal: Int) : Screen
+
+    /** Picks a food for a meal, or, with [recipe], an ingredient for that recipe. */
+    data class Search(val date: LocalDate, val meal: Int, val recipe: RecipeDraft? = null) : Screen
 
     /** A new food opened from a meal's search ([date], [meal]) is also logged there when saved. */
     data class FoodEdit(val food: Food?, val barcode: Long? = null, val date: LocalDate? = null, val meal: Int? = null) : Screen
 
-    /** Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. */
-    data class Quantity(val food: Food, val servings: Double, val unit: Int, val entryId: Long?, val date: LocalDate, val meal: Int) :
-        Screen
+    /**
+     * Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. With [recipe],
+     * for a new ingredient of it instead, or for its ingredient number [item].
+     */
+    data class Quantity(
+        val food: Food,
+        val servings: Double,
+        val unit: Int,
+        val entryId: Long?,
+        val date: LocalDate,
+        val meal: Int,
+        val recipe: RecipeDraft? = null,
+        val item: Int? = null,
+    ) : Screen
+
+    data class RecipeEdit(val draft: RecipeDraft) : Screen
     data class ExerciseEdit(val exercise: Exercise) : Screen
 }
 
@@ -204,13 +223,15 @@ private fun Screens(app: App, nav: Nav) {
         Screen.Settings -> SettingsScreen(app, nav)
         Screen.About -> AboutScreen(nav)
         Screen.CustomFoods -> CustomFoodsScreen(app, nav)
+        Screen.CustomRecipes -> CustomRecipesScreen(app, nav)
         Screen.SavedMeals -> SavedMealsScreen(app, nav)
         Screen.Multipliers -> MultipliersScreen(app, nav)
         Screen.DebugSync -> DebugSyncScreen(app, nav)
         Screen.DayNutrients -> DayNutrientsScreen(app, nav)
-        is Screen.Search -> SearchScreen(app, nav, s.date, s.meal)
+        is Screen.Search -> SearchScreen(app, nav, s.date, s.meal, s.recipe)
         is Screen.FoodEdit -> FoodEditScreen(app, nav, s)
         is Screen.Quantity -> QuantityScreen(app, nav, s)
         is Screen.ExerciseEdit -> ExerciseScreen(app, nav, s.exercise)
+        is Screen.RecipeEdit -> RecipeScreen(app, nav, s.draft)
     }
 }

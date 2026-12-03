@@ -59,15 +59,19 @@ import java.time.LocalDate
  * the amount of its latest diary entry, which is also what picking it starts from; typing
  * filters those and adds food-database matches below them. A search of only digits, 8 to 14 of them, is a barcode:
  * the food it belongs to takes the place of the database matches.
+ *
+ * With [recipe], it picks an ingredient for that recipe instead: no saved meals, and not the recipe itself or a
+ * recipe that contains it.
  */
 @Composable
-fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
+fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int, recipe: RecipeDraft? = null) {
     val db = app.userDb
     val version = app.dataVersion.intValue
     var query by remember { mutableStateOf("") }
     var dbFoods by remember { mutableStateOf<List<Food>>(emptyList()) }
-    val recents = remember(query, version) { db.recentFoods(query, 30) }
-    val meals = remember(query, version) { db.savedMeals(query) }
+    val excluded = remember(version) { recipe?.recipe?.food?.id?.let { db.recipesContaining(it) + it } ?: emptySet() }
+    val recents = remember(query, version) { db.recentFoods(query, 30).filter { it.id !in excluded } }
+    val meals = remember(query, version) { if (recipe != null) emptyList() else db.savedMeals(query) }
     val focus = remember { FocusRequester() }
     // A food logged before starts from the amount, and the unit, of its latest entry; any other from one serving.
     val last = remember(version) { db.lastAmounts() }
@@ -92,8 +96,12 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
 
     /** Logs the food in the amount its row shows. */
     fun quickAdd(f: Food) = amount(f).let { (servings, unit) ->
-        db.addEntry(date, meal, f, servings, unit)
-        app.changed()
+        if (recipe != null) {
+            recipe.items += Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
+        } else {
+            db.addEntry(date, meal, f, servings, unit)
+            app.changed()
+        }
         say("Added ${f.name}")
     }
 
@@ -104,7 +112,12 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
         app.changed()
         say("Added ${GENERIC.name}, ${fmt0(kcal)} kcal")
     }
-    fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal)) }
+    fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal, recipe)) }
+
+    // A food created from here is logged to the meal, but not added to a recipe: it is then in the list to pick.
+    fun createFood(barcode: Long?) = nav.push(
+        if (recipe != null) Screen.FoodEdit(null, barcode) else Screen.FoodEdit(null, barcode, date, meal),
+    )
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
     var missingBarcode by remember { mutableStateOf<Long?>(null) }
@@ -147,7 +160,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
             confirmButton = {
                 TextButton(onClick = {
                     missingBarcode = null
-                    nav.push(Screen.FoodEdit(null, b, date, meal))
+                    createFood(b)
                 }) { Text("Create food") }
             },
             dismissButton = {
@@ -185,7 +198,18 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
     }
 
     Scaffold(
-        topBar = { TopBar("Add to ${MEALS[meal]}, ${dayLabel(date)}", onBack = { nav.pop() }) },
+        topBar = {
+            TopBar(
+                if (recipe !=
+                    null
+                ) {
+                    "Add to ${recipe.label}"
+                } else {
+                    "Add to ${MEALS[meal]}, ${dayLabel(date)}"
+                },
+                onBack = { nav.pop() },
+            )
+        },
         snackbarHost = { SnackbarHost(snack, Modifier.imePadding()) },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
@@ -208,16 +232,16 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                 OutlinedButton(onClick = { scan() }, contentPadding = tight) {
                     Icon(AppIcons.Barcode, contentDescription = "Scan barcode")
                 }
-                OutlinedButton(onClick = {
-                    nav.push(Screen.FoodEdit(null, date = date, meal = meal))
-                }, Modifier.weight(1f), contentPadding = tight) {
-                    Text("New Food", maxLines = 1)
-                }
-                OutlinedButton(onClick = {
-                    quickCalOpen = true
-                }, Modifier.weight(1f), contentPadding = tight) { Text("Quick Cal", maxLines = 1) }
-                OutlinedButton(onClick = { copyingFrom = true }, Modifier.weight(1f), contentPadding = tight) {
-                    Text("Copy from…", maxLines = 1)
+                if (recipe == null) {
+                    OutlinedButton(onClick = { createFood(null) }, Modifier.weight(1f), contentPadding = tight) {
+                        Text("New Food", maxLines = 1)
+                    }
+                    OutlinedButton(onClick = {
+                        quickCalOpen = true
+                    }, Modifier.weight(1f), contentPadding = tight) { Text("Quick Cal", maxLines = 1) }
+                    OutlinedButton(onClick = { copyingFrom = true }, Modifier.weight(1f), contentPadding = tight) {
+                        Text("Copy from…", maxLines = 1)
+                    }
                 }
             }
             val known = recents.map { it.key }.toSet()
@@ -265,7 +289,7 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int) {
                                     "No food with barcode ${typed.first()}." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                TextButton(onClick = { nav.push(Screen.FoodEdit(null, typed.first(), date, meal)) }) {
+                                TextButton(onClick = { createFood(typed.first()) }) {
                                     Text("Create food")
                                 }
                             }
