@@ -27,14 +27,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import kotlinx.coroutines.launch
 import org.fischman.nomlog.App
@@ -43,11 +46,16 @@ import org.fischman.nomlog.Goal
 import org.fischman.nomlog.Multiplier
 import org.fischman.nomlog.Nav
 import org.fischman.nomlog.R
+import org.fischman.nomlog.STEPS_FREE
+import org.fischman.nomlog.STEPS_RATE
+import org.fischman.nomlog.STEPS_SOURCE
 import org.fischman.nomlog.Screen
 import org.fischman.nomlog.Undo
 import org.fischman.nomlog.UserDb
 import org.fischman.nomlog.fmt
 import org.fischman.nomlog.fmt0
+import org.fischman.nomlog.stepsKcal
+import org.fischman.nomlog.stepsKcalPerThousand
 import org.fischman.nomlog.toNumber
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -137,6 +145,11 @@ fun SettingsScreen(app: App, nav: Nav) {
                 }) { Text("Grant access") }
                 OutlinedButton(onClick = { app.scope.launch { app.health.sync() } }) { Text("Sync now") }
             }
+            ListRow(
+                "Steps",
+                app.userDb.setting(STEPS_RATE)?.let { "$it kcal per 1000 steps" } ?: "Not counted",
+                "›",
+            ) { nav.push(Screen.Steps) }
             ListRow("Exercise multipliers", "Scale burned calories by activity name, source or type", "›") { nav.push(Screen.Multipliers) }
             HorizontalDivider()
 
@@ -447,6 +460,101 @@ fun AboutScreen(nav: Nav) {
                 "Icons (all but the camera): Material Design icons by Google (github.com/google/material-design-icons), " +
                     "under the Apache License 2.0 (apache.org/licenses/LICENSE-2.0).",
             )
+        }
+    }
+}
+
+/**
+ * Counting steps as exercise (see HealthSync.syncSteps). Only the calorie rate is kept: the weight and step length
+ * that can work it out are not.
+ */
+@Composable
+fun StepsScreen(app: App, nav: Nav) {
+    val db = app.userDb
+    var rate by remember { mutableStateOf(db.setting(STEPS_RATE) ?: "") }
+    var free by remember { mutableStateOf(db.setting(STEPS_FREE) ?: "") }
+    var granted by remember { mutableStateOf<Boolean?>(null) }
+    val grant = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
+        granted = app.health.stepsPermission in it
+    }
+    LaunchedEffect(Unit) {
+        granted = app.health.available() &&
+            try {
+                app.health.stepsPermission in HealthConnectClient.getOrCreate(app).permissionController.getGrantedPermissions()
+            } catch (e: Exception) {
+                false
+            }
+    }
+    var weight by remember { mutableStateOf("") }
+    var pounds by remember { mutableStateOf(false) }
+    var step by remember { mutableStateOf("") }
+    var inches by remember { mutableStateOf(false) }
+    val r = if (rate.isBlank()) 0.0 else rate.toNumber()
+    val f = if (free.isBlank()) 0.0 else free.toNumber()
+    val small = MaterialTheme.typography.bodySmall
+    val pad = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+    Scaffold(topBar = { TopBar("Steps", onBack = { nav.pop() }) }) { p ->
+        Column(Modifier.fillMaxSize().padding(p).imePadding().verticalScroll(rememberScrollState())) {
+            Text(
+                "Steps from Health Connect make one exercise entry a day, \"Steps\". Steps taken during an exercise session " +
+                    "that sync brings in are left out: the session's calories count instead. Of steps that several apps " +
+                    "recorded, Health Connect counts those of the app first in its priority list for steps.",
+                pad,
+                style = small,
+            )
+            if (granted == false) {
+                Text("Health Connect access to steps: not granted.", pad, color = MaterialTheme.colorScheme.error)
+                OutlinedButton(enabled = app.health.available(), onClick = { grant.launch(app.health.permissions) }, modifier = pad) {
+                    Text("Grant access")
+                }
+            }
+            NumberField("Calories per 1000 steps", rate, { rate = it }, pad.fillMaxWidth(), clearable = true)
+            NumberField("Steps a day not counted", free, { free = it }, pad.fillMaxWidth(), clearable = true)
+            Text(
+                "For example the steps your calorie goal already allows for. Empty calories: steps are not counted.",
+                pad,
+                style = small,
+            )
+            Button(enabled = r != null && r >= 0 && f != null && f >= 0, modifier = pad, onClick = {
+                db.setSetting(STEPS_RATE, r!!.takeIf { it > 0 }?.let { fmt(it) })
+                db.setSetting(STEPS_FREE, f!!.takeIf { it > 0 }?.let { fmt0(it) })
+                // Entries the user has not changed follow the new rate.
+                if (r > 0) {
+                    for (e in db.syncedExercises().filter { it.source == STEPS_SOURCE && !it.edited && !it.deleted }) {
+                        db.saveExercise(e.copy(kcal = stepsKcal(e.steps, r, f.toLong())))
+                    }
+                }
+                app.changed()
+                app.scope.launch { app.health.sync() }
+                nav.pop()
+            }) { Text("Save") }
+            HorizontalDivider()
+            SectionTitle("Work out calories per 1000 steps")
+            Text(
+                "From your weight and step length, at about 0.5 kcal per kg per km walked: the ACSM walking equation's " +
+                    "cost above resting. Neither is kept. Step length: a walk's distance divided by its steps.",
+                pad,
+                style = small,
+            )
+            Row(pad, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Weight", weight, { weight = it }, Modifier.weight(1f))
+                FilterChip(selected = !pounds, onClick = { pounds = false }, label = { Text("kg") })
+                FilterChip(selected = pounds, onClick = { pounds = true }, label = { Text("lb") })
+            }
+            Row(pad, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Step length", step, { step = it }, Modifier.weight(1f))
+                FilterChip(selected = !inches, onClick = { inches = false }, label = { Text("cm") })
+                FilterChip(selected = inches, onClick = { inches = true }, label = { Text("in") })
+            }
+            val kg = weight.toNumber()?.let { if (pounds) it * 0.45359237 else it }
+            val m = step.toNumber()?.let { if (inches) it * 0.0254 else it / 100 }
+            if (kg != null && m != null && kg > 0 && m > 0) {
+                val worked = fmt(stepsKcalPerThousand(kg, m))
+                Row(pad, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("$worked kcal per 1000 steps")
+                    OutlinedButton(onClick = { rate = worked }) { Text("Use") }
+                }
+            }
         }
     }
 }

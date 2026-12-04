@@ -4,6 +4,7 @@ import android.util.Log
 import android.view.KeyEvent
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -654,18 +655,19 @@ class NomLogUiTest {
     }
 
     /** A running session of half an hour, written to Health Connect as a fitness app would, and NomLog showing it. */
-    private inner class SyncedRun(kcal: Double) {
-        private val end = Instant.now().minus(Duration.ofMinutes(5))
-        private val start = end.minus(Duration.ofMinutes(30))
+    private inner class SyncedRun(kcal: Double, beforeStart: SyncedRun.() -> Unit = {}) {
+        val end: Instant = Instant.now().minus(Duration.ofMinutes(5))
+        val start: Instant = end.minus(Duration.ofMinutes(30))
         val date: LocalDate = start.atZone(ZoneId.systemDefault()).toLocalDate()
         private val id: String
 
         init {
-            for (p in listOf("READ_EXERCISE", "READ_ACTIVE_CALORIES_BURNED", "READ_TOTAL_CALORIES_BURNED")) {
+            for (p in listOf("READ_EXERCISE", "READ_ACTIVE_CALORIES_BURNED", "READ_TOTAL_CALORIES_BURNED", "READ_STEPS")) {
                 shell("pm grant $APP android.permission.health.$p")
             }
             deleteOwnHealthRecords() // what an earlier, failed run may have left
             id = writeSession("Uitest run", start, end, kcal)
+            beforeStart()
             // The first sync is the one the app does when it opens.
             start()
             // Just after midnight the session belongs to yesterday's diary.
@@ -736,6 +738,39 @@ class NomLogUiTest {
         press(android.view.KeyEvent.KEYCODE_BACK)
         run.diary()
         waitFor(By.text("161"))
+    }
+
+    /**
+     * Steps from Health Connect make a daily "Steps" entry at the rate set in Settings, which can be worked out there
+     * from weight and step length. Steps taken during a synced session, and the steps a day does not count, are left
+     * out. A new rate applies to the entry at once.
+     */
+    @Test
+    fun countsStepsOutsideSessions() {
+        SyncedRun(300.0) {
+            writeSteps(start, end, 3000) // during the run: its own calories count
+            writeSteps(end, end.plus(Duration.ofMinutes(4)), 4000)
+        }
+        toSettings()
+        tapTo(By.text("Steps"), By.text("Calories per 1000 steps"), scroll = true)
+        field(2).text = "70"
+        field(3).text = "75"
+        click(By.text("Use")) // 0.5 kcal/kg/km × 70 kg × 0.75 m = 26.25
+        waitUntil("rate taken") { field(0).text == "26.3" }
+        field(1).text = "1000"
+        click(By.text("Save"))
+        waitFor(By.text("26.3 kcal per 1000 steps"))
+        click(By.text("←"))
+        scrollTo(By.text("4,000 steps"))
+        waitFor(By.text("79")) // (4000 − 1000) × 26.3 / 1000
+
+        toSettings()
+        tapTo(By.text("Steps"), By.text("Calories per 1000 steps"), scroll = true)
+        field(1).text = ""
+        click(By.text("Save"))
+        click(By.text("←"))
+        scrollTo(By.text("4,000 steps"))
+        waitFor(By.text("105")) // 4000 × 26.3 / 1000
     }
 
     /**
@@ -1211,11 +1246,17 @@ class NomLogUiTest {
         }
     }
 
+    private fun writeSteps(start: Instant, end: Instant, count: Long) = runBlocking {
+        val zone = ZoneId.systemDefault().rules.getOffset(start)
+        health.insertRecords(listOf(StepsRecord(start, zone, end, zone, count, Metadata.manualEntry())))
+    }
+
     private fun deleteOwnHealthRecords() = timed("deleteOwnHealthRecords") { deleteOwnHealthRecords0() }
     private fun deleteOwnHealthRecords0() = runBlocking {
         val recent = TimeRangeFilter.after(Instant.now().minus(Duration.ofDays(3)))
         health.deleteRecords(ExerciseSessionRecord::class, recent)
         health.deleteRecords(TotalCaloriesBurnedRecord::class, recent)
+        health.deleteRecords(StepsRecord::class, recent)
     }
 
     companion object {
@@ -1287,7 +1328,13 @@ class NomLogUiTest {
         @JvmStatic
         fun prepareDevice() {
             val pkg = InstrumentationRegistry.getInstrumentation().context.packageName
-            for (p in listOf("WRITE_EXERCISE", "WRITE_TOTAL_CALORIES_BURNED")) shell("pm grant $pkg android.permission.health.$p")
+            for (p in listOf(
+                "WRITE_EXERCISE",
+                "WRITE_TOTAL_CALORIES_BURNED",
+                "WRITE_STEPS",
+            )) {
+                shell("pm grant $pkg android.permission.health.$p")
+            }
             // The soft keyboard would cover the lower half of the screen; text is set without it.
             imes = shell("ime list -s").lines().filter { it.isNotBlank() }
             for (i in imes) shell("ime disable $i")

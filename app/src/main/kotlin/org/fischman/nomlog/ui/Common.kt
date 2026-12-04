@@ -393,3 +393,6 @@ fun TextPromptDialog(title: String, label: String, initial: String, onDismiss: (
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** A number of steps, with the locale's thousands separators. */
+fun stepsText(n: Long) = String.format(java.util.Locale.getDefault(), "%,d steps", n)

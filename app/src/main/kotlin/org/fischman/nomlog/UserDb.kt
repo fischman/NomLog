@@ -9,16 +9,17 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 6) {
+class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 7) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
         for (sql in SCHEMA) db.execSQL(sql)
     }
 
-    // No install has a database older than version 5. Version 6 added recipes.
+    // No install has a database older than version 5. Version 6 added recipes, 7 the steps of an exercise.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 6) for (sql in RECIPE_SCHEMA) db.execSQL(sql)
+        if (oldVersion < 7) for (sql in STEPS_SCHEMA) db.execSQL(sql)
     }
 
     // ---- settings
@@ -424,7 +425,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         minutes = c.getDouble(4), kcal = c.getDouble(5), source = c.getString(6), type = c.getString(7),
         hcId = if (c.isNull(8)) null else c.getString(8), startMs = c.getLong(9), endMs = c.getLong(10),
         edited = c.getInt(11) != 0, deleted = c.getInt(12) != 0, pending = if (c.isNull(13)) null else c.getString(13),
-        dupOk = c.getInt(14) != 0,
+        dupOk = c.getInt(14) != 0, steps = c.getLong(15),
     )
 
     private fun values(e: Exercise) = ContentValues().apply {
@@ -442,6 +443,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         put("deleted", if (e.deleted) 1 else 0)
         put("pending", e.pending)
         put("dup_ok", if (e.dupOk) 1 else 0)
+        put("steps", e.steps)
     }
 
     private fun exercises(where: String, args: Array<String>): List<Exercise> =
@@ -536,7 +538,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         const val FOOD_COLS = "f.id, f.name, f.brand, f.serving_desc, f.serving_amount, f.serving_unit, f.kcal, f.carb, " +
             "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol, f.more"
         const val EXERCISE_COLS = "id, date, category, name, minutes, kcal, source, type, hc_id, start_ms, end_ms, edited, " +
-            "deleted, pending, dup_ok"
+            "deleted, pending, dup_ok, steps"
 
         /** Tables in dependency order, as exported and imported. */
         val TABLES = listOf(
@@ -553,6 +555,8 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
                 "food_id INTEGER NOT NULL REFERENCES food(id), servings REAL NOT NULL, in_units INTEGER NOT NULL DEFAULT 0)",
             "CREATE INDEX recipe_item_food ON recipe_item(food_id)",
         )
+
+        val STEPS_SCHEMA = listOf("ALTER TABLE exercise ADD COLUMN steps INTEGER NOT NULL DEFAULT 0")
 
         val SCHEMA = listOf(
             "CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -589,6 +593,6 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             "CREATE INDEX exercise_hc ON exercise(hc_id)",
             // kind: 'name', 'source' or 'type'.
             "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
-        ) + RECIPE_SCHEMA
+        ) + RECIPE_SCHEMA + STEPS_SCHEMA
     }
 }

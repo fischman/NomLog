@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 
 class ModelTest {
@@ -228,5 +229,26 @@ class ModelTest {
         assertNull(
             recipeFood(base, 4.0, items + Entry(date = day, meal = 0, food = rice.copy(servingUnit = "ml"), servings = 1.0)).servingAmount,
         )
+    }
+
+    @Test
+    fun stepsCalories() {
+        assertEquals(26.25, stepsKcalPerThousand(70.0, 0.75), 1e-9)
+        assertEquals(150.0, stepsKcal(8000, 30.0, 3000), 1e-9)
+        assertEquals(0.0, stepsKcal(2000, 30.0, 3000), 1e-9)
+    }
+
+    @Test
+    fun gapsLeaveOutBusyTimes() {
+        fun t(h: Long) = Instant.ofEpochSecond(h * 3600)
+        assertEquals(listOf(t(0) to t(24)), gaps(t(0), t(24), emptyList()))
+        // Out of order, overlapping, and running past the end.
+        assertEquals(
+            listOf(t(0) to t(8), t(11) to t(20)),
+            gaps(t(0), t(24), listOf(t(9) to t(10), t(20) to t(30), t(8) to t(11))),
+        )
+        // Starting before the start.
+        assertEquals(listOf(t(2) to t(24)), gaps(t(0), t(24), listOf(t(-5) to t(2))))
+        assertEquals(emptyList<Pair<Instant, Instant>>(), gaps(t(0), t(24), listOf(t(-1) to t(25))))
     }
 }

@@ -59,6 +59,17 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   foods. Picking one, or typing its name, starts from its last minutes and calories. Calories follow edits of
   minutes at the activity's calories per minute; editing calories changes that rate, which later entries of the
   name start from.
+- X19. Optionally, steps from Health Connect count as exercise: one cardio entry a day, "Steps", showing the day's
+  steps. Its calories are the steps above a number per day the user sets (default 0) at a rate per 1000 steps the
+  user sets; without a rate, steps are not counted. Sync updates the entries of the days since the previous sync
+  (a forced sync: of its hours), as other synced entries (X9, X13, X16).
+- X20. Steps taken during any exercise session in Health Connect are left out, so a session's own calories are not
+  counted twice. Of steps recorded by several apps, Health Connect's total counts the app first in its priority list;
+  if that total is 0, the app with the most steps counts. Manual entries (X3) have no times, so their steps are not
+  left out.
+- X21. The rate can be worked out in Settings from weight and step length at 0.5 kcal per kg per km (the ACSM
+  walking equation's level-ground cost above resting). Only the rate is stored, not the weight or step length.
+  Changing the rate or the steps not counted recalculates every steps entry the user has not edited.
 - X8. Each exercise category offers "copy from yesterday" and "copy to", as D5 and D6.
 
 ### Goals (G)

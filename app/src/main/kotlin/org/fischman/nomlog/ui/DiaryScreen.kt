@@ -36,6 +36,7 @@ import org.fischman.nomlog.Exercise
 import org.fischman.nomlog.MEALS
 import org.fischman.nomlog.Nav
 import org.fischman.nomlog.Nutrients
+import org.fischman.nomlog.STEPS_SOURCE
 import org.fischman.nomlog.Screen
 import org.fischman.nomlog.WEIGHTS
 import org.fischman.nomlog.fmt
@@ -230,7 +231,13 @@ fun DiaryScreen(app: App, nav: Nav) {
                             e.name,
                             listOfNotNull(
                                 if (e.minutes > 0) "${fmt0(e.minutes)} min" else null,
-                                if (e.source != "manual") e.source else null,
+                                if (e.source == STEPS_SOURCE) {
+                                    stepsText(e.steps)
+                                } else if (e.source != "manual") {
+                                    e.source
+                                } else {
+                                    null
+                                },
                                 if (f != 1.0) "${fmt0(e.kcal)} kcal × ${fmt(f)}" else null,
                             ).joinToString(" · "),
                             fmt0(e.kcal * f),

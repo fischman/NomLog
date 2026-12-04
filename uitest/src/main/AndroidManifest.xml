@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- The tests write exercise sessions to Health Connect, as a fitness app would, for NomLog to sync. -->
+    <!-- The tests write exercise sessions and steps to Health Connect, as a fitness app would, for NomLog to sync. -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.WRITE_STEPS" />
 
     <queries>
         <package android:name="org.fischman.nomlog.local" />

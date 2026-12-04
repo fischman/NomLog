@@ -1,6 +1,7 @@
 package org.fischman.nomlog
 
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -246,7 +247,34 @@ data class Exercise(
     val pending: String? = null,
     /** The user confirmed this entry is not a duplicate. */
     val dupOk: Boolean = false,
+    /** For the daily steps entry ([STEPS_SOURCE]): the steps it counts. */
+    val steps: Long = 0,
 )
+
+/** The source of the one entry per day made from Health Connect's steps (see HealthSync.syncSteps). */
+const val STEPS_SOURCE = "steps"
+
+/** Burned calories for a day's [steps]: those above [free] at [perThousand] kcal per 1000 steps. */
+fun stepsKcal(steps: Long, perThousand: Double, free: Long): Double = maxOf(0L, steps - free) * perThousand / 1000
+
+/**
+ * Walking's energy cost above resting, about 0.5 kcal per kg per km: the horizontal term of the ACSM walking equation
+ * (0.1 mL O2 per kg per m) at about 5 kcal per litre of O2. Returns kcal per 1000 steps.
+ */
+fun stepsKcalPerThousand(weightKg: Double, stepM: Double): Double = 0.5 * weightKg * stepM
+
+/** The parts of [from]..[to] that none of [busy] covers, in order. */
+fun gaps(from: Instant, to: Instant, busy: List<Pair<Instant, Instant>>): List<Pair<Instant, Instant>> {
+    val out = mutableListOf<Pair<Instant, Instant>>()
+    var at = from
+    for ((s, e) in busy.sortedBy { it.first }) {
+        if (s > at) out += at to minOf(s, to)
+        if (e > at) at = e
+        if (at >= to) break
+    }
+    if (at < to) out += at to to
+    return out.filter { it.first < it.second }
+}
 
 data class Multiplier(val kind: String, val key: String, val factor: Double)
 

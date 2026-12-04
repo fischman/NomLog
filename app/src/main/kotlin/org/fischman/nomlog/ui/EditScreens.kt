@@ -36,6 +36,7 @@ import org.fischman.nomlog.Exercise
 import org.fischman.nomlog.IN_SERVINGS
 import org.fischman.nomlog.MEALS
 import org.fischman.nomlog.Nav
+import org.fischman.nomlog.STEPS_SOURCE
 import org.fischman.nomlog.Screen
 import org.fischman.nomlog.fmt
 import org.fischman.nomlog.fmt0
@@ -234,7 +235,11 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
             }
             val f = multiplierFor(e, rules)
             if (f != 1.0) Text("Counted × ${fmt(f)} (Settings → Exercise multipliers)", style = MaterialTheme.typography.bodySmall)
-            if (e.hcId != null) Text("From Health Connect: ${e.source}, ${e.type}", style = MaterialTheme.typography.bodySmall)
+            if (e.source == STEPS_SOURCE) {
+                Text("From Health Connect: ${stepsText(e.steps)} outside exercise sessions", style = MaterialTheme.typography.bodySmall)
+            } else if (e.hcId != null) {
+                Text("From Health Connect: ${e.source}, ${e.type}", style = MaterialTheme.typography.bodySmall)
+            }
             if (pending != null) {
                 Text(
                     "Health Connect now reports: ${pending[0]}, ${fmt0(pending[1].toDouble())} min, ${fmt0(pending[2].toDouble())} kcal",

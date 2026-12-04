@@ -55,6 +55,7 @@ import org.fischman.nomlog.ui.RecipeScreen
 import org.fischman.nomlog.ui.SavedMealsScreen
 import org.fischman.nomlog.ui.SearchScreen
 import org.fischman.nomlog.ui.SettingsScreen
+import org.fischman.nomlog.ui.StepsScreen
 import org.fischman.nomlog.ui.WeekScreen
 import java.time.LocalDate
 
@@ -67,6 +68,7 @@ sealed interface Screen {
     data object CustomRecipes : Screen
     data object SavedMeals : Screen
     data object Multipliers : Screen
+    data object Steps : Screen
     data object DebugSync : Screen
 
     /** Every nutrient's total for the diary's day. */
@@ -226,6 +228,7 @@ private fun Screens(app: App, nav: Nav) {
         Screen.CustomRecipes -> CustomRecipesScreen(app, nav)
         Screen.SavedMeals -> SavedMealsScreen(app, nav)
         Screen.Multipliers -> MultipliersScreen(app, nav)
+        Screen.Steps -> StepsScreen(app, nav)
         Screen.DebugSync -> DebugSyncScreen(app, nav)
         Screen.DayNutrients -> DayNutrientsScreen(app, nav)
         is Screen.Search -> SearchScreen(app, nav, s.date, s.meal, s.recipe)

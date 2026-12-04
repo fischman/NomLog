@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date:** 2026-12-01
+**Effective date:** 2026-12-04
 
 NomLog is free and open-source software. The developer does not collect, receive, sell, or share any of your data:
 the app has no account, no server, no analytics, and no advertising, and it does not have Android's permission to
@@ -20,8 +20,9 @@ barcodes happen on the device.
 
 ## Health Connect
 
-With your permission, NomLog reads these from Health Connect: exercise sessions, active calories burned, total calories burned.
-It uses them only to show workouts recorded by other apps, and the calories they burned, in your NomLog diary. The
+With your permission, NomLog reads these from Health Connect: exercise sessions, active calories burned, total calories burned, steps.
+It uses them only to show workouts recorded by other apps, the calories they burned, and, if you set a calorie rate
+for steps, your daily steps in your NomLog diary. The
 data is stored with the rest of your diary. NomLog does not send it anywhere, use it for advertising,
 or share it with anyone. It leaves the device only in the copies you control, described under "Copies of Your Data"
 below. NomLog does not write to Health Connect.
@@ -73,6 +74,7 @@ NomLog requests only these permissions:
 - `android.permission.health.READ_EXERCISE`
 - `android.permission.health.READ_ACTIVE_CALORIES_BURNED`
 - `android.permission.health.READ_TOTAL_CALORIES_BURNED`
+- `android.permission.health.READ_STEPS`
 
 They are the Health Connect permissions described above. NomLog has no other permissions.
 

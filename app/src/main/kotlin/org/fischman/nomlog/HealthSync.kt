@@ -6,7 +6,9 @@ import androidx.health.connect.client.changes.UpsertionChange
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -14,9 +16,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToLong
 
 /**
  * Copies exercise sessions from Health Connect into the diary. After the first sync (which reads one day back)
@@ -25,14 +29,19 @@ import java.time.format.DateTimeFormatter
  *
  * An entry, once in the diary, stays until the user deletes it: a session deleted in Health Connect keeps its entry.
  *
- * Every sync that saw a session, a deletion or an error is written to [App.syncLog].
+ * With a calorie rate for steps set (see [STEPS_RATE]), each sync also makes or updates one entry per day for the steps
+ * taken outside exercise sessions (see [syncSteps]).
+ *
+ * Every sync that saw a session, a deletion, a change to a steps entry or an error is written to [App.syncLog].
  */
 class HealthSync(private val app: App) {
     val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+    val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
     val permissions = setOf(
         exercisePermission,
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
+        stepsPermission,
     )
     private val mutex = Mutex()
 
@@ -47,7 +56,8 @@ class HealthSync(private val app: App) {
                 return@withLock
             }
             val client = HealthConnectClient.getOrCreate(app)
-            if (exercisePermission !in client.permissionController.getGrantedPermissions()) {
+            val granted = client.permissionController.getGrantedPermissions()
+            if (exercisePermission !in granted) {
                 app.syncState = "Exercise sync is off: grant Health Connect access in Settings"
                 return@withLock
             }
@@ -120,6 +130,10 @@ class HealthSync(private val app: App) {
                     if (!r.hasMore) break
                 }
             }
+            if (stepsPermission in granted) {
+                val from = if (hours != null) now.minus(Duration.ofHours(hours.toLong())) else last ?: now.minus(Duration.ofDays(1))
+                changes += syncSteps(client, from.atZone(ZoneId.systemDefault()).toLocalDate(), now, hours != null, notes)
+            }
             // A forced sync leaves the point that ordinary syncs continue from alone.
             if (hours == null) {
                 db.setSetting("hc_token", token)
@@ -181,6 +195,10 @@ class HealthSync(private val app: App) {
         out += "Last result" to app.syncState.ifEmpty { "no sync yet since the app started" }
         out += "Last successful sync" to (db.setting("hc_last_sync")?.toLongOrNull()?.let { local(Instant.ofEpochMilli(it)) } ?: "never")
         out += "Changes token" to if (db.setting("hc_token") == null) "none" else "held"
+        out += "Steps" to (
+            db.setting(STEPS_RATE)?.let { "$it kcal per 1000 steps, the first ${db.setting(STEPS_FREE) ?: "0"} of a day not counted" }
+                ?: "not counted (no calorie rate set)"
+            )
         val synced = db.syncedExercises()
         out +=
             "Synced entries" to "${synced.count { !it.deleted }} in the diary (${synced.count { it.edited && !it.deleted }} edited here, " +
@@ -200,11 +218,7 @@ class HealthSync(private val app: App) {
         val origin = setOf(s.metadata.dataOrigin)
 
         // The part of a record's energy that falls inside the session.
-        fun inSession(kcal: Double, start: Instant, end: Instant): Double {
-            val whole = Duration.between(start, end).toMillis()
-            val overlap = Duration.between(maxOf(start, s.startTime), minOf(end, s.endTime)).toMillis()
-            return if (whole <= 0 || overlap <= 0) 0.0 else kcal * overlap / whole
-        }
+        fun inSession(kcal: Double, start: Instant, end: Instant) = share(kcal, start, end, s.startTime, s.endTime)
         // A failed read fails the sync, which then starts again from the same point next time: recording 0 kcal
         // instead would stick, since nothing about the session changes afterwards.
         val activeRecords = client.readRecords(ReadRecordsRequest(ActiveCaloriesBurnedRecord::class, range, origin)).records
@@ -220,6 +234,13 @@ class HealthSync(private val app: App) {
         return total
     }
 
+    /** The part of [amount], spread evenly over [start]..[end], that falls inside [from]..[to]. */
+    private fun share(amount: Double, start: Instant, end: Instant, from: Instant, to: Instant): Double {
+        val whole = Duration.between(start, end).toMillis()
+        val overlap = Duration.between(maxOf(start, from), minOf(end, to)).toMillis()
+        return if (whole <= 0 || overlap <= 0) 0.0 else amount * overlap / whole
+    }
+
     /** For the sync log: how much time records cover, and the first few of them. */
     private fun spans(records: List<Pair<Instant, Instant>>): String {
         if (records.isEmpty()) return ""
@@ -230,7 +251,6 @@ class HealthSync(private val app: App) {
 
     /** Stores a session. Returns whether the diary changed. */
     private suspend fun upsert(client: HealthConnectClient, s: ExerciseSessionRecord, notes: MutableList<String>): Boolean {
-        val db = app.userDb
         val zone = s.startZoneOffset ?: ZoneId.systemDefault().rules.getOffset(s.startTime)
         val type = typeName(s.exerciseType)
         notes +=
@@ -260,7 +280,16 @@ class HealthSync(private val app: App) {
             startMs = s.startTime.toEpochMilli(),
             endMs = s.endTime.toEpochMilli(),
         )
-        val old = db.exerciseByHcId(s.metadata.id)
+        return store(fresh, notes)
+    }
+
+    /**
+     * Saves [fresh], as read from Health Connect, over the entry with its [Exercise.hcId], unless the user deleted
+     * that entry or edited it: then a differing [fresh] is offered on the entry. Returns whether the diary changed.
+     */
+    private fun store(fresh: Exercise, notes: MutableList<String>): Boolean {
+        val db = app.userDb
+        val old = db.exerciseByHcId(fresh.hcId!!)
         fun result(what: String, changed: Boolean): Boolean {
             notes += "    -> $what"
             return changed
@@ -300,6 +329,95 @@ class HealthSync(private val app: App) {
         }
     }
 
+    /**
+     * Makes or updates the steps entry of each day from [from] to today (at most 31 days): the steps Health Connect
+     * counts outside every exercise session of the day, from any app, so that the steps of a run whose calories a
+     * session brings are not counted again. Of steps that several apps recorded, Health Connect's total keeps those of
+     * the app first in the user's priority list; if that total is 0, the app with the most steps counts. Returns how many entries changed. Writes its notes only
+     * when an entry changed or [always].
+     */
+    private suspend fun syncSteps(
+        client: HealthConnectClient,
+        from: LocalDate,
+        now: Instant,
+        always: Boolean,
+        notes: MutableList<String>,
+    ): Int {
+        val db = app.userDb
+        val rate = db.setting(STEPS_RATE)?.toDoubleOrNull()?.takeIf { it > 0 } ?: return 0
+        val free = db.setting(STEPS_FREE)?.toLongOrNull() ?: 0
+        val zone = ZoneId.systemDefault()
+        val today = now.atZone(zone).toLocalDate()
+        var changed = 0
+        var day = maxOf(from, today.minusDays(30))
+        while (day <= today) {
+            val start = day.atStartOfDay(zone).toInstant()
+            val end = minOf(day.plusDays(1).atStartOfDay(zone).toInstant(), now)
+            val sessions = mutableListOf<Pair<Instant, Instant>>()
+            var page: String? = null
+            do {
+                val r = client.readRecords(
+                    ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(start, end), pageToken = page),
+                )
+                sessions += r.records.map { it.startTime to it.endTime }
+                page = r.pageToken
+            } while (page != null)
+            val outside = gaps(start, end, sessions)
+            val aggregated = outside.sumOf { (a, b) ->
+                val r = client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(a, b)))
+                r[StepsRecord.COUNT_TOTAL] ?: 0L
+            }
+            // Health Connect's total leaves out apps missing from its priority list for steps. If that leaves nothing,
+            // the app with the most steps outside sessions counts.
+            val byApp = if (aggregated > 0) {
+                emptyMap()
+            } else {
+                val raw = mutableListOf<StepsRecord>()
+                page = null
+                do {
+                    val r = client.readRecords(
+                        ReadRecordsRequest(StepsRecord::class, TimeRangeFilter.between(start, end), pageToken = page),
+                    )
+                    raw += r.records
+                    page = r.pageToken
+                } while (page != null)
+                raw.groupBy { it.metadata.dataOrigin.packageName }.mapValues { (_, rs) ->
+                    rs.sumOf { r -> outside.sumOf { (a, b) -> share(r.count.toDouble(), r.startTime, r.endTime, a, b) } }.roundToLong()
+                }
+            }
+            val steps = if (aggregated > 0) aggregated else byApp.values.maxOrNull() ?: 0L
+            val id = "steps:$day"
+            val mine = mutableListOf(
+                "steps on $day: $steps outside ${sessions.size} sessions" +
+                    if (byApp.isEmpty()) {
+                        ""
+                    } else {
+                        " (none in Health Connect's total; by app: " +
+                            byApp.entries.joinToString { "${it.key} ${it.value}" } +
+                            ")"
+                    },
+            )
+            if (steps == 0L && db.exerciseByHcId(id) == null) {
+                if (always) notes += mine
+            } else {
+                val fresh = Exercise(
+                    date = day,
+                    name = "Steps",
+                    kcal = stepsKcal(steps, rate, free),
+                    source = STEPS_SOURCE,
+                    type = "Steps",
+                    hcId = id,
+                    steps = steps,
+                )
+                val c = store(fresh, mine)
+                if (c) changed++
+                if (c || always) notes += mine
+            }
+            day = day.plusDays(1)
+        }
+        return changed
+    }
+
     private fun typeName(t: Int) = when (t) {
         ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Running"
         ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Treadmill running"
@@ -321,3 +439,7 @@ class HealthSync(private val app: App) {
         else -> "Exercise type $t"
     }
 }
+
+/** Settings: burned calories per 1000 steps (no setting: steps are not counted), and the steps a day does not count. */
+const val STEPS_RATE = "steps_kcal_per_1000"
+const val STEPS_FREE = "steps_free"

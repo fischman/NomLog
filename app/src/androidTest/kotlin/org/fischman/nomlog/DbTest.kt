@@ -254,11 +254,11 @@ class DbTest {
 
     /** A database from before recipes (version 5) gets their tables. */
     @Test
-    fun upgradeAddsRecipes() {
+    fun upgradeAddsRecipesAndSteps() {
         val name = "upgrade-test.db"
         app.deleteDatabase(name)
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name), null).use { old ->
-            for (sql in UserDb.SCHEMA - UserDb.RECIPE_SCHEMA.toSet()) old.execSQL(sql)
+            for (sql in UserDb.SCHEMA - (UserDb.RECIPE_SCHEMA + UserDb.STEPS_SCHEMA).toSet()) old.execSQL(sql)
             old.version = 5
         }
         val upgraded = UserDb(app, name)
@@ -269,6 +269,8 @@ class DbTest {
             listOf(Entry(date = day, meal = 0, food = oats, servings = 1.0)),
         )
         assertEquals(1, upgraded.recipeIds().size)
+        upgraded.saveExercise(Exercise(date = day, name = "Steps", kcal = 100.0, source = STEPS_SOURCE, hcId = "steps:$day", steps = 4000))
+        assertEquals(4000L, upgraded.exerciseByHcId("steps:$day")!!.steps)
         upgraded.close()
         app.deleteDatabase(name)
     }
