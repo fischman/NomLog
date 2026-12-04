@@ -24,6 +24,10 @@ What goes in:
 - Rows with no name (no ASCII letter), no energy, energy outside 0-1000 kcal/100 g, 0 kcal, or a serving of
   SERVING_MAX (10 kg or 10 l) or more are dropped. Energy fallback: kcal, then Atwater specific/general (USDA
   Foundation), then kJ / 4.184.
+- Nutrient values a food cannot hold are dropped (not given): more than 100 g of one nutrient per 100 g, more sodium
+  than pure salt has (NA_MAX), and so on (see UNIT_MAX).
+- Search order: foods with a serving first, then shorter name + brand; among foods of the same name, those giving
+  every nutrient, then those giving the main ones (MAIN), then those giving more (see RANK).
 - A serving of exactly 100 g/ml with no household text is cleared (the per-100 basis, not a serving).
 - Rows equal in name, brand, rounded kcal and serving collapse into one (preferring USDA Branded, then rows with a
   serving); every barcode of a collapsed row still resolves through the barcodes table.
@@ -119,6 +123,10 @@ ML_MAX = 120
 WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA,
         N_SAT, N_TRANS, N_MONO, N_POLY, N_CHOL, N_MONO_NLEA, N_POLY_NLEA} | {i for n in MORE for i, _ in n[6]}
 KCAL_MAX = 1000.0  # per 100 g; pure fat is ~900
+# Sodium per 100 g (or ml) cannot exceed pure salt's: 22.990 / 58.443 g of NaCl is sodium, 39,337 mg per 100 g.
+# Values above it are errors in the source, often mg entered as g (raw chicken breast at 45,000 mg instead of
+# about 50), and are dropped.
+NA_MAX = 39337
 
 WANT_INT = {str(i): i for i in WANT}  # food_nutrient.csv nutrient_id values, compared before parsing
 WANT_STR = set(WANT_INT)
@@ -219,9 +227,16 @@ def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na
     fat_kind = lambda v: in_range(v, 100, basis, ML_MAX)
     return dict(source=src, source_id=str(sid), barcode=barcode, name=name, brand=brand,
                 serving_qty=sq, serving_unit=su, serving_text=stext, kcal=kcal, carb=carb,
-                fat=fat, protein=prot, sodium_mg=na_mg, date=date,
+                fat=fat, protein=prot, sodium_mg=sodium(na_mg, basis), date=date,
                 sat=fat_kind(sat), trans=fat_kind(trans), poly=fat_kind(poly), mono=fat_kind(mono),
                 chol_mg=in_range(chol_mg, 5000, basis), more=more_array(more or {}, basis))
+
+
+def sodium(v, basis):
+    if v is not None and v > NA_MAX:
+        out_of_range['drop_sodium_above_salt'] += 1
+        return None
+    return in_range(v, UNIT_MAX['mg'], basis)
 
 
 MORE_INDEX = {n[0]: i for i, n in enumerate(MORE)}
@@ -271,6 +286,26 @@ def varint(v):
 PACK = [(FIELD.get(n[0]), MORE_INDEX.get(n[0]), n[3]) for n in NUTRIENTS]
 
 
+MAIN = ('kcal', 'protein', 'carb', 'fat', 'sodium')
+MAIN_INDEXES = [i for i, n in enumerate(NUTRIENTS) if n[0] in MAIN]
+
+
+def given(r):
+    """Per nutrient of NUTRIENTS, whether row r gives it (as pack() stores it)."""
+    out = []
+    for field, mi, _ in PACK:
+        v = r[field] if field else r['more'][mi]
+        out.append(not (v is None or v != v or v < 0))
+    return out
+
+
+def completeness(r):
+    """(tier, count) of row r's nutrients: tier 0 gives every nutrient of NUTRIENTS, 1 every one of MAIN, 2
+    otherwise; count is how many it gives."""
+    g = given(r)
+    return (0 if all(g) else 1 if all(g[i] for i in MAIN_INDEXES) else 2), sum(g)
+
+
 def pack(r):
     """A food's nutrients as the app database stores them: a varint whose bit i says nutrient i (its index in
     NUTRIENTS) is given, then for each given one, in that order, a varint of round(value * scale)."""
@@ -296,11 +331,12 @@ STAGED = ('source', 'source_id', 'barcode', 'date', 'kcal',
           'name', 'brand', 'lname', 'lbrand', 'rkcal', 'nlen',  # lower-case name and brand, round(kcal), len(name + brand)
           'sq', 'su',  # serving_qty and serving_unit
           'app_sq', 'app_su', 'app_st', 'nutrients', 'label',  # the app's foods columns and kcal_label
+          'ntier', 'ngiven',  # how complete the nutrients are (see completeness), for ranking
           'dq')  # bit i set: the row counts towards data-quality counter DQ[i]
 STAGE_COLS = 'ord INTEGER PRIMARY KEY, ' + ', '.join(STAGED)
 # Data-quality counters in stats.json, counted on the merged rows (serving_100_cleared too, reported on its own).
 DQ = (['no_serving_qty', 'kcal_zero', 'missing_some_macro', 'macro_outside_0_100', 'atwater_mismatch_gt50pct',
-       'sodium_gt_40g_per100'] + ['has_' + k for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg')]
+       'sodium_gt_10g_per100'] + ['has_' + k for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg')]
       + ['has_' + n[0] for n in MORE] + ['sat_gt_fat', 'name_all_caps', 'name_lt4_chars', 'serving_100_cleared'])
 DQ_BIT = {k: 1 << i for i, k in enumerate(DQ)}
 assert len(DQ) < 63
@@ -332,8 +368,8 @@ def finish(r):
         est = 4 * c + 9 * f + 4 * p
         if kcal > 50 and abs(est - kcal) / kcal > 0.5:
             dq |= b['atwater_mismatch_gt50pct']
-    if r['sodium_mg'] is not None and r['sodium_mg'] > 40000:
-        dq |= b['sodium_gt_40g_per100']
+    if r['sodium_mg'] is not None and r['sodium_mg'] > 10000:
+        dq |= b['sodium_gt_10g_per100']
     for k in ('sat', 'trans', 'poly', 'mono', 'chol_mg'):
         if r[k] is not None:
             dq |= b['has_' + k]
@@ -363,7 +399,7 @@ def finish(r):
         app_sq = label = None
     return (r['source'], r['source_id'], r['barcode'], r['date'], kcal, sq_raw,
             name, brand, name.lower(), (brand or '').lower(), round(kcal), len(name) + len(brand or ''),
-            sq, su, app_sq, None if su is None else int(su == 'ml'), app_st, pack(r), label, dq)
+            sq, su, app_sq, None if su is None else int(su == 'ml'), app_st, pack(r), label, *completeness(r), dq)
 
 
 assert DQ.index('has_' + MORE[0][0]) == 11
@@ -902,9 +938,10 @@ CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFE
 CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none', columnsize=0,
   tokenize='unicode61 remove_diacritics 2');
 """
-# Display rank, over staged rows: foods with a serving first, then shorter name + brand. The last terms only order
-# ties as the build did when it held all rows in memory.
-RANK = 'sq IS NULL, nlen, lname, source, source_id, coalesce(barcode, \'\'), ord'
+# Display rank, over staged rows: foods with a serving first, then shorter name + brand; of foods with the same
+# name, those giving every nutrient first, then those giving the main ones (see completeness), then those giving
+# more. The last terms only order ties as the build did when it held all rows in memory.
+RANK = 'sq IS NULL, nlen, lname, ntier, ngiven DESC, source, source_id, coalesce(barcode, \'\'), ord'
 
 
 def write_app_db(db, rows, bc_rows):
