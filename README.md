@@ -46,8 +46,10 @@ other hardware):
 .headless-local/ui-test.sh debugRelease   # ... of the minified build (3 to 7 s a test; debug is slower)
 ```
 
-The end-to-end tests make the emulator's display 7200 px tall, so that nothing needs scrolling, and turn
-animations off; `ui-test.sh` puts both back when it ends. The helpers act once and then wait up to 10 s; none repeats a tap after a shorter
+The end-to-end tests scroll to what is off screen, so they run on an emulator as small as 600x800 at 160 dpi;
+`ui-test.sh` makes the display 3 times as tall, which needs less scrolling and is faster (`UI_SIZE` and `UI_DENSITY`
+set another, see `ui-test.sh`). The tests turn animations off; `ui-test.sh` puts that and the display back when it
+ends. The helpers act once and then wait up to 10 s; none repeats a tap after a shorter
 wait, so a busy machine (a build running alongside) does not fail tests. A test for which the app had to be started
 again fails, saying so.
 

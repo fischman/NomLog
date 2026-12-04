@@ -6,7 +6,10 @@
 # Usage: .headless-local/ui-test.sh [debug|debugRelease] [Class#method,...]
 #   debug (default)   test the debug build
 #   debugRelease      test the minified build
-# With SEED=N in the environment the tests run in an order shuffled by N.
+# With SEED=N in the environment the tests run in an order shuffled by N. The tests scroll to what is off screen,
+# but run on a display 3 times as tall as the emulator's (`wm size` allows no more), which needs less scrolling: on
+# a 600x800 emulator at 160 dpi the suite takes about 130 s at 600x2400 against 190 s at 600x800. UI_SIZE=WxH and
+# UI_DENSITY=dpi set another display; UI_SIZE=native keeps the emulator's own.
 #
 # The tests wipe NomLog's data on the emulator. The app's build needs the food database (fooddb/README.md).
 
@@ -33,9 +36,15 @@ install "uitest/build/outputs/apk/$TYPE/uitest-$TYPE.apk" org.fischman.nomlog.ui
 
 [ -n "${2:-}" ] && ARGS+=(-e class "org.fischman.nomlog.uitest.$2")
 [ -n "${SEED:-}" ] && ARGS+=(-e seed "$SEED")
-# The tests make the display tall and turn animations off; put both back even if the run is cut short.
+if [ -z "${UI_SIZE:-}" ]; then
+  PHYS=$(adb shell wm size | sed -n 's/^Physical size: //p' | tr -d '\r')
+  UI_SIZE="${PHYS%x*}x$((${PHYS#*x} * 3))"
+fi
+[ "$UI_SIZE" != native ] && ARGS+=(-e size "$UI_SIZE")
+[ -n "${UI_DENSITY:-}" ] && ARGS+=(-e density "$UI_DENSITY")
+# The tests may change the display and turn animations off; put them back even if the run is cut short.
 restore() {
-  adb shell 'wm size reset; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done' >/dev/null 2>&1
+  adb shell 'wm size reset; wm density reset; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done' >/dev/null 2>&1
 }
 trap restore EXIT
 # A camera app left running for hours can stop answering its shutter button (fillsANewFoodFromLabelPhotos): start

@@ -83,27 +83,27 @@ class NomLogUiTest {
         // A result's name: not the search box (which also says "cheerios"), nor a "brand · serving" line.
         val cheerios = By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))
         val started = System.nanoTime()
-        field(0).text = "cheerios"
+        fill(0, "cheerios")
         waitFor(cheerios)
         Log.i(TAG, "search 'cheerios' showed results after ${(System.nanoTime() - started) / 1_000_000} ms")
         waitFor(By.text("Food database"))
 
         // A number narrows the list to foods showing that calorie figure.
-        field(0).text = "cheerios 140"
+        fill(0, "cheerios 140")
         waitFor(By.text("140"))
         poll { trailingNumbers().takeIf { it.isNotEmpty() && it.all { n -> n == "140" } } }
             ?: throw AssertionError("Expected only 140 kcal results, got ${trailingNumbers()}\n" + screenText().joinToString("\n"))
 
         // The circled × empties the search box.
         click(By.desc("Clear"))
-        waitGone(By.text("140"))
-        field(0).text = "cheerios"
+        waitAbsent(By.text("140"))
+        fill(0, "cheerios")
         val name = waitFor(cheerios).text
         tapTo(By.text(name), By.text("Add to Lunch"))
         val perServing = kcalShown()
         // The other nutrients the food lists are shown with it.
         waitFor(By.text(Pattern.compile(".*Sugars [0-9.]+ g.*", Pattern.DOTALL)))
-        field(0).text = "2"
+        fill(0, "2")
         waitUntil("kcal doubles") { kcalShown() in (perServing * 2 - 1)..(perServing * 2 + 1) }
         click(By.text("Save"))
         backFromSearch(name)
@@ -125,28 +125,28 @@ class NomLogUiTest {
         find(By.text("servings"))?.let { unit ->
             tapTo(By.text("servings"), By.text("g")).tap()
             waitGone(By.text("servings"))
-            field(0).text = "10"
+            fill(0, "10")
             waitUntil("kcal for 10 g") { kcalShown() in 1 until perServing }
         }
         click(By.text("Delete"))
         waitFor(By.text("Remaining"))
-        waitGone(By.text(name))
+        waitAbsent(By.text(name))
         waitFor(By.text("−0"))
 
         // The deletion can be taken back.
         click(By.text("Undo"))
         waitFor(By.text(name))
-        waitGone(By.text("−0"))
+        waitAbsent(By.text("−0"))
         waitGone(By.text("Undo"))
 
         // A barcode typed in the search box finds its food; an unknown one offers to create a food with it.
         addFoodTo("Snacks")
-        field(0).text = "073390000165"
+        fill(0, "073390000165")
         waitFor(By.text("Barcode"))
         tapTo(By.text("Mentos Fruit"), By.text("Add to Snacks"))
         click(By.text("Save"))
         waitFor(By.text("Added Mentos Fruit"))
-        field(0).text = "99999999999999"
+        fill(0, "99999999999999")
         waitFor(By.text("No food with barcode 99999999999999."))
         tapTo(By.text("Create food"), By.text("Barcode 99999999999999"))
         click(By.text("←"))
@@ -159,7 +159,7 @@ class NomLogUiTest {
         addFoodTo("Dinner")
         click(By.text("Quick Cal"))
         waitFor(By.text("Calories"))
-        field(0).text = "250"
+        fill(0, "250")
         click(By.text("Add"))
         waitFor(By.text("Added Generic, 250 kcal"))
         waitFor(By.text("Add to Dinner, Today"))
@@ -175,7 +175,7 @@ class NomLogUiTest {
         waitGone(By.text("Delete Generic?"))
         waitFor(By.text("Generic")).longClick()
         click(By.text("Delete"))
-        waitGone(By.text("Generic"))
+        waitAbsent(By.text("Generic"))
         click(By.text("Undo"))
         waitFor(By.text("Generic"))
 
@@ -201,7 +201,7 @@ class NomLogUiTest {
         waitFor(By.text("15 / 300 mg"))
 
         menu("Breakfast", "Save as meal…")
-        field(0).text = "Soup combo"
+        fill(0, "Soup combo")
         click(By.text("OK"))
         waitFor(By.text(Pattern.compile("Saved meal.*Soup combo.*")))
 
@@ -210,13 +210,13 @@ class NomLogUiTest {
         waitFor(By.text("Saved meals"))
         click(By.text("Soup combo"))
         backFromSearch("Soup combo")
-        waitUntil("two entries") { device.findObjects(By.text("Test soup")).size == 2 }
+        waitUntil("two entries") { countAll(By.text("Test soup")) == 2 }
         waitFor(By.text("−360"))
 
         // The week: today is the only day with food, so the total and the average are today's.
         toWeek()
         waitFor(By.text("Average"))
-        waitUntil("360 kcal for today, total and average") { device.findObjects(By.text("360")).size == 3 }
+        waitUntil("360 kcal for today, total and average") { countAll(By.text("360")) == 3 }
         press(android.view.KeyEvent.KEYCODE_BACK)
         waitFor(By.text("Remaining"))
 
@@ -224,9 +224,9 @@ class NomLogUiTest {
         addFoodTo("Breakfast")
         click(By.text("New Food"))
         waitFor(By.text("Per serving:"))
-        field(0).text = "Test cereal"
-        field(2).text = "1.5 cups"
-        field(4).text = "150"
+        fill("Name", "Test cereal")
+        fill("Serving, e.g. 1 cup", "1.5 cups")
+        fill("Calories", "150")
         click(By.text("Save"))
         backFromSearch("Test cereal")
         waitFor(By.text("−510"))
@@ -240,13 +240,13 @@ class NomLogUiTest {
         device.pressKeyCode(KeyEvent.KEYCODE_2)
         waitUntil("the typed digit alone") { field(0).text == "2" }
         waitFor(By.text("300 kcal"))
-        field(0).text = "1"
+        fill(0, "1")
         waitFor(By.text("150 kcal"))
 
         // Picking the unit restates the amount in it: one serving is 1.5 cups.
         tapTo(By.text("servings"), By.text("cups")).tap()
         waitUntil("1.5 cups") { field(0).text == "1.5" }
-        field(0).text = "0.85"
+        fill(0, "0.85")
         waitFor(By.text("85 kcal"))
         click(By.text("Save"))
         waitFor(By.text("Remaining"))
@@ -262,7 +262,7 @@ class NomLogUiTest {
         waitFor(By.text("Remaining"))
         addFoodTo("Dinner")
         waitFor(By.text("Add to Dinner, Today"))
-        field(0).text = "cereal"
+        fill(0, "cereal")
         tapTo(By.text("0.85 cups"), By.text("85 kcal"))
         assertEquals("0.85", field(0).text)
         click(By.text("Save"))
@@ -271,7 +271,7 @@ class NomLogUiTest {
 
         // The circled + logs that amount without asking.
         addFoodTo("Snacks")
-        field(0).text = "cereal"
+        fill(0, "cereal")
         waitFor(By.text("0.85 cups"))
         click(By.desc("Quick add"))
         backFromSearch("Test cereal")
@@ -281,16 +281,16 @@ class NomLogUiTest {
         toSettings()
         tapTo(By.text("Custom recipes"), By.text("New")).tap()
         waitFor(By.text("Servings it makes"))
-        field(0).text = "Test stew"
-        field(1).text = "2"
+        fill(0, "Test stew")
+        fill(1, "2")
         tapTo(By.text("Add ingredient"), By.text("Add to Test stew"))
-        field(0).text = "soup"
+        fill(0, "soup")
         tapTo(By.text("Test soup"), By.text("180 kcal"))
-        field(0).text = "2"
+        fill(0, "2")
         waitFor(By.text("360 kcal"))
         click(By.text("Save"))
         waitFor(By.text("Added Test soup"))
-        field(0).text = "cereal"
+        fill(0, "cereal")
         waitFor(By.text("0.85 cups"))
         click(By.desc("Quick add"))
         waitFor(By.text("Added Test cereal"))
@@ -298,7 +298,7 @@ class NomLogUiTest {
         waitFor(By.text("Per serving: 223 kcal")) // (360 + 85) / 2
         // An ingredient's amount can be changed.
         tapTo(By.text("0.85 cups"), By.text("Edit ingredient"))
-        field(0).text = "1.7"
+        fill(0, "1.7")
         waitFor(By.text("170 kcal"))
         tapTo(By.text("Save"), By.text("Per serving: 265 kcal"))
         click(By.text("Save"))
@@ -312,7 +312,7 @@ class NomLogUiTest {
 
         // The recipe is logged like any food: one serving.
         addFoodTo("Lunch")
-        field(0).text = "stew"
+        fill(0, "stew")
         tapTo(By.text("Test stew"), By.text("265 kcal"))
         click(By.text("Save"))
         backFromSearch("Test stew")
@@ -353,11 +353,11 @@ class NomLogUiTest {
                 .setPrimaryClip(android.content.ClipData.newPlainText("answer", answer))
         }
         click(By.text("Paste Claude's JSON"))
-        waitUntil("form filled") { field(0).text == "Label oats" }
-        assertEquals("Uitest", field(1).text)
-        assertEquals("1/2 cup (40g)", field(2).text)
-        assertEquals("40", field(3).text)
-        assertEquals("150", field(4).text)
+        waitUntil("form filled") { field("Name").text == "Label oats" }
+        assertEquals("Uitest", field("Brand (optional)").text)
+        assertEquals("1/2 cup (40g)", field("Serving, e.g. 1 cup").text)
+        assertEquals("40", field("Serving size (optional)").text)
+        assertEquals("150", field("Calories").text)
         waitFor(By.text("Also: Fiber 4 g"))
         click(By.text("Save"))
         backFromSearch("Label oats")
@@ -414,7 +414,7 @@ class NomLogUiTest {
         waitFor(By.text("Copied 1 from Breakfast, Today"))
         click(By.text("←"))
         waitFor(By.text("Remaining"))
-        waitUntilNotNull("two Test soup entries") { device.findObjects(By.text("Test soup")).takeIf { it.size == 2 } }
+        waitUntilNotNull("two Test soup entries") { countAll(By.text("Test soup")).takeIf { it == 2 } }
 
         // From the meal picked in the dialog.
         addFoodTo("Lunch")
@@ -430,7 +430,7 @@ class NomLogUiTest {
         waitFor(By.text("Copied 1 from Breakfast, Today"))
         click(By.text("←"))
         waitFor(By.text("Remaining"))
-        waitUntilNotNull("three Test soup entries") { device.findObjects(By.text("Test soup")).takeIf { it.size == 3 } }
+        waitUntilNotNull("three Test soup entries") { countAll(By.text("Test soup")).takeIf { it == 3 } }
 
         // A meal's "Copy to…", from today to tomorrow's dinner.
         click(By.text("‹"))
@@ -445,14 +445,14 @@ class NomLogUiTest {
         waitFor(By.text(Pattern.compile("Copied 1 to Dinner, Tomorrow")))
         click(By.text("›"))
         waitFor(By.text("Tomorrow"))
-        waitUntilNotNull("four Test soup entries") { device.findObjects(By.text("Test soup")).takeIf { it.size == 4 } }
+        waitUntilNotNull("four Test soup entries") { countAll(By.text("Test soup")).takeIf { it == 4 } }
 
         // Copy from yesterday, seen from the day after tomorrow: only tomorrow's dinner.
         click(By.text("›"))
-        waitGone(By.text("Test soup"))
+        waitAbsent(By.text("Test soup"))
         menu("Dinner", "Copy from yesterday")
         waitFor(By.text("Test soup"))
-        assertEquals(1, device.findObjects(By.text("Test soup")).size)
+        assertEquals(1, countAll(By.text("Test soup")))
     }
 
     /** Creates the custom food "Test soup" (180 kcal) and logs one serving for today's breakfast. */
@@ -460,14 +460,12 @@ class NomLogUiTest {
         addFoodTo("Breakfast")
         click(By.text("New Food"))
         waitFor(By.text("Per serving:"))
-        // Fields in order: name, brand, serving, serving size, calories, carbs, fat, protein, sodium, saturated,
-        // trans, polyunsaturated, monounsaturated, cholesterol.
-        field(0).text = "Test soup"
-        field(4).text = "180"
-        field(5).text = "20"
-        field(8).text = "600"
-        field(9).text = "3"
-        field(13).text = "15"
+        fill("Name", "Test soup")
+        fill("Calories", "180")
+        fill("Carbs", "20")
+        fill("Sodium", "600")
+        fill("Saturated fat", "3")
+        fill("Cholesterol", "15")
         // Saving it also logs one serving.
         click(By.text("Save"))
         backFromSearch("Test soup")
@@ -492,7 +490,7 @@ class NomLogUiTest {
         toWeek()
         waitFor(By.text("Net kcal"))
         waitFor(By.text("Sat fat"))
-        assertEquals(2, device.findObjects(By.text("Total")).size)
+        waitUntil("two tables") { countAll(By.text("Total")) == 2 }
         // Swiping over the week changes the week; weeks end on Sunday by default.
         val short = DateTimeFormatter.ofPattern("MMM d")
         fun week(end: LocalDate) = By.text("${end.minusDays(6).format(short)} – ${end.format(short)}")
@@ -574,10 +572,10 @@ class NomLogUiTest {
         }
         start()
         addExercise()
-        assertNull(find(By.text("Recent")))
-        field(0).text = "Volleyball"
-        field(1).text = "90"
-        field(2).text = "400"
+        assertEquals(0, countAll(By.text("Recent")))
+        fill(0, "Volleyball")
+        fill(1, "90")
+        fill(2, "400")
         click(By.text("Save"))
         scrollTo(By.text("Volleyball"))
         scrollToTop()
@@ -589,24 +587,24 @@ class NomLogUiTest {
         waitFor(By.text("Recent"))
         click(By.text("90 min · 400 kcal"))
         shows("90", "400")
-        field(1).text = "45"
+        fill(1, "45")
         shows("45", "200")
-        field(2).text = "250"
-        field(1).text = "90"
+        fill(2, "250")
+        fill(1, "90")
         shows("90", "500")
         // The circled × empties the name.
         click(By.desc("Clear"))
         waitUntil("name cleared") { field(0).text.isNullOrEmpty() || field(0).text == "Name" }
-        field(0).text = "Volleyball"
+        fill(0, "Volleyball")
         click(By.text("Save"))
         scrollToTop()
         waitFor(By.text("+900"))
 
         // Typing the name is enough to start from the latest entry.
         addExercise()
-        field(0).text = "volleyball"
+        fill(0, "volleyball")
         shows("90", "500")
-        field(1).text = "30"
+        fill(1, "30")
         shows("30", "167")
 
         // The circled + logs the activity as it was last time, without the form.
@@ -617,7 +615,7 @@ class NomLogUiTest {
 
         toSettings()
         waitFor(By.text("Goals"))
-        field(0).text = "1800"
+        fill(0, "1800")
         click(By.text("Save goals (from today)"))
         tapTo(By.text("←"), By.text("1800"))
         waitFor(By.text("3200"))
@@ -649,7 +647,7 @@ class NomLogUiTest {
         waitFor(week(end))
         // Net calories for today: no food, 1400 burned. A day without food does not count, so there is no average.
         waitFor(By.text("-1400"))
-        assertNull(find(By.text("Average")))
+        assertEquals(0, countAll(By.text("Average")))
         click(By.text(today.format(DateTimeFormatter.ofPattern("EEE d"))))
         waitFor(By.text("Remaining"))
     }
@@ -687,7 +685,7 @@ class NomLogUiTest {
 
         fun edit(kcal: String) {
             tapTo(By.text("Uitest run"), By.text("Edit exercise"), scroll = true)
-            field(2).text = kcal
+            fill(2, kcal)
             click(By.text("Save"))
             scrollTo(By.text("Uitest run"))
         }
@@ -721,7 +719,7 @@ class NomLogUiTest {
         scrollTo(By.text("Exercise multipliers")).tap()
         waitFor(By.text("Add rule"))
         click(By.text("Running")) // suggested from the synced entry's type
-        fields().last().text = "0.5"
+        fill({ fields().last() }, "0.5")
         click(By.text("Add"))
         waitFor(By.text("type: Running"))
         press(android.view.KeyEvent.KEYCODE_BACK)
@@ -753,11 +751,11 @@ class NomLogUiTest {
         }
         toSettings()
         tapTo(By.text("Steps"), By.text("Calories per 1000 steps"), scroll = true)
-        field(2).text = "70"
-        field(3).text = "75"
+        fill("Weight", "70")
+        fill("Step length", "75")
         click(By.text("Use")) // 0.5 kcal/kg/km × 70 kg × 0.75 m = 26.25
-        waitUntil("rate taken") { field(0).text == "26.3" }
-        field(1).text = "1000"
+        waitUntil("rate taken") { field("Calories per 1000 steps").text == "26.3" }
+        fill("Steps a day not counted", "1000")
         click(By.text("Save"))
         waitFor(By.text("26.3 kcal per 1000 steps"))
         click(By.text("←"))
@@ -766,7 +764,7 @@ class NomLogUiTest {
 
         toSettings()
         tapTo(By.text("Steps"), By.text("Calories per 1000 steps"), scroll = true)
-        field(1).text = ""
+        fill("Steps a day not counted", "")
         click(By.text("Save"))
         click(By.text("←"))
         scrollTo(By.text("4,000 steps"))
@@ -833,8 +831,8 @@ class NomLogUiTest {
         start()
         tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
         waitUntil("exercise form") { fields().size == 3 }
-        field(0).text = "Exported walk"
-        field(2).text = "321"
+        fill(0, "Exported walk")
+        fill(2, "321")
         click(By.text("Save"))
         scrollTo(By.text("Exported walk"))
 
@@ -855,10 +853,10 @@ class NomLogUiTest {
         click(By.text("←"))
         scrollTo(By.text("Imported walk"))
         waitFor(By.text("+123"))
-        assertNull(find(By.text("Exported walk")))
+        assertEquals(0, countAll(By.text("Exported walk")))
         // Replace can be undone, while its bar shows (about 10 s).
         click(By.text("Undo"))
-        waitGone(By.text("Imported walk"))
+        waitAbsent(By.text("Imported walk"))
         waitFor(By.text("Exported walk"))
     }
 
@@ -876,8 +874,8 @@ class NomLogUiTest {
 
         tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
         waitUntil("exercise form") { fields().size == 3 }
-        field(0).text = "Backed-up walk"
-        field(2).text = "123"
+        fill(0, "Backed-up walk")
+        fill(2, "123")
         click(By.text("Save"))
         val name = "Backed-up walk"
         waitFor(By.text(name))
@@ -894,7 +892,7 @@ class NomLogUiTest {
 
         // A second backup replaces the first and leaves nothing else behind.
         tapTo(By.text(name), By.text("Edit exercise"))
-        field(2).text = "456"
+        fill(2, "456")
         click(By.text("Save"))
         waitFor(By.text("456"))
         press(android.view.KeyEvent.KEYCODE_HOME)
@@ -952,13 +950,30 @@ class NomLogUiTest {
         waitLeft(device.launcherPackageName)
     }
 
-    /** Opens the food search for a meal of the day shown. */
+    /**
+     * Opens the food search for a meal of the day shown, by the meal's "Add food": the first one below its header,
+     * scrolled to.
+     */
     private fun addFoodTo(meal: String) {
-        val header = scrollTo(By.text(meal))
-        // The meal's own "Add food" is the first one below its header.
+        scrollTo(By.text(meal))
         val add = waitUntilNotNull("Add food under $meal") {
-            device.findObjects(By.text("Add food")).filter { it.visibleBounds.top > header.visibleBounds.top }
+            val headers = MEALS.associateWith { find(By.text(it))?.visibleBounds?.top }
+            val mine = headers[meal]
+            // The first "Add food" below the meal's header (or, with the header scrolled off the top, below the
+            // top), with no other meal's header between.
+            val first = device.findObjects(By.text("Add food")).filter { it.visibleBounds.top > (mine ?: Int.MIN_VALUE) }
                 .minByOrNull { it.visibleBounds.top }
+            val between = first != null &&
+                headers.any { (m, top) ->
+                    m != meal && top != null && top > (mine ?: Int.MIN_VALUE) && top < first.visibleBounds.top
+                }
+            when {
+                first != null && !between && (mine != null || headers.values.all { it == null || it > first.visibleBounds.top }) -> first
+                else -> {
+                    scrollBy(list()?.bounds?.height()?.div(3) ?: 0)
+                    null
+                }
+            }
         }
         add.tap()
         waitFor(By.text(Pattern.compile("Add to $meal, .*")))
@@ -1006,6 +1021,23 @@ class NomLogUiTest {
     private fun fields(): List<UiObject2> =
         device.findObjects(By.clazz("android.widget.EditText")).sortedWith(compareBy({ it.visibleBounds.top }, { it.visibleBounds.left }))
 
+    /**
+     * Types [text] into the text field labelled [label] and waits until the field shows it: the app takes the text
+     * by another way than taps, so a tap right after (Save) could otherwise be handled first.
+     */
+    private fun fill(label: String, text: String) = fill({ field(label) }, text)
+
+    /** As [fill] for the [i]th text field on screen. */
+    private fun fill(i: Int, text: String) = fill({ field(i) }, text)
+
+    private fun fill(find: () -> UiObject2, text: String) {
+        find().text = text
+        waitUntil("field shows \"$text\"") { find().text.orEmpty() == text }
+    }
+
+    /** The text field labelled [label], scrolled to. */
+    private fun field(label: String): UiObject2 = scrollTo(By.clazz("android.widget.EditText").hasDescendant(By.text(label)))
+
     /** The [i]th text field on screen, in reading order. */
     private fun field(i: Int): UiObject2 = waitUntilNotNull("text field $i") { fields().getOrNull(i) }
 
@@ -1023,9 +1055,11 @@ class NomLogUiTest {
 
     private fun find(sel: BySelector): UiObject2? = device.findObject(sel)
 
-    private fun waitFor(sel: BySelector, timeoutMs: Long = 10_000): UiObject2 = timed("waitFor $sel") {
-        poll(timeoutMs) { device.findObject(sel) } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n"))
-    }
+    /** Waits for [sel], scrolling to it if it is not on screen (see [scrollTo]). */
+    private fun waitFor(sel: BySelector, timeoutMs: Long = 10_000): UiObject2 = scrollTo(sel, timeoutMs)
+
+    /** Waits until the screen holds no [sel], also off screen (see [countAll]). */
+    private fun waitAbsent(sel: BySelector) = timed("waitAbsent $sel") { waitUntil("absent: $sel") { countAll(sel) == 0 } }
 
     private fun waitGone(sel: BySelector, timeoutMs: Long = 10_000) = timed("waitGone $sel") {
         waitUntil("gone: $sel", timeoutMs) { device.findObject(sel) == null }
@@ -1037,6 +1071,7 @@ class NomLogUiTest {
      * finds it: a screen that redraws (the sync log) replaces its nodes, and one found a moment ago is then stale.
      */
     private fun click(sel: BySelector, last: Boolean = false) {
+        if (device.findObject(sel) == null) scrollTo(sel)
         val at = waitUntilNotNull("enabled: $sel") {
             val all = device.findObjects(sel)
             (
@@ -1111,6 +1146,7 @@ class NomLogUiTest {
             inject(e)
             e.recycle()
         }
+        lastEventTime = t + 10
     }
 
     /**
@@ -1120,6 +1156,9 @@ class NomLogUiTest {
      * follows a wait for the thing tapped, so there is nothing else to wait for. This variant of injectInputEvent
      * is a test API: reached by reflection, and open to instrumentation.
      */
+    /** The time of the last touch event injected (see [drag]). */
+    private var lastEventTime = 0L
+
     private fun inject(e: android.view.InputEvent) {
         assertTrue("Input event not injected: $e", INJECT.invoke(instrumentation.uiAutomation, e, true, false) as Boolean)
     }
@@ -1148,10 +1187,13 @@ class NomLogUiTest {
      * and tapped again made tests fail (a repeat counts as a failure) whenever the machine was busy.
      */
     private fun tapTo(sel: BySelector, expect: BySelector, scroll: Boolean = false): UiObject2 = timed("tapTo $sel -> $expect") {
-        if (scroll) scrollTo(sel)
+        if (scroll || device.findObject(sel) == null) scrollTo(sel)
         tapAt(waitUntilNotNull("on screen: $sel") { device.findObject(sel)?.visibleCenter })
-        poll { device.findObject(expect) }
-            ?: throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
+        try {
+            scrollTo(expect)
+        } catch (e: AssertionError) {
+            throw AssertionError("Tapping $sel did not lead to $expect\n" + screenText().joinToString("\n"))
+        }
     }
 
     /** Whether the text box with input focus has all its text selected. */
@@ -1172,26 +1214,237 @@ class NomLogUiTest {
     }
 
     /**
-     * Waits until [sel] is on screen and has stopped moving. Nothing is scrolled: the tests' display is tall enough
-     * to show every screen whole (see the companion's setup), so something not on screen has not been drawn yet.
+     * Brings [sel] on screen, clear of the edges of the list it is in, and waits until it has stopped moving.
+     * Something not on screen after 200 ms is looked for by scrolling the screen's list a page at a time (see
+     * [scrollPage]): down to its end, then up to its start, and so on until the time is up. (Compose
+     * leaves what is scrolled out of view out of the accessibility tree, so it cannot be found without scrolling.)
      */
-    private fun scrollTo(sel: BySelector): UiObject2 = timed("scrollTo $sel") {
+    private fun scrollTo(sel: BySelector, timeoutMs: Long = 10_000): UiObject2 = timed("scrollTo $sel") {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000
+        var down = true // the direction of the search
+        var ends = 0 // ends of the list reached in this search
+        var centered = false
+        // Most things show within a frame or two of what brings them; give them that before scrolling.
+        val calm = System.nanoTime() + 200_000_000
         var last: android.graphics.Rect? = null
-        poll {
-            val o = device.findObject(sel) ?: return@poll null
-            val b = o.visibleBounds
-            if (b == last && b.height() > 0) {
-                o
-            } else {
-                last = b
-                null
-            }
-        } ?: throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n"))
+        while (System.nanoTime() < deadline) {
+            try {
+                val o = device.findObject(sel)
+                val b = o?.visibleBounds
+                if (o != null && b!!.height() > 0) {
+                    val list = list()
+                    if (!centered && list != null && clipped(b, list.bounds)) {
+                        centered = true
+                        center(b, list.bounds)
+                        last = null
+                        continue
+                    }
+                    if (b == last) return@timed o
+                    last = b
+                } else if (System.nanoTime() > calm) {
+                    last = null
+                    // Down to the end, up to the start; then again, in case it was drawn meanwhile.
+                    if (!scrollPage(down)) {
+                        down = !down
+                        if (++ends > 1) Thread.sleep(100)
+                    }
+                    continue
+                }
+            } catch (e: StaleObjectException) { /* the screen changed under us; look again */ }
+            Thread.sleep(15)
+        }
+        throw AssertionError("Not on screen: $sel\n" + screenText().joinToString("\n"))
     }
 
-    /** Waits for the diary, which shows from its top (see [scrollTo]). */
+    /** The diary scrolled to its top. */
     private fun scrollToTop() {
+        while (scrollPage(false)) { /* up a page */ }
         waitFor(By.text("Remaining"))
+    }
+
+    /** The list a screen scrolls in: the largest node of the active window that scrolls up or down, and its bounds. */
+    private class ScrollList(val node: android.view.accessibility.AccessibilityNodeInfo, val bounds: android.graphics.Rect)
+
+    private fun list(): ScrollList? {
+        val vertical = setOf(android.R.id.accessibilityActionScrollDown, android.R.id.accessibilityActionScrollUp)
+        var best: ScrollList? = null
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo) {
+            if (n.isScrollable && n.actionList.any { it.id in vertical }) {
+                val r = android.graphics.Rect().also { n.getBoundsInScreen(it) }
+                if (best.let { it == null || r.width() * r.height() > it.bounds.width() * it.bounds.height() }) best = ScrollList(n, r)
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it) }
+        }
+        instrumentation.uiAutomation.rootInActiveWindow?.let { walk(it) }
+        return best
+    }
+
+    /**
+     * What the screen shows once it has changed from [before] and then held still for two looks in a row (or, if
+     * it does not change within a second, what it shows then).
+     */
+    private fun settled(before: List<Pair<String, android.graphics.Rect>>): List<Pair<String, android.graphics.Rect>> {
+        var last = poll(1_000) { shown().takeIf { it != before } } ?: return shown()
+        while (true) {
+            Thread.sleep(15)
+            val now = shown()
+            if (now == last) return now
+            last = now
+        }
+    }
+
+    /** What the screen shows, to tell when a scroll has taken effect. */
+    private fun shown(): List<Pair<String, android.graphics.Rect>> {
+        val out = mutableListOf<Pair<String, android.graphics.Rect>>()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo) {
+            val t = n.text ?: n.contentDescription
+            if (t != null) out += t.toString() to android.graphics.Rect().also { n.getBoundsInScreen(it) }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it) }
+        }
+        instrumentation.uiAutomation.rootInActiveWindow?.let { walk(it) }
+        return out
+    }
+
+    /**
+     * Scrolls the screen's list a page down or up, by its accessibility action, and waits until the screen has
+     * changed. Returns false when there is no list, or it is already at that end.
+     */
+    private fun scrollPage(down: Boolean): Boolean {
+        val list = list() ?: return false
+        val before = shown()
+        val action = if (down) android.R.id.accessibilityActionScrollDown else android.R.id.accessibilityActionScrollUp
+        if (!list.node.performAction(action)) return false
+        // The scroll shows a frame later.
+        settled(before)
+        return true
+    }
+
+    /**
+     * How many of [sel] the screen holds, also off screen: its list is scrolled to the top, then down to its end
+     * half a list at a time. A match counts once, where it shows whole; matches outside the list (in a top bar)
+     * count as seen at the top.
+     */
+    private fun countAll(sel: BySelector): Int {
+        while (scrollPage(false)) { /* up a page */ }
+        val list = list() ?: return device.findObjects(sel).size
+        val b = list.bounds
+        val inList = mutableListOf<Int>() // tops of matches in the list, in the list's own coordinates
+        var outside = -1
+        var offset = 0
+        fun add(r: android.graphics.Rect) {
+            val top = r.top + offset
+            if (inList.none { kotlin.math.abs(it - top) <= 2 }) inList += top
+        }
+        while (true) {
+            val here = device.findObjects(sel).map { it.visibleBounds }.filter { it.height() > 0 }
+            if (outside < 0) outside = here.count { !android.graphics.Rect.intersects(it, b) }
+            // What touches the list's top is whole at the list's start, and what touches its bottom at its end.
+            val atBottom = mutableListOf<android.graphics.Rect>()
+            for (r in here) {
+                if (!android.graphics.Rect.intersects(r, b)) continue
+                val top = r.top <= b.top + 1
+                val bottom = r.bottom >= b.bottom - 1
+                if (top && bottom) {
+                    continue
+                } else if (top) {
+                    if (offset == 0) add(r)
+                } else if (bottom) {
+                    atBottom += r
+                } else {
+                    add(r)
+                }
+            }
+            val shift = scrollBy(b.height() / 2)
+            if (shift <= 0) {
+                atBottom.forEach { add(it) }
+                break
+            }
+            offset += shift
+        }
+        Log.i(TAG, "countAll $sel: $outside outside the list, in it at $inList")
+        return outside + inList.size
+    }
+
+    /** Drags the list up by about [px]; returns by how much the screen moved, as texts on it say (0 at the end). */
+    private fun scrollBy(px: Int): Int {
+        val b = list()?.bounds ?: return 0
+        val slop = android.view.ViewConfiguration.get(instrumentation.targetContext).scaledTouchSlop
+        val before = shown()
+        val from = b.bottom - 2
+        drag(b.centerX(), from, (from - px - slop).coerceAtLeast(b.top + 1))
+        val after = settled(before)
+
+        // How far the texts that show once, inside the list, both times moved.
+        fun once(l: List<Pair<String, android.graphics.Rect>>) =
+            l.filter { (_, r) -> android.graphics.Rect.intersects(r, b) }.groupBy { it.first }.filterValues { it.size == 1 }
+                .mapValues { it.value[0].second.top }
+        val a = once(before)
+        val c = once(after)
+        return a.keys.intersect(c.keys).map { a[it]!! - c[it]!! }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: 0
+    }
+
+    /** Whether [b] is cut off by, or touches, the top or bottom of the list's [list] bounds. */
+    private fun clipped(b: android.graphics.Rect, list: android.graphics.Rect) =
+        b.top < list.bottom && b.bottom > list.top && (b.top <= list.top + 1 || b.bottom >= list.bottom - 1)
+
+    /**
+     * Drags the list so that [b] moves to its middle. The finger rests at the end before it lifts, so the list
+     * does not fling on. The drag's first touch-slop of movement does not scroll, so it goes that much further.
+     */
+    private fun center(b: android.graphics.Rect, list: android.graphics.Rect) {
+        val slop = android.view.ViewConfiguration.get(instrumentation.targetContext).scaledTouchSlop
+        val delta = b.centerY() - list.centerY()
+        if (delta == 0) return
+        val distance = delta + if (delta > 0) slop else -slop
+        // Start where the drag stays inside the list.
+        val x = list.centerX()
+        val from = (list.centerY() + distance / 2).coerceIn(list.top + 1, list.bottom - 1)
+        val to = (from - distance).coerceIn(list.top + 1, list.bottom - 1)
+        val before = shown()
+        drag(x, from, to)
+        settled(before)
+    }
+
+    /** A finger drag from ([x], [from]) to ([x], [to]), held still at the end so that it has no speed when it lifts. */
+    private fun drag(x: Int, from: Int, to: Int) {
+        val steps = 10
+        // The events are dated in the past, so the drag takes no time to make. Its first may not be dated before
+        // the last event of the gesture before it, which the system would refuse; if need be, wait for that.
+        val span = 150L
+        var t0 = android.os.SystemClock.uptimeMillis()
+        if (t0 - span <= lastEventTime) {
+            Thread.sleep(lastEventTime + span + 1 - t0)
+            t0 = android.os.SystemClock.uptimeMillis()
+        }
+        val start = t0 - span
+        val finger = arrayOf(
+            android.view.MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = android.view.MotionEvent.TOOL_TYPE_FINGER
+            },
+        )
+        fun event(action: Int, time: Long, y: Int) {
+            val where = arrayOf(
+                android.view.MotionEvent.PointerCoords().apply {
+                    this.x = x.toFloat()
+                    this.y = y.toFloat()
+                    pressure = 1f
+                    size = 1f
+                },
+            )
+            val e = android.view.MotionEvent.obtain(
+                start, time, action, 1, finger, where, 0, 0, 1f, 1f, 0, 0,
+                android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
+            )
+            inject(e)
+            e.recycle()
+        }
+        event(android.view.MotionEvent.ACTION_DOWN, start, from)
+        for (i in 1..steps) event(android.view.MotionEvent.ACTION_MOVE, start + i * 10, from + (to - from) * i / steps)
+        // Still for 50 ms (in the events' times) before lifting.
+        event(android.view.MotionEvent.ACTION_MOVE, t0, to)
+        event(android.view.MotionEvent.ACTION_UP, t0, to)
+        lastEventTime = t0
     }
 
     private fun screenText(): List<String> {
@@ -1274,7 +1527,7 @@ class NomLogUiTest {
             Boolean::class.javaPrimitiveType,
         )
         private val OLD_TASK = Regex("Task\\{[^}]*:${Regex.escape(APP)}[ }]")
-        private const val TALL = 7200
+        private val MEALS = listOf("Breakfast", "Lunch", "Dinner", "Snacks")
         private val ANIMATION_SCALES = listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
         private var imes = emptyList<String>()
 
@@ -1340,10 +1593,16 @@ class NomLogUiTest {
             for (i in imes) shell("ime disable $i")
             // No animations: a tap on a dialog or menu that is still animating in can be lost.
             for (k in ANIMATION_SCALES) shell("settings put global $k 0")
-            // A display tall enough that every screen fits without scrolling (emulator only).
-            shell("wm size 1080x$TALL")
-            val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-            waitUntil("tall display") { device.displayHeight == TALL }
+            // The arguments "size" (WxH) and "density" (dpi) set the display (emulator only); without them the tests
+            // use the device's own, and scroll to what is not on screen.
+            val args = InstrumentationRegistry.getArguments()
+            val size = args.getString("size")
+            args.getString("density")?.let { shell("wm density $it") }
+            if (size != null) {
+                shell("wm size $size")
+                val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+                waitUntil("display $size") { "${device.displayWidth}x${device.displayHeight}" == size }
+            }
         }
 
         @AfterClass
@@ -1352,6 +1611,7 @@ class NomLogUiTest {
             for (i in imes) shell("ime enable $i")
             for (k in ANIMATION_SCALES) shell("settings put global $k 1")
             shell("wm size reset")
+            shell("wm density reset")
         }
     }
 }
