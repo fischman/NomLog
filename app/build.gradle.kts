@@ -17,12 +17,17 @@ tasks.named("preBuild") {
 
 // The commit the app is built from, for the About screen: HEAD's short hash, plus "-dirty" when the checkout has any
 // change git sees (untracked files too; `git describe --dirty` misses those). "unknown" outside a git checkout.
+// The dirty check answers with its exit value and prints nothing: Gradle's configuration cache, when enabled, is
+// reused only while the output of such commands stays the same, and the list of changed files changes with any edit.
 fun git(vararg args: String) = providers.exec {
     commandLine("git", *args)
     isIgnoreExitValue = true
 }.standardOutput.asText.get().trim()
-val gitCommit = git("rev-parse", "--short", "HEAD").ifEmpty { "unknown" } +
-    if (git("status", "--porcelain").isNotEmpty()) "-dirty" else ""
+val dirty = providers.exec {
+    commandLine("bash", "-c", "[ -z \"\$(git status --porcelain)\" ]")
+    isIgnoreExitValue = true
+}.result.get().exitValue != 0
+val gitCommit = git("rev-parse", "--short", "HEAD").ifEmpty { "unknown" } + if (dirty) "-dirty" else ""
 
 android {
     namespace = "org.fischman.nomlog"
