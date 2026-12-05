@@ -36,6 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
@@ -413,6 +418,8 @@ fun MultipliersScreen(app: App, nav: Nav) {
     }
 }
 
+const val SOURCE_URL = "https://github.com/fischman/NomLog"
+
 @Composable
 fun AboutScreen(nav: Nav) {
     val context = LocalContext.current
@@ -424,6 +431,15 @@ fun AboutScreen(nav: Nav) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             Text(
                 "A personal food and exercise diary. Version ${context.packageManager.getPackageInfo(context.packageName, 0).versionName}.",
+            )
+            // Opens in the browser.
+            Text(
+                buildAnnotatedString {
+                    append("Source code: ")
+                    withLink(LinkAnnotation.Url(SOURCE_URL, TextLinkStyles(SpanStyle(MaterialTheme.colorScheme.primary)))) {
+                        append(SOURCE_URL)
+                    }
+                },
             )
             Text("Food data", style = MaterialTheme.typography.titleMedium)
             Text(

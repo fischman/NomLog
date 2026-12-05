@@ -213,7 +213,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - T11. Supports only the latest Android SDK level, on Pixel 8 and newer.
 - T12. Distributed by sideloading for now. No Play Store release yet.
 - T13. An About page credits everything used that asks for credit. Credits Open Food Facts and USDA
-  FoodData Central there.
+  FoodData Central there. It links the app's source code (github.com/fischman/NomLog).
 - T7. Minimise dependencies beyond T2 and T3.
 - T8. Project layout satisfies the `.headless` scripts:
   - a `settings.gradle(.kts)` at the repo root;

@@ -516,6 +516,7 @@ class NomLogUiTest {
         appMenu("About")
         waitFor(By.text("Food data"))
         waitFor(By.text(Pattern.compile(".*Open Food Facts.*ODbL.*", Pattern.DOTALL)))
+        waitFor(By.text("Source code: https://github.com/fischman/NomLog"))
 
         // The launcher shortcut, started the way a launcher starts one: its intent, in a cleared task.
         shell("am start -n $ACTIVITY -a org.fischman.nomlog.LOG -f 0x10008000")
