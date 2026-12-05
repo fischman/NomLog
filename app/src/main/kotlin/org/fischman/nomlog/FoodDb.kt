@@ -96,7 +96,14 @@ class FoodDb(
 
     private fun food(c: SQLiteStatement): Food {
         val qty = if (c.isNull(2)) null else c.getDouble(2) / 10
-        val unit = if (c.isNull(3) || c.getInt(3) == 0) "g" else "ml"
+        // A food without a serving size may have no unit: its values are per 100 g or 100 ml, not known which.
+        val unit = if (c.isNull(3)) {
+            null
+        } else if (c.getInt(3) == 0) {
+            "g"
+        } else {
+            "ml"
+        }
         val per100 = unpackNutrients(c.getBlob(5), keys, scales)
         // Much of the database is in capitals throughout.
         val name = properCase(c.getText(0))
@@ -105,9 +112,9 @@ class FoodDb(
             Food(
                 name = name,
                 brand = brand,
-                servingDesc = "100 g/ml",
+                servingDesc = if (unit == null) PER_100_ANY else "100 $unit",
                 servingAmount = 100.0,
-                servingUnit = unit,
+                servingUnit = unit ?: "g",
                 per = per100,
                 per100 = true,
             )
@@ -115,9 +122,9 @@ class FoodDb(
             Food(
                 name = name,
                 brand = brand,
-                servingDesc = if (c.isNull(4)) "${fmt(qty)} $unit" else c.getText(4),
+                servingDesc = if (c.isNull(4)) "${fmt(qty)} ${unit ?: "g"}" else c.getText(4),
                 servingAmount = qty,
-                servingUnit = unit,
+                servingUnit = unit ?: "g",
                 per = per100 * (qty / 100),
             )
         }

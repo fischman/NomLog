@@ -114,18 +114,22 @@ data class Food(
     val per: Nutrients,
     val custom: Boolean = false,
     val barcode: Long? = null,
-    /** True for a food-database row with no serving size: its "serving" is 100 g/ml. */
+    /**
+     * True for a food-database row with no serving size: its "serving" is 100 g or 100 ml ([servingUnit]), or
+     * [PER_100_ANY] when the database does not say which.
+     */
     val per100: Boolean = false,
 ) {
     /**
      * The units an amount of this food can be given in: servings, g or ml when the serving's size is known, and
      * the units the serving is described in ("1 1/2 cups (8 fl oz)" gives cups and fl oz). A serving whose weight is
-     * known in g also takes oz, and one known only in oz also takes g; likewise ml and fl oz. A food without a serving size has g/ml only.
+     * known in g also takes oz, and one known only in oz also takes g; likewise ml and fl oz. A food without a serving size
+     * takes its unit (and so oz or fl oz), or g/ml alone when its unit is not known.
      */
     val measures: List<Measure>
         get() {
-            if (per100) return listOf(Measure(IN_WEIGHT, "g/ml", 100.0))
-            val out = mutableListOf(Measure(IN_SERVINGS, "servings", 1.0))
+            if (per100 && servingDesc == PER_100_ANY) return listOf(Measure(IN_WEIGHT, "g/ml", 100.0))
+            val out = if (per100) mutableListOf() else mutableListOf(Measure(IN_SERVINGS, "servings", 1.0))
             if (servingAmount != null) out += Measure(IN_WEIGHT, servingUnit, servingAmount)
             val label = labelMeasures(servingDesc)
             // "1 cup" is left out: it is the same as a serving.
@@ -165,6 +169,9 @@ data class Food(
             per.sodium.roundToLong(),
         ).joinToString("\u0001")
 }
+
+/** The serving text of a food without a serving size whose values may be per 100 g or per 100 ml. */
+const val PER_100_ANY = "100 g/ml"
 
 /** A unit an amount of a food can be given in. [perServing] of it make one serving; [code] is what a diary line stores. */
 data class Measure(val code: Int, val unit: String, val perServing: Double)

@@ -179,11 +179,13 @@ class ModelTest {
         assertEquals("1 servings, 29.574 ml", units("1 fl oz"))
         assertEquals("1 servings", units("about 10 chips"))
         assertEquals("1 servings", units("1 serving"))
-        assertEquals(
-            "100 g/ml",
-            Food(name = "x", servingDesc = "100 g/ml", servingAmount = 100.0, per = Nutrients(), per100 = true).measures
-                .joinToString { "${fmtQty(it.perServing)} ${it.unit}" },
-        )
+        // A food without a serving size: in its unit and the US one, or in g/ml alone when its unit is not known.
+        fun per100(desc: String, unit: String = "g") =
+            Food(name = "x", servingDesc = desc, servingAmount = 100.0, servingUnit = unit, per = Nutrients(), per100 = true)
+                .measures.joinToString { "${fmtQty(it.perServing)} ${it.unit}" }
+        assertEquals("100 g/ml", per100(PER_100_ANY))
+        assertEquals("100 g, 3.527 oz", per100("100 g"))
+        assertEquals("100 ml, 3.381 fl oz", per100("100 ml", "ml"))
 
         // The code of a unit does not depend on which other parts parse, and an unknown code means servings.
         val f = Food(name = "x", servingDesc = "1.5 cups (8 fl oz)", per = Nutrients(kcal = 150.0))

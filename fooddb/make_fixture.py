@@ -17,7 +17,7 @@ ROWS = [
       sat=1.3, trans=0.0, poly=2.6, mono=2.1, chol_mg=10.0,
       more={'sugars': 3.6, 'fiber': 10.3, 'iron': 28.9, 'vitamin_d': 3.6, 'vitamin_b12': 4.82}),
     r(2, '112', '00049000028911', 'Cola', 'Coca-Cola', 355.0, 'ml', '1 can', 39.4, 11.0, 0.0, 0.0, 12.7),
-    r(4, '113', None, 'Bananas, raw', None, None, None, None, 89.0, 22.8, 0.3, 1.1, 1.0),
+    r(4, '113', None, 'Bananas, raw', None, None, 'g', None, 89.0, 22.8, 0.3, 1.1, 1.0),
     r(1, '114', '00012345678905', 'Yogurt, strawberry', 'Yoplait', 170.0, 'g', '170.0g', 47.0, 8.8, 0.0, 2.9, 44.0),
 ]
 

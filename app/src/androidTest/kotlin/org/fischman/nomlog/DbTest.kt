@@ -190,7 +190,7 @@ class DbTest {
         assertEquals(150.0 + 89.0 * 1.2, meal.nutrients.kcal, 1e-6)
         db.logSavedMeal(meal.id, day.plusDays(1), 0)
         assertEquals(listOf("Rolled oats", "Bananas, raw"), db.entries(day.plusDays(1)).map { it.food.name })
-        assertEquals("120 g/ml", db.entries(day.plusDays(1))[1].quantityText)
+        assertEquals("120 g", db.entries(day.plusDays(1))[1].quantityText)
         db.hideFood(id)
         assertEquals(emptyList<Food>(), db.recentFoods("oats"))
         assertEquals(2, db.entries(day).size) // hidden foods stay in the diary

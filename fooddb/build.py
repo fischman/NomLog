@@ -20,7 +20,11 @@ What goes in:
 - USDA Branded: market_country United States or US; per GTIN the record with the latest publication_date (then
   available_date, fdc_id). Branded wins over OFF for a GTIN both have.
 - USDA Foundation / SR Legacy / FNDDS: generic foods, no barcode; the first food_portion row (by seq_num) with a
-  gram weight becomes the serving.
+  gram weight becomes the serving. Their values are per 100 g.
+- The unit of the per-100 basis of a row without a serving: g for the generic USDA foods; USDA Branded's
+  serving_size_unit ("converted to a 100-unit basis, either gram (g) or milliliter (ml), depending on which was
+  received from the data provider", Branded Foods documentation); a cleared 100 g/ml serving's unit (below);
+  otherwise not known. OFF's CSV export does not say: its _100g columns are "for 100 g or 100 ml of product".
 - Rows with no name (no ASCII letter), no energy, energy outside 0-1000 kcal/100 g, 0 kcal, or a serving of
   SERVING_MAX (10 kg or 10 l) or more are dropped. Energy fallback: kcal, then Atwater specific/general (USDA
   Foundation), then kJ / 4.184.
@@ -28,7 +32,8 @@ What goes in:
   than pure salt has (NA_MAX), and so on (see UNIT_MAX).
 - Search order: foods with a serving first, then shorter name + brand; among foods of the same name, those giving
   every nutrient, then those giving the main ones (MAIN), then those giving more (see RANK).
-- A serving of exactly 100 g/ml with no household text is cleared (the per-100 basis, not a serving).
+- A serving of exactly 100 g/ml with no household text is cleared (the per-100 basis, not a serving); its unit is
+  kept, as the unit of the per-100 basis.
 - Rows equal in name, brand, rounded kcal and serving collapse into one (preferring USDA Branded, then rows with a
   serving); every barcode of a collapsed row still resolves through the barcodes table.
 - Barcodes are normalised to GTIN-14 (digits only, zero-padded). Codes with > 14 digits, or < 7 significant digits
@@ -383,9 +388,9 @@ def finish(r):
     if name and len(name) < 4:
         dq |= b['name_lt4_chars']
     sq_raw = sq
-    # a "serving" that is just 100 g/ml is the per-100 basis, not a serving
+    # a "serving" that is just 100 g/ml is the per-100 basis, not a serving; its unit says which basis
     if sq == 100 and SERVING_100.fullmatch(stext or ''):
-        sq = su = stext = None
+        sq = stext = None
         dq |= b['serving_100_cleared']
     app_st = stext
     if stext and sq is not None:
@@ -885,7 +890,8 @@ def load_generic(path, data_type, src, by_nbr=False):
         p = portions.get(fid)
         if p is None:
             st['kept_no_portion'] += 1
-        out.append(row(src, fid, None, name, None, p[1] if p else None, 'g' if p else None,
+        # Their values are per 100 g, serving or not.
+        out.append(row(src, fid, None, name, None, p[1] if p else None, 'g',
                        p[2] if p else None, kcal, n.get(N_CARB), n.get(N_FAT), n.get(N_PROT),
                        n.get(N_NA), None, **usda_fats(n)))
     st['kept'] = len(out)
@@ -923,7 +929,7 @@ CREATE TABLE foods(
   name TEXT NOT NULL,
   brand_id INTEGER REFERENCES brands(id),
   serving_qty INTEGER,     -- tenths of serving_unit; NULL = no serving, values are per 100 g/ml only
-  serving_unit INTEGER,    -- 0 = g, 1 = ml
+  serving_unit INTEGER,    -- 0 = g, 1 = ml; with no serving, the per-100 basis (NULL: not known)
   serving_text TEXT,       -- household serving, free text; NULL if it only repeats serving_qty
   nutrients BLOB NOT NULL  -- per 100 g/ml, packed: see pack()
 );
@@ -1177,6 +1183,9 @@ def main():
     db.execute('INSERT INTO f(ord) SELECT ord FROM (SELECT m.* FROM k JOIN m USING (ord) WHERE k.keeper = k.ord) '
                'ORDER BY ' + RANK)
     pr['rows_out'] = one('SELECT count(*) FROM f')
+    # The rows without a serving, by source and the unit of their per-100 basis.
+    pr['no_serving_basis'] = {'%s_%s' % (SRC[src], su or 'unknown'): n for src, su, n in db.execute(
+        'SELECT source, su, count(*) FROM f JOIN m USING (ord) WHERE sq IS NULL GROUP BY 1, 2 ORDER BY 1, 2')}
     db.execute('CREATE UNIQUE INDEX f_ord ON f(ord)')
     pr['dropped_duplicates'] = (pr['rows_in'] - pr['dropped_kcal_zero'] - pr['dropped_serving_too_big']
                                 - pr['rows_out'])
