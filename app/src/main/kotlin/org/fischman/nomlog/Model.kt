@@ -119,18 +119,31 @@ data class Food(
 ) {
     /**
      * The units an amount of this food can be given in: servings, g or ml when the serving's size is known, and
-     * the units the serving is described in ("1 1/2 cups (8 fl oz)" gives cups and fl oz). A food without a serving
-     * size has g/ml only.
+     * the units the serving is described in ("1 1/2 cups (8 fl oz)" gives cups and fl oz). A serving whose weight is
+     * known in g also takes oz, and one known only in oz also takes g; likewise ml and fl oz. A food without a serving size has g/ml only.
      */
     val measures: List<Measure>
         get() {
             if (per100) return listOf(Measure(IN_WEIGHT, "g/ml", 100.0))
             val out = mutableListOf(Measure(IN_SERVINGS, "servings", 1.0))
             if (servingAmount != null) out += Measure(IN_WEIGHT, servingUnit, servingAmount)
+            val label = labelMeasures(servingDesc)
             // "1 cup" is left out: it is the same as a serving.
-            for (m in labelMeasures(servingDesc)) {
+            for (m in label) {
                 if (m.perServing != 1.0 && out.none { it.unit.equals(m.unit, ignoreCase = true) }) {
                     out += m
+                }
+            }
+            // The other of g and oz, and of ml and fl oz, after the one known; none when the serving text states
+            // both. An oz or fl oz in the serving text is used only when the serving's size is not known.
+            for (c in CONVERSIONS) {
+                val metric = (out + label).firstOrNull { unitKey(it.unit) in c.metric }
+                val imperial = label.firstOrNull { unitKey(it.unit) in c.imperial }
+                if (metric != null && imperial == null) {
+                    out.add(out.indexOf(metric) + 1, Measure(c.code, c.unit, metric.perServing / c.factor))
+                } else if (imperial != null && metric == null && servingAmount == null) {
+                    val at = out.indexOf(imperial).let { if (it < 0) out.size else it + 1 }
+                    out.add(at, Measure(IN_WEIGHT, c.metric.first(), imperial.perServing * c.factor))
                 }
             }
             return out
@@ -160,6 +173,29 @@ const val IN_SERVINGS = 0
 
 /** In g or ml. */
 const val IN_WEIGHT = 1
+
+/** In oz, for a food whose serving's weight is known in g. */
+const val IN_OZ = -1
+
+/** In fl oz, for a food whose serving's volume is known in ml. */
+const val IN_FL_OZ = -2
+
+/** A metric unit and its US one: [factor] of the [metric] unit (its first spelling) make one [unit]. */
+private class Conversion(val metric: List<String>, val imperial: Set<String>, val unit: String, val factor: Double, val code: Int)
+
+private val CONVERSIONS = listOf(
+    Conversion(listOf("g", "gr", "gram", "grams"), setOf("oz", "ounce", "ounces"), "oz", 28.349523125, IN_OZ),
+    Conversion(
+        listOf("ml", "milliliter", "milliliters", "millilitre", "millilitres"),
+        setOf("fl oz", "floz", "fl ounce", "fl ounces", "fluid ounce", "fluid ounces"),
+        "fl oz",
+        29.5735295625,
+        IN_FL_OZ,
+    ),
+)
+
+/** A unit as written, for matching: lower case, without dots, single spaces ("Fl. Oz" is "fl oz"). */
+private fun unitKey(unit: String) = unit.lowercase().replace(".", "").trim().replace(Regex("""\s+"""), " ")
 
 private val MEASURE = Regex("""^\s*(?:(\d+)\s+(\d+)/(\d+)|(\d+)/(\d+)|(\d+(?:[.,]\d+)?|[.,]\d+))\s*(\p{L}[^|,;]*)""")
 

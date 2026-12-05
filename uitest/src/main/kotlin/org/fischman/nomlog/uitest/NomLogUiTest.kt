@@ -120,13 +120,16 @@ class NomLogUiTest {
         click(By.text("←"))
         waitFor(By.text("Remaining"))
 
-        // Edit: by weight when the food has a serving size; then delete.
+        // Edit: by weight, in g or oz, when the food has a serving size; then delete.
         tapTo(By.text(name), By.text("Edit entry"))
         find(By.text("servings"))?.let { unit ->
             tapTo(By.text("servings"), By.text("g")).tap()
             waitGone(By.text("servings"))
             fill(0, "10")
             waitUntil("kcal for 10 g") { kcalShown() in 1 until perServing }
+            // ... or in oz, which restates the 10 g (0.353 oz).
+            tapTo(By.text("g"), By.text("oz")).tap()
+            waitUntil("10 g in oz") { field(0).text.toDoubleOrNull()?.let { it in 0.34..0.36 } == true }
         }
         click(By.text("Delete"))
         waitFor(By.text("Remaining"))

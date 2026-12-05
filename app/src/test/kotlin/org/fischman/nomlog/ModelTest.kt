@@ -162,14 +162,21 @@ class ModelTest {
         fun units(desc: String, amount: Double? = null, unit: String = "g") =
             Food(name = "x", servingDesc = desc, servingAmount = amount, servingUnit = unit, per = Nutrients()).measures
                 .joinToString { "${fmtQty(it.perServing)} ${it.unit}" }
-        assertEquals("1 servings, 240 g, 1.5 cups", units("1.5 cups", 240.0))
-        assertEquals("1 servings, 40 g, 0.5 cup", units("1/2 cup (40 g)", 40.0))
-        assertEquals("1 servings, 1.5 cup, 40 g", units("1 1/2 cup (40g)"))
+        assertEquals("1 servings, 240 g, 8.466 oz, 1.5 cups", units("1.5 cups", 240.0))
+        assertEquals("1 servings, 40 g, 1.411 oz, 0.5 cup", units("1/2 cup (40 g)", 40.0))
+        assertEquals("1 servings, 1.5 cup, 40 g, 1.411 oz", units("1 1/2 cup (40g)"))
         assertEquals("1 servings, 240 ml, 8 fl oz", units("240 ml (8 fl oz)", 240.0, "ml"))
-        assertEquals("1 servings, 30 g, 12 chips", units("12 chips | about (30 g)", 30.0))
+        assertEquals("1 servings, 355 ml, 12.004 fl oz", units("1 can", 355.0, "ml"))
+        assertEquals("1 servings, 30 g, 1.058 oz, 12 chips", units("12 chips | about (30 g)", 30.0))
         assertEquals("1 servings, 0,5 l".replace(",5 l", ".5 l"), units("0,5 l"))
         // A unit that is one serving, and text without a number, add nothing.
         assertEquals("1 servings, 28 g", units("1 oz. (28 g)", 28.0))
+        // g and oz convert, and ml and fl oz: oz for a weight in g, g for one in oz only; an oz with a volume is not a weight.
+        assertEquals("1 servings, 3 oz, 85.049 g", units("3 oz"))
+        assertEquals("1 servings, 28.35 g", units("1 ounce"))
+        assertEquals("1 servings, 30 ml, 1.014 fl oz, 2 tbsp", units("2 tbsp (1 oz)", 30.0, "ml"))
+        assertEquals("1 servings, 8 Fl. Oz, 236.588 ml", units("8 Fl. Oz"))
+        assertEquals("1 servings, 29.574 ml", units("1 fl oz"))
         assertEquals("1 servings", units("about 10 chips"))
         assertEquals("1 servings", units("1 serving"))
         assertEquals(
@@ -180,13 +187,19 @@ class ModelTest {
 
         // The code of a unit does not depend on which other parts parse, and an unknown code means servings.
         val f = Food(name = "x", servingDesc = "1.5 cups (8 fl oz)", per = Nutrients(kcal = 150.0))
-        assertEquals(listOf(0, 2, 3), f.measures.map { it.code })
+        assertEquals(listOf(0, 2, 3, 1), f.measures.map { it.code })
         val e = Entry(date = java.time.LocalDate.MIN, meal = 0, food = f, servings = 0.85 / 1.5, unit = 2)
         assertEquals("0.85 cups", e.quantityText)
         assertEquals("4.533 fl oz", e.copy(unit = 3).quantityText)
         assertEquals("0.567 × 1.5 cups (8 fl oz)", e.copy(unit = 0).quantityText)
-        assertEquals("0.567 × 1.5 cups (8 fl oz)", e.copy(unit = 1).quantityText)
+        assertEquals("134.067 ml", e.copy(unit = 1).quantityText)
+        assertEquals("0.567 × 1.5 cups (8 fl oz)", e.copy(unit = 5).quantityText)
         assertEquals(85.0, e.nutrients.kcal, 1e-9)
+
+        val g = Food(name = "x", servingDesc = "1 piece", servingAmount = 56.69904625, per = Nutrients(kcal = 100.0))
+        assertEquals("3 oz", Entry(date = java.time.LocalDate.MIN, meal = 0, food = g, servings = 1.5, unit = IN_OZ).quantityText)
+        val ml = g.copy(servingAmount = 59.147059125, servingUnit = "ml")
+        assertEquals("3 fl oz", Entry(date = java.time.LocalDate.MIN, meal = 0, food = ml, servings = 1.5, unit = IN_FL_OZ).quantityText)
     }
 
     @Test
@@ -223,7 +236,7 @@ class ModelTest {
         assertFalse(r.per100)
         // 360 g of rice and 300 g of beans, in 4 servings.
         assertEquals(165.0, r.servingAmount!!, 1e-9)
-        assertEquals(listOf("servings", "g"), r.measures.map { it.unit })
+        assertEquals(listOf("servings", "g", "oz"), r.measures.map { it.unit })
         // An ingredient of unknown weight, or one in ml among ones in g, leaves the serving's weight unknown.
         assertNull(recipeFood(base, 4.0, items + Entry(date = day, meal = 0, food = GENERIC, servings = 1.0)).servingAmount)
         assertNull(

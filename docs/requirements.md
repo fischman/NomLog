@@ -14,7 +14,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - D3. A food entry carries a food, a quantity, calories and nutrient info.
 - D7. Quantity is entered in the units the food's label lists, chosen from a drop-down next to the amount: a
   number of servings, grams or millilitres when the serving's size is known, or a unit the serving is described
-  in (a serving of "1.5 cups (8 fl oz)" also takes cups or fl oz). A food without a serving size takes g/ml only.
+  in (a serving of "1.5 cups (8 fl oz)" also takes cups or fl oz). A serving whose weight is known in grams also
+  takes oz, and one known only in oz also takes grams; likewise millilitres and fl oz. A food without a serving size takes g/ml only.
   The diary shows the amount in the unit it was entered in.
   Tapping into a number box selects what it holds, so typing replaces it.
 - D4. A food entry stores a copy of the food's name and nutrient values at logging time, so history is unaffected
