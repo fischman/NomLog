@@ -28,6 +28,16 @@ val dirty = providers.exec {
     isIgnoreExitValue = true
 }.result.get().exitValue != 0
 val gitCommit = git("rev-parse", "--short", "HEAD").ifEmpty { "unknown" } + if (dirty) "-dirty" else ""
+// A Play build must name the commit it was built from: stop rather than ship "unknown" (git missing, or too old for
+// the repository: relative worktrees need git 2.48) or "-dirty".
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    val commit = gitCommit
+    doFirst {
+        check(commit != "unknown" && !commit.endsWith("-dirty")) {
+            "Release build from commit \"$commit\": build from a clean checkout that `git rev-parse HEAD` can read"
+        }
+    }
+}
 
 android {
     namespace = "org.fischman.nomlog"
