@@ -62,7 +62,7 @@ android {
     externalNativeBuild { ndkBuild { path = file("src/main/jni/Android.mk") } }
 
     // The food database ships as an asset of zstd chunks, stored as is so that FoodDb can read it in place.
-    sourceSets["main"].assets.srcDir(foodDbAssets)
+    sourceSets["main"].assets.directories += foodDbAssets.path
     androidResources { noCompress += "zdb" }
 
     signingConfigs {
@@ -93,8 +93,8 @@ android {
 
     // The locally built types are a separate app, "NomLog LOCAL" with a red icon, so they can be installed next to
     // the one from the Play Store (release, built by build-and-deploy.sh --release-aab) without touching its data.
-    sourceSets["debug"].res.srcDir("src/local/res")
-    sourceSets["debugRelease"].res.srcDir("src/local/res")
+    sourceSets["debug"].res.directories += "src/local/res"
+    sourceSets["debugRelease"].res.directories += "src/local/res"
 
     buildFeatures {
         compose = true
@@ -117,7 +117,7 @@ android {
     }
 
     // The device tests read the same food database fixture as the screenshot renderer.
-    sourceSets["androidTest"].assets.srcDir("src/test/resources")
+    sourceSets["androidTest"].assets.directories += "src/test/resources"
 }
 
 dependencies {
