@@ -47,9 +47,8 @@ import org.fischman.nomlog.IN_SERVINGS
 import org.fischman.nomlog.MEALS
 import org.fischman.nomlog.Nav
 import org.fischman.nomlog.Screen
-import org.fischman.nomlog.barcodeNumbers
-import org.fischman.nomlog.embeddedBarcodes
 import org.fischman.nomlog.fmt0
+import org.fischman.nomlog.scanLookup
 import org.fischman.nomlog.searchWords
 import org.fischman.nomlog.toNumber
 import org.fischman.nomlog.typedBarcode
@@ -64,6 +63,9 @@ import java.time.LocalDate
  * With [recipe], it picks an ingredient for that recipe instead: no saved meals, and not the recipe itself or a
  * recipe that contains it.
  */
+/** The scanner's 2D formats; the rest are linear (scanLookup). */
+private val TWO_D_FORMATS = setOf(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_DATA_MATRIX, Barcode.FORMAT_PDF417, Barcode.FORMAT_AZTEC)
+
 @Composable
 fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int, recipe: RecipeDraft? = null) {
     val db = app.userDb
@@ -130,21 +132,14 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int, recipe: RecipeD
 
     /** Opens Google Play services' scan screen and goes on with the food the barcode belongs to. */
     fun scan() {
-        val options = GmsBarcodeScannerOptions.Builder()
-            // Code 128 for stores' markdown stickers, which embed the product's UPC (embeddedBarcodes).
-            .setBarcodeFormats(
-                Barcode.FORMAT_UPC_A,
-                Barcode.FORMAT_UPC_E,
-                Barcode.FORMAT_EAN_13,
-                Barcode.FORMAT_EAN_8,
-                Barcode.FORMAT_CODE_128,
-            ).build()
+        // All formats: stores' markdown stickers use Code 128 (embeddedBarcodes), and GS1 Digital Link QR codes carry a GTIN.
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).build()
         GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { b ->
                 val raw = b.rawValue ?: ""
-                val numbers = barcodeNumbers(raw, upcE = b.format == Barcode.FORMAT_UPC_E)
-                val n = numbers.firstOrNull()
-                val food = byBarcode(numbers) ?: byBarcode(embeddedBarcodes(raw))
+                val lookup = scanLookup(raw, linear = b.format !in TWO_D_FORMATS, upcE = b.format == Barcode.FORMAT_UPC_E)
+                val n = lookup.exact.firstOrNull()
+                val food = byBarcode(lookup.exact) ?: byBarcode(lookup.embedded)
                 when {
                     food == null && n == null -> message = "No food found for code $raw"
                     food != null -> choose(food)

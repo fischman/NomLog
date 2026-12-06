@@ -51,6 +51,23 @@ class ModelTest {
     }
 
     @Test
+    fun scanLookups() {
+        assertEquals("00011110704566", digitalLinkGtin("https://id.gs1.org/01/00011110704566"))
+        assertEquals("00011110704566", digitalLinkGtin("https://example.com/shop/01/00011110704566/10/ABC?17=261231"))
+        assertNull(digitalLinkGtin("https://example.com/track/0123456789012345"))
+        assertNull(digitalLinkGtin("https://example.com/01/123"))
+        assertEquals(ScanLookup(listOf(11110704566L), emptyList()), scanLookup("https://id.gs1.org/01/00011110704566", linear = false))
+        // Other 2D text: digits only are a barcode; nothing else is searched.
+        assertEquals(ScanLookup(listOf(16000275287L), emptyList()), scanLookup("016000275287", linear = false))
+        assertEquals(ScanLookup(emptyList(), emptyList()), scanLookup("https://example.com/track/92000111107045600450", linear = false))
+        // A linear code: the sticker is searched for its embedded UPC.
+        val sticker = scanLookup("92000111107045600450", linear = true)
+        assertEquals(emptyList<Long>(), sticker.exact)
+        assertTrue(11110704566L in sticker.embedded)
+        assertEquals(listOf(42100005264L), scanLookup("04252614", linear = true, upcE = true).exact)
+    }
+
+    @Test
     fun typedBarcodes() {
         assertEquals(listOf(73390000165L), typedBarcode(" 073390000165 "))
         assertEquals(listOf(757492L, 7574000092L), typedBarcode("00757492"))

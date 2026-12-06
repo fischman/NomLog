@@ -481,6 +481,25 @@ fun embeddedBarcodes(raw: String): List<Long> {
     return (out - barcodeNumbers(raw).toSet()).toList()
 }
 
+private val DIGITAL_LINK = Regex("""^https?://[^/?#]+(?:/[^?#]*)?/01/(\d{8,14})(?:[/?#].*)?$""")
+
+/** The GTIN in a GS1 Digital Link, e.g. https://id.gs1.org/01/00011110704566 (its /01/ path element); null for other text. */
+fun digitalLinkGtin(raw: String): String? = DIGITAL_LINK.matchEntire(raw.trim())?.groupValues?.get(1)
+
+/** The numbers to look a scanned code up by: [exact] first, then [embedded] (embeddedBarcodes) if none of those is found. */
+data class ScanLookup(val exact: List<Long>, val embedded: List<Long>)
+
+/**
+ * What to look a scanned code up by. A GS1 Digital Link gives its GTIN. Other text from a 2D code (QR, Data Matrix,
+ * PDF417, Aztec) is a barcode only if it is all digits, and is not searched for an embedded one: web addresses carry
+ * runs of digits that are not barcodes. A linear code ([linear]) is also searched, for stores' markdown stickers.
+ */
+fun scanLookup(raw: String, linear: Boolean, upcE: Boolean = false): ScanLookup {
+    digitalLinkGtin(raw)?.let { return ScanLookup(barcodeNumbers(it), emptyList()) }
+    if (!linear) return ScanLookup(if (raw.all { it.isDigit() }) barcodeNumbers(raw) else emptyList(), emptyList())
+    return ScanLookup(barcodeNumbers(raw, upcE), embeddedBarcodes(raw))
+}
+
 /** The numbers to look up a barcode typed in the search box by: a search of only digits, 8 to 14 of them, is a barcode. */
 fun typedBarcode(query: String): List<Long> {
     val q = query.trim()

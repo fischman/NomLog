@@ -130,7 +130,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F20. A scanned code that is not a known barcode is searched for an embedded one (user, 2026-12-06), for stores'
   markdown stickers that cover the product's barcode: e.g. GS1-128 (92)000111107045600450 holds UPC 01111070456
   without its check digit, then the price $4.50. Every run of 8 or more of its digits is tried as is (if its last
-  digit is a valid check digit) and with a check digit added, longest first. The scanner reads Code 128 for this.
+  digit is a valid check digit) and with a check digit added, longest first. Only linear codes are searched so.
+- F21. The scanner reads all formats (user, 2026-12-06). A GS1 Digital Link (e.g. https://id.gs1.org/01/00011110704566)
+  is looked up by its GTIN; other text from a 2D code is looked up only if it is all digits, as web addresses carry
+  runs of digits that are not barcodes.
 - F19. A barcode can also be typed into the search box (user, 2026-12-01): a search of only digits, 8 to 14 of
   them, is looked up as a barcode, like a scan (F7), in place of the database's text matches. An unknown barcode
   offers "Create food" with the barcode filled in (C6), as an unknown scanned one does.
