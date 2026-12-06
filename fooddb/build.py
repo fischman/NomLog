@@ -25,8 +25,8 @@ What goes in:
   serving_size_unit ("converted to a 100-unit basis, either gram (g) or milliliter (ml), depending on which was
   received from the data provider", Branded Foods documentation); a cleared 100 g/ml serving's unit (below);
   for OFF, whose CSV export does not say (its _100g columns are "for 100 g or 100 ml of product"), the unit its
-  package size (quantity) and serving text name, if only metric weight or only volume (see basis_of); otherwise not
-  known.
+  package size (quantity) and serving text name, if only metric weight or only volume (see basis_of), and ml only
+  for a food tagged en:beverages; otherwise not known.
 - Rows with no name (no ASCII letter), no energy, energy outside 0-1000 kcal/100 g, 0 kcal, or a serving of
   SERVING_MAX (10 kg or 10 l) or more are dropped. Energy fallback: kcal, then Atwater specific/general (USDA
   Foundation), then kJ / 4.184.
@@ -124,7 +124,7 @@ MORE = [n for n in NUTRIENTS if n[0] not in FIELD]
 # 1.43 g/ml (339 g a cup; both from USDA SR Legacy), so 118 g of sugars per 100 ml. For a food whose serving is in ml, a
 # nutrient measured in g may go up to ML_MAX g per 100 ml. Above that the build of 2026-11-30 found errors such as
 # kombucha with 133 g of sugars, coconut water with 140 g of water and olive oil with 143 g of monounsaturated fat.
-# A food with no serving gets the per-100 g limits.
+# A food with no serving gets the limits of its per-100 unit (serving_unit), and the per-100 g ones if that is unknown.
 UNIT_MAX = {'g': 100, 'mg': 100000, 'µg': 100000000}
 ML_MAX = 120
 WANT = {N_KCAL, N_KCAL_SPEC, N_KCAL_GEN, N_KJ, N_PROT, N_FAT, N_CARB, N_NA,
@@ -516,11 +516,12 @@ def read_off(path, queues):
 
 
 BASIS_ML = re.compile(r'\d\s*(ml|cl|dl|l|lt|ltr|litres?|liters?|fl\.?\s*oz|fluid\s+ounces?)\b', re.I)
-BASIS_G = re.compile(r'\d\s*(g|gr|grams?|kg|mg)\b', re.I)
+BASIS_G = re.compile(r'\d\s*(g|gr|grams?|kg|mg|lbs?|pounds?)\b', re.I)
 
 
 def basis_of(text):
-    """'g' or 'ml' when text names amounts in metric weight only, or in volume (ml, l, fl oz) only; else None."""
+    """'g' or 'ml' when text names amounts in metric weight (or pounds) only, or in volume (ml, l, fl oz) only; else
+    None, also when it names both."""
     v, w = bool(BASIS_ML.search(text)), bool(BASIS_G.search(text))
     return 'ml' if v and not w else 'g' if w and not v else None
 
@@ -537,11 +538,11 @@ def load_off(q, stage):
     ix = {h: i for i, h in enumerate(hdr)}
     nh = len(hdr)
     (i_ct, i_name, i_kcal, i_kj, i_e, i_na, i_chol, i_creator, i_code, i_ss, i_sq, i_brands, i_carb, i_fat,
-     i_prot, i_mod, i_sat, i_trans, i_poly, i_mono, i_qty) = (ix[k] for k in (
+     i_prot, i_mod, i_sat, i_trans, i_poly, i_mono, i_qty, i_cats) = (ix[k] for k in (
         'countries_tags', 'product_name', 'energy-kcal_100g', 'energy-kj_100g', 'energy_100g', 'sodium_100g',
         'cholesterol_100g', 'creator', 'code', 'serving_size', 'serving_quantity', 'brands', 'carbohydrates_100g',
         'fat_100g', 'proteins_100g', 'last_modified_t', 'saturated-fat_100g', 'trans-fat_100g',
-        'polyunsaturated-fat_100g', 'monounsaturated-fat_100g', 'quantity'))
+        'polyunsaturated-fat_100g', 'monounsaturated-fat_100g', 'quantity', 'categories_tags'))
     more_cols = [(n[0], n[5], ix[n[4] + '_100g']) for n in MORE]
     ml = re.compile(r'\d\s*ml\b', re.I)
     for n_line, line in (x for batch in iter(q.get, None) for x in batch):
@@ -575,14 +576,20 @@ def load_off(q, stage):
         if sq is not None and sq <= 0:
             sq = None
         # OFF serving_quantity is grams (or ml, parsed from serving_size)
-        su = None
         if sq is not None:
             su = 'ml' if stext and ml.search(stext) else 'g'
         else:
             # The per-100 basis, which the export does not give: the unit the package size or serving names, when
             # only one kind (a plain oz can be weight or fluid). OFF fills its own per-100 unit from the former.
-            su = basis_of(rec[i_qty] + ' | ' + (stext or ''))
-            st['no_serving_basis_%s' % (su or 'unknown')] += 1
+            # Many foods sold by volume (oils, sauces, ice cream) give nutrients per 100 g, so ml only for drinks.
+            text = rec[i_qty] + ' | ' + (stext or '')
+            su = basis_of(text)
+            if su == 'ml' and 'en:beverages' not in rec[i_cats].split(','):
+                su = None
+                st['basis_from_text_ml_not_beverage'] += 1
+            elif su is None and BASIS_ML.search(text) and BASIS_G.search(text):
+                st['basis_from_text_both'] += 1
+            st['basis_from_text_%s' % (su or 'unknown')] += 1
         more = {}
         for k, f, i in more_cols:
             if rec[i]:
