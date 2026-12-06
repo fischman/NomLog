@@ -128,6 +128,8 @@ dependencies {
     // Barcode scanning. The scan screen runs inside Google Play services, so the app has no camera code and needs
     // no camera permission.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // The scanner's play-services-base asks for fragment 1.0.0, which Play Console reports as outdated.
+    implementation("androidx.fragment:fragment:1.9.1")
     // SQLite with a VFS of the app's own, to read the food database inside the APK (FoodDb).
     implementation("androidx.sqlite:sqlite-bundled:2.7.1")
 
