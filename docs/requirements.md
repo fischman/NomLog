@@ -127,6 +127,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F6. Not in Android Auto Backup: it is part of the APK, not of the app's data (see B2).
 - F7. Barcode scan finds a food; the user then enters only the quantity. Scanning uses the scanner in Google Play
   services, so that the app needs neither the camera nor the internet permission.
+- F20. A scanned code that is not a known barcode is searched for an embedded one (user, 2026-12-06), for stores'
+  markdown stickers that cover the product's barcode: e.g. GS1-128 (92)000111107045600450 holds UPC 01111070456
+  without its check digit, then the price $4.50. Every run of 8 or more of its digits is tried as is (if its last
+  digit is a valid check digit) and with a check digit added, longest first. The scanner reads Code 128 for this.
 - F19. A barcode can also be typed into the search box (user, 2026-12-01): a search of only digits, 8 to 14 of
   them, is looked up as a barcode, like a scan (F7), in place of the database's text matches. An unknown barcode
   offers "Create food" with the barcode filled in (C6), as an unknown scanned one does.

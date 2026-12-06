@@ -37,6 +37,20 @@ class ModelTest {
     }
 
     @Test
+    fun embeddedBarcodes() {
+        assertEquals('6', gtinCheckDigit("01111070456"))
+        assertEquals('7', gtinCheckDigit("01600027528"))
+        // A markdown sticker, GS1-128 (92)000111107045600450: UPC 01111070456 without its check digit, then the price.
+        val sticker = embeddedBarcodes("92000111107045600450")
+        assertTrue(11110704566L in sticker)
+        assertTrue(sticker.all { it < 100_000_000_000_000L })
+        // A run that is a valid barcode is tried as is; numbers barcodeNumbers gives are not repeated.
+        assertTrue(16000275287L in embeddedBarcodes("99016000275287"))
+        assertTrue(16000275287L !in embeddedBarcodes("016000275287"))
+        assertEquals(emptyList<Long>(), embeddedBarcodes("1234567"))
+    }
+
+    @Test
     fun typedBarcodes() {
         assertEquals(listOf(73390000165L), typedBarcode(" 073390000165 "))
         assertEquals(listOf(757492L, 7574000092L), typedBarcode("00757492"))

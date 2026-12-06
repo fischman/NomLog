@@ -48,6 +48,7 @@ import org.fischman.nomlog.MEALS
 import org.fischman.nomlog.Nav
 import org.fischman.nomlog.Screen
 import org.fischman.nomlog.barcodeNumbers
+import org.fischman.nomlog.embeddedBarcodes
 import org.fischman.nomlog.fmt0
 import org.fischman.nomlog.searchWords
 import org.fischman.nomlog.toNumber
@@ -130,14 +131,22 @@ fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int, recipe: RecipeD
     /** Opens Google Play services' scan screen and goes on with the food the barcode belongs to. */
     fun scan() {
         val options = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8).build()
+            // Code 128 for stores' markdown stickers, which embed the product's UPC (embeddedBarcodes).
+            .setBarcodeFormats(
+                Barcode.FORMAT_UPC_A,
+                Barcode.FORMAT_UPC_E,
+                Barcode.FORMAT_EAN_13,
+                Barcode.FORMAT_EAN_8,
+                Barcode.FORMAT_CODE_128,
+            ).build()
         GmsBarcodeScanning.getClient(context, options).startScan()
             .addOnSuccessListener { b ->
-                val numbers = barcodeNumbers(b.rawValue ?: "", upcE = b.format == Barcode.FORMAT_UPC_E)
+                val raw = b.rawValue ?: ""
+                val numbers = barcodeNumbers(raw, upcE = b.format == Barcode.FORMAT_UPC_E)
                 val n = numbers.firstOrNull()
-                val food = byBarcode(numbers)
+                val food = byBarcode(numbers) ?: byBarcode(embeddedBarcodes(raw))
                 when {
-                    n == null -> message = "Could not read a product barcode (${b.rawValue})"
+                    food == null && n == null -> message = "No food found for code $raw"
                     food != null -> choose(food)
                     else -> missingBarcode = n
                 }

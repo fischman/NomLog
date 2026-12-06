@@ -436,8 +436,7 @@ fun expandUpcE(code: String): String? {
         else -> "${m.substring(0, 5)}0000${m[5]}"
     }
     val eleven = d[0] + body
-    val sum = eleven.withIndex().sumOf { (i, c) -> (c - '0') * if (i % 2 == 0) 3 else 1 }
-    return eleven + ((10 - sum % 10) % 10)
+    return eleven + gtinCheckDigit(eleven)
 }
 
 /** A scanned or typed barcode as the number the food database keys on. UPC-E is expanded first. */
@@ -455,6 +454,31 @@ fun barcodeNumber(raw: String, upcE: Boolean = false): Long? {
 fun barcodeNumbers(raw: String, upcE: Boolean = false): List<Long> {
     val digits = raw.filter { it.isDigit() }
     return listOfNotNull(barcodeNumber(raw, upcE), if (!upcE && digits.length == 8) barcodeNumber(raw, upcE = true) else null).distinct()
+}
+
+/** The GTIN check digit for [body], the digits before it. */
+fun gtinCheckDigit(body: String): Char {
+    val sum = body.reversed().withIndex().sumOf { (i, c) -> (c - '0') * if (i % 2 == 0) 3 else 1 }
+    return '0' + (10 - sum % 10) % 10
+}
+
+/**
+ * The numbers to look up a scanned code by when it is not a product barcode itself, such as a store's markdown
+ * sticker that embeds the product's UPC (without its check digit) and the price. They come from each run of 8 or
+ * more of its digits: the run itself if its last digit is a valid check digit, and the run with a check digit added,
+ * as numbers of up to 14 digits, longest first. Numbers [barcodeNumbers] gives are left out.
+ */
+fun embeddedBarcodes(raw: String): List<Long> {
+    val digits = raw.filter { it.isDigit() }
+    val out = LinkedHashSet<Long>()
+    for (len in digits.length downTo 8) {
+        for (start in 0..digits.length - len) {
+            val run = digits.substring(start, start + len)
+            if (len <= 14 && gtinCheckDigit(run.dropLast(1)) == run.last()) out += run.toLong()
+            if (len <= 13) out += (run + gtinCheckDigit(run)).toLong()
+        }
+    }
+    return (out - barcodeNumbers(raw).toSet()).toList()
 }
 
 /** The numbers to look up a barcode typed in the search box by: a search of only digits, 8 to 14 of them, is a barcode. */
