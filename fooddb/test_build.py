@@ -1,7 +1,7 @@
 """Tests of build.py's text parsing: python -I -m unittest discover -s fooddb (stdlib only)."""
 import unittest
 
-from build import basis_of
+from build import basis_of, serving_basis
 
 
 class BasisOf(unittest.TestCase):
@@ -16,6 +16,24 @@ class BasisOf(unittest.TestCase):
     def test_unknown(self):
         for t in ('16 oz', '100 g / 95 ml', '1 lemon', '4 large', '', ' | '):
             self.assertIsNone(basis_of(t), t)
+
+
+class ServingBasis(unittest.TestCase):
+    def test_amount_equal_to_quantity(self):
+        self.assertEqual(serving_basis('1 serving (8 fl oz)', 236.588), 'ml')
+        self.assertEqual(serving_basis('1 L', 1000), 'ml')
+        self.assertEqual(serving_basis('28 g (180 mL)', 180), 'ml')
+        self.assertEqual(serving_basis('240 ml (71 g)', 71), 'g')
+        self.assertEqual(serving_basis('0.5 PACKET (MAKES 8 fl oz PREPARED) (2 g)', 240), 'ml')
+        self.assertEqual(serving_basis('1 TEA BAG (MAKES 8 fl oz PREPARED) (1.7 g)', 1.7), 'g')
+        self.assertEqual(serving_basis('3 TBSP MIS, MAKES 12 oz (360 ml) PREPARED (27 g)', 340.1942775), 'g')
+
+    def test_no_amount_equal(self):
+        self.assertEqual(serving_basis('1 cup', 240), 'g')
+        self.assertEqual(serving_basis('1 bottle (12 fl oz)', 100), 'ml')
+        self.assertEqual(serving_basis(None, 30), 'g')
+        # Both amounts equal: 0.3 ml and 0.3 g; text names both kinds.
+        self.assertEqual(serving_basis('0.3 ml (0.3 g)', 0.3), 'g')
 
 
 if __name__ == '__main__':

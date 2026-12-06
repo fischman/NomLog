@@ -27,6 +27,7 @@ What goes in:
   for OFF, whose CSV export does not say (its _100g columns are "for 100 g or 100 ml of product"), the unit its
   package size (quantity) and serving text name, if only metric weight or only volume (see basis_of), and ml only
   for a food tagged en:beverages; otherwise not known.
+- The unit of an OFF serving_quantity: that of the amount in the serving text it equals (serving_basis).
 - Rows with no name (no ASCII letter), no energy, energy outside 0-1000 kcal/100 g, 0 kcal, or a serving of
   SERVING_MAX (10 kg or 10 l) or more are dropped. Energy fallback: kcal, then Atwater specific/general (USDA
   Foundation), then kJ / 4.184.
@@ -526,6 +527,43 @@ def basis_of(text):
     return 'ml' if v and not w else 'g' if w and not v else None
 
 
+# An amount in a serving text, and its size in ml or g. A plain oz is weight, as OFF takes it.
+AMOUNT = re.compile(r'(\d+(?:[.,]\d+)?)\s*(ml|cl|dl|l|lt|ltr|litres?|liters?|fl\.?\s*oz|fluid\s+ounces?'
+                    r'|g|gr|grams?|kg|mg|oz|ounces?|lbs?|pounds?)\b', re.I)
+AMOUNT_UNIT = {'ml': ('ml', 1), 'cl': ('ml', 10), 'dl': ('ml', 100), 'l': ('ml', 1000), 'fl oz': ('ml', 29.5735),
+               'g': ('g', 1), 'kg': ('g', 1000), 'mg': ('g', 0.001), 'oz': ('g', 28.3495), 'lb': ('g', 453.592)}
+
+
+def amount_unit(u):
+    u = re.sub(r'[.\s]+', ' ', u.lower()).strip()
+    if u.startswith('fl') or u.startswith('fluid'):
+        return AMOUNT_UNIT['fl oz']
+    if u in ('lt', 'ltr') or u.startswith('lit'):
+        return AMOUNT_UNIT['l']
+    if u in ('gr',) or u.startswith('gram'):
+        return AMOUNT_UNIT['g']
+    if u.startswith('ounce'):
+        return AMOUNT_UNIT['oz']
+    if u.startswith('lb') or u.startswith('pound'):
+        return AMOUNT_UNIT['lb']
+    return AMOUNT_UNIT[u]
+
+
+def serving_basis(stext, sq):
+    """'g' or 'ml': the unit of OFF's serving_quantity sq, which OFF parses from the serving text, so the unit of
+    the amount in the text that sq equals (within 3%, as OFF rounds 8 fl oz to 240 ml at times). Otherwise the unit
+    the text names, if one kind (basis_of); otherwise g."""
+    found = set()
+    for n, u in AMOUNT.findall(stext or ''):
+        kind, f = amount_unit(u)
+        size = float(n.replace(',', '.')) * f
+        if size > 0 and abs(size - sq) <= 0.03 * sq:
+            found.add(kind)
+    if len(found) == 1:
+        return found.pop()
+    return basis_of(stext or '') or 'g'
+
+
 def load_off(q, stage):
     """Stages the usable OFF rows of the lines that read_off sends to queue q (table off; ord: the line number).
     Returns its counters: stats, creators, out_of_range."""
@@ -544,7 +582,6 @@ def load_off(q, stage):
         'fat_100g', 'proteins_100g', 'last_modified_t', 'saturated-fat_100g', 'trans-fat_100g',
         'polyunsaturated-fat_100g', 'monounsaturated-fat_100g', 'quantity', 'categories_tags'))
     more_cols = [(n[0], n[5], ix[n[4] + '_100g']) for n in MORE]
-    ml = re.compile(r'\d\s*ml\b', re.I)
     for n_line, line in (x for batch in iter(q.get, None) for x in batch):
         rec = line.decode('utf-8', 'replace').split('\t')
         if len(rec) != nh:
@@ -575,9 +612,9 @@ def load_off(q, stage):
         sq = fnum(rec[i_sq])
         if sq is not None and sq <= 0:
             sq = None
-        # OFF serving_quantity is grams (or ml, parsed from serving_size)
         if sq is not None:
-            su = 'ml' if stext and ml.search(stext) else 'g'
+            su = serving_basis(stext, sq)
+            st['serving_basis_%s' % su] += 1
         else:
             # The per-100 basis, which the export does not give: the unit the package size or serving names, when
             # only one kind (a plain oz can be weight or fluid). OFF fills its own per-100 unit from the former.
