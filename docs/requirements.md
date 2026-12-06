@@ -146,6 +146,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F10. Recency orders the results: foods the user logged most recently come first. Matches never logged follow
   in an order fixed when the database is built (its food ids): foods with a serving first (F14), then shorter name
   plus brand first.
+  The order of the recent foods stays as it first showed while the search is open (user, 2026-12-06): logging one
+  does not move it to the top until the search is opened again. Foods first used meanwhile go at the end.
 - F14. Among database matches, foods with a serving size rank above foods with only per-100 g/ml values. A
   "serving" of exactly 100 g/ml with no household description counts as per-100, not as a serving.
 - F15. A number typed in the search box (shorter than a barcode, F19) matches exactly (not as a prefix), and also matches the calorie figure shown for a food (per serving, or per

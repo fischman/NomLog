@@ -54,6 +54,12 @@ import org.fischman.nomlog.toNumber
 import org.fischman.nomlog.typedBarcode
 import java.time.LocalDate
 
+/** How many recently used foods the list shows (more if foods are first used while it is open). */
+private const val RECENT = 30
+
+/** The scanner's 2D formats; the rest are linear (scanLookup). */
+private val TWO_D_FORMATS = setOf(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_DATA_MATRIX, Barcode.FORMAT_PDF417, Barcode.FORMAT_AZTEC)
+
 /**
  * Picks a food for a meal. Before anything is typed the list shows saved meals and recently used foods, each with
  * the amount of its latest diary entry, which is also what picking it starts from; typing
@@ -62,18 +68,32 @@ import java.time.LocalDate
  *
  * With [recipe], it picks an ingredient for that recipe instead: no saved meals, and not the recipe itself or a
  * recipe that contains it.
+ *
+ * The recent foods keep the order they first showed in, per search text, while the screen is open ([recentOrder]):
+ * logging one does not move it to the top. Foods first used meanwhile go at the end.
  */
-/** The scanner's 2D formats; the rest are linear (scanLookup). */
-private val TWO_D_FORMATS = setOf(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_DATA_MATRIX, Barcode.FORMAT_PDF417, Barcode.FORMAT_AZTEC)
-
 @Composable
-fun SearchScreen(app: App, nav: Nav, date: LocalDate, meal: Int, recipe: RecipeDraft? = null) {
+fun SearchScreen(
+    app: App,
+    nav: Nav,
+    date: LocalDate,
+    meal: Int,
+    recipe: RecipeDraft? = null,
+    recentOrder: MutableMap<String, List<Long>> = mutableMapOf(),
+) {
     val db = app.userDb
     val version = app.dataVersion.intValue
     var query by remember { mutableStateOf("") }
     var dbFoods by remember { mutableStateOf<List<Food>>(emptyList()) }
     val excluded = remember(version) { recipe?.recipe?.food?.id?.let { db.recipesContaining(it) + it } ?: emptySet() }
-    val recents = remember(query, version) { db.recentFoods(query, 30).filter { it.id !in excluded } }
+    val recents = remember(query, version) {
+        val shown = recentOrder[query].orEmpty()
+        val fresh = db.recentFoods(query, RECENT + shown.size).filter { it.id !in excluded }
+        val byId = fresh.associateBy { it.id }
+        val ids = shown.filter { it in byId } + fresh.take(RECENT).map { it.id }.filter { it !in shown }
+        recentOrder[query] = ids
+        ids.map { byId.getValue(it) }
+    }
     val meals = remember(query, version) { if (recipe != null) emptyList() else db.savedMeals(query) }
     val focus = remember { FocusRequester() }
     // A food logged before starts from the amount, and the unit, of its latest entry; any other from one serving.

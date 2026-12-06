@@ -36,6 +36,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.regex.Pattern
+import kotlin.math.abs
 
 /**
  * Drives NomLog through its UI on a device, against the real food database: searching and logging foods, custom
@@ -320,6 +321,30 @@ class NomLogUiTest {
         click(By.text("Save"))
         backFromSearch("Test stew")
         waitFor(By.text("−880"))
+
+        // Logging a recent food leaves the list's order while the search is open; the next search shows it first.
+        addFoodTo("Lunch")
+        val before = recentNames()
+        assertEquals(3, before.size)
+        val recent = find(By.text("Recent"))!!.visibleBounds.top
+        val name = device.findObjects(By.text(before.last())).first { it.visibleBounds.top > recent }
+        device.findObjects(By.desc("Quick add")).minBy { abs(it.visibleCenter.y - name.visibleCenter.y) }.click()
+        waitFor(By.text("Added ${before.last()}"))
+        assertEquals(before, recentNames())
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        addFoodTo("Lunch")
+        assertEquals(listOf(before.last()) + before.dropLast(1), recentNames())
+    }
+
+    /** The test's foods under "Recent" in the food search, top to bottom (a saved meal above also names them). */
+    private fun recentNames(): List<String> {
+        val recent = waitFor(By.text("Recent")).visibleBounds.top
+        return listOf("Test soup", "Test cereal", "Test stew")
+            .mapNotNull { n ->
+                device.findObjects(By.text(n)).map { it.visibleBounds.top }.filter { it > recent }.minOrNull()?.let { n to it }
+            }
+            .sortedBy { it.second }.map { it.first }
     }
 
     /**
