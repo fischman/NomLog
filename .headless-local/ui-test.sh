@@ -24,7 +24,8 @@ case "$TYPE" in debug|debugRelease) ;; *) echo "Unknown build type $TYPE (debug|
 # Installs an APK unless the device already has exactly that file installed (about 0.8 s saved per APK).
 install() {  # install APK PACKAGE [flag]
   local installed
-  installed=$(adb shell "sha256sum \$(pm path $2 2>/dev/null | head -1 | cut -d: -f2) 2>/dev/null" | cut -d' ' -f1)
+  # </dev/null: with the package not installed, sha256sum gets no file and would wait on its input.
+  installed=$(adb shell "sha256sum \$(pm path $2 2>/dev/null | head -1 | cut -d: -f2) </dev/null 2>/dev/null" | cut -d' ' -f1)
   [ "$installed" = "$(sha256sum "$1" | cut -d' ' -f1)" ] && return 0
   adb install -r -t ${3:-} "$1" >/dev/null
 }
