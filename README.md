@@ -15,8 +15,12 @@ predecessor include:
   (and customer support was useless when I tried to engage them).
 - Offline and instant access to the full food database.
 - Barcode scanning built-in, not a "premium" feature, and also offline.
+  - "Reduced for quick sale" store barcodes are understood by NomLog.
+  - GS1 QR codes are supported
 - No social features, no nags, no streaks, etc.
 - UI is fast, limited to the features I use, and has no upsells.
+- Data is fully user-controlled; every bit the app stores can be
+  extracted for migration to another app, backup, or device transfer.
 
 ## **CAVEAT**
 
