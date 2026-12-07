@@ -80,8 +80,17 @@ sealed interface Screen {
         val recentOrder = mutableMapOf<String, List<Long>>()
     }
 
-    /** A new food opened from a meal's search ([date], [meal]) is also logged there when saved. */
-    data class FoodEdit(val food: Food?, val barcode: Long? = null, val date: LocalDate? = null, val meal: Int? = null) : Screen
+    /**
+     * A new food opened from a meal's search ([date], [meal]) is also logged there when saved. With [photograph], the
+     * camera opens at once, for photos of its package.
+     */
+    data class FoodEdit(
+        val food: Food?,
+        val barcode: Long? = null,
+        val date: LocalDate? = null,
+        val meal: Int? = null,
+        val photograph: Boolean = false,
+    ) : Screen
 
     /**
      * Quantity of [food] for a new diary entry in ([date], [meal]), or for the existing entry [entryId]. With [recipe],

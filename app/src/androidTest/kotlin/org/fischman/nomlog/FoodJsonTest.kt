@@ -11,6 +11,39 @@ import org.junit.runner.RunWith
 /** Claude's answers, as the "New food" screen parses them (org.json runs only on Android, hence a device test). */
 @RunWith(AndroidJUnit4::class)
 class FoodJsonTest {
+    /** Google AI Mode's answer to FoodJson.webSearchUrl's query (user, 2026-12-07): some keys with spaces. */
+    @Test
+    fun parsesGooglesAnswer() {
+        val p = FoodJson.parse(
+            """
+            {
+              "name": "Charbroiled organic firm tofu kabob",
+              "brand": "Panini Kabob Grill",
+              "serving": "1 serving",
+              "serving_amount": null,
+              "serving_unit": null,
+              "calories": 580,
+              "carbs_g": 27,
+              "fat_g": 46,
+              "protein_g": 21,
+              "sodium_mg": 480,
+              "saturated_fat_g": 3,
+              "trans_fat_g": 0,
+              "polyunsaturated fat_g": 4,
+              "Monounsaturated-Fat_g": null,
+              "cholesterol mg": 5,
+              "source_url": "https://www.mynetdiary.com/food/calories-in-charbroiled-organic-firm-tofu-kabob-by-panini-kabob-grill-serving-37279833-0.html"
+            }
+            """.trimIndent(),
+        )
+        assertEquals("Panini Kabob Grill", p.brand)
+        assertNull(p.servingAmount)
+        assertEquals(Nutrients(580.0, 27.0, 46.0, 21.0, 480.0, 3.0, 0.0, 4.0, 0.0, 5.0), p.per)
+        val url = FoodJson.webSearchUrl(" tofu kabob & rice ")
+        assertTrue(url, url.startsWith("https://www.google.com/search?q=nutrition+facts+for+tofu+kabob+%26+rice+from+one+source"))
+        assertTrue(url, url.endsWith("+cholesterol_mg%2C+source_url"))
+    }
+
     @Test
     fun parsesAnAnswerInACodeBlock() {
         val p = FoodJson.parse(

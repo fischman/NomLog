@@ -106,7 +106,7 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
                     nav.pop()
                 }) { Text("Delete") }
             } else {
-                LabelPhotoButton(photos)
+                LabelPhotoButton(photos, startNow = s.photograph)
             }
         })
     }) { pad ->

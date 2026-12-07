@@ -16,9 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import org.fischman.nomlog.FoodJson
@@ -92,10 +94,10 @@ class LabelPhotos(private val context: Context) {
 
 /**
  * The camera button for the top bar, and the dialog after each photo: take another (the name and the label are
- * usually on different sides) or send them.
+ * usually on different sides) or send them. [startNow] opens the camera when the screen first shows.
  */
 @Composable
-fun LabelPhotoButton(photos: LabelPhotos) {
+fun LabelPhotoButton(photos: LabelPhotos, startNow: Boolean = false) {
     var asking by remember { mutableStateOf(false) }
     val take = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = photos.pending
@@ -103,6 +105,14 @@ fun LabelPhotoButton(photos: LabelPhotos) {
         asking = photos.photos.isNotEmpty()
     }
     DisposableEffect(Unit) { onDispose { photos.discard() } }
+    // Saved, so that it is not opened again when the screen is shown again (after the camera, or a rotation).
+    var started by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (startNow && !started) {
+            started = true
+            take.launch(photos.next())
+        }
+    }
     IconButton(onClick = { take.launch(photos.next()) }) {
         Icon(AppIcons.Camera, contentDescription = "Photograph the label", tint = MaterialTheme.colorScheme.primary)
     }

@@ -394,6 +394,57 @@ class NomLogUiTest {
     }
 
     /**
+     * A food no database has: "Photograph the label" opens the camera on "New food"; "Search the web" opens Google
+     * in the browser with the food's name, and "New food" behind it, where Google's JSON answer (as AI Mode gave it,
+     * some keys with spaces) is pasted.
+     */
+    @Test
+    fun searchesTheWebForAFood() {
+        start()
+        addFoodTo("Dinner")
+        val dish = "Charbroiled organic firm tofu kabob by Panini Kabob Grill"
+        fill(0, dish)
+        waitFor(By.text("No matches"))
+        // "Photograph the label" opens "New food" with the camera open; backing out of it leaves "New food".
+        click(By.text("Photograph the label"))
+        waitUntil("camera ready") {
+            find(By.text(Pattern.compile("(?i)no thanks")))?.tap()
+            find(By.desc("Shutter")) != null
+        }
+        press(android.view.KeyEvent.KEYCODE_BACK)
+        waitFor(By.text("Paste food JSON"))
+        click(By.text("←"))
+        fill(0, dish) // the search comes back empty
+        click(By.text("Search the web for \"$dish\""))
+        waitUntil("the browser opens") { device.currentPackageName == "com.android.chrome" }
+        // Back from the browser lands on "New food". Chrome's first run asks questions first; back past them too,
+        // a press a second, so that none reaches NomLog.
+        var pressed = 0L
+        waitUntil("back in NomLog", 20_000) {
+            if (device.currentPackageName?.startsWith("org.fischman.nomlog") != true && System.nanoTime() - pressed > 1_000_000_000L) {
+                press(android.view.KeyEvent.KEYCODE_BACK)
+                pressed = System.nanoTime()
+            }
+            find(By.text("Paste food JSON")) != null
+        }
+        val answer = """{"name": "Charbroiled organic firm tofu kabob", "brand": "Panini Kabob Grill", "serving": "1 serving", """ +
+            """"serving_amount": null, "serving_unit": null, "calories": 580, "carbs_g": 27, "fat_g": 46, "protein_g": 21, """ +
+            """"sodium_mg": 480, "saturated_fat_g": 3, "trans_fat_g": 0, "polyunsaturated fat_g": null, "cholesterol mg": 5}"""
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            InstrumentationRegistry.getInstrumentation().context.getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("answer", answer))
+        }
+        click(By.text("Paste food JSON"))
+        waitUntil("form filled") { field("Name").text == "Charbroiled organic firm tofu kabob" }
+        assertEquals("Panini Kabob Grill", field("Brand (optional)").text)
+        assertEquals("580", field("Calories").text)
+        assertEquals("5", field("Cholesterol").text)
+        click(By.text("Save"))
+        backFromSearch("Charbroiled organic firm tofu kabob")
+        waitFor(By.text("−580"))
+    }
+
+    /**
      * Taps the camera app's shutter until it shows "Done". The camera app sometimes drops a tap that comes as its
      * preview starts (it logs no EventTapOnShutterButton, and the screen does not change), so a tap that has not led
      * to "Done" within 4 s is repeated, up to 3 taps; a capture took up to 2.8 s in passing runs.

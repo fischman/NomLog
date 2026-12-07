@@ -3,10 +3,23 @@ package org.fischman.nomlog
 import org.json.JSONObject
 
 /**
- * A food described as JSON by an assistant (Claude) from photos of its package: the prompt that asks for it, and
- * the parser for the answer. Values are per serving, as on a Nutrition Facts label.
+ * A food described as JSON: by an assistant (Claude) from photos of its package, or by Google's AI Mode from the
+ * web. The prompt and the search that ask for it, and the parser for the answer. Values are per serving, as on a
+ * Nutrition Facts label.
  */
 object FoodJson {
+    /**
+     * A Google search asking for [food]'s nutrition as this JSON, for a food not in the database (a restaurant
+     * dish, say). It opens as a plain search; the user taps AI Mode, which keeps the query, and copies its answer.
+     * (udm=50, which opens AI Mode, drops the query: user, 2026-12-07.)
+     */
+    fun webSearchUrl(food: String): String = "https://www.google.com/search?q=" + java.net.URLEncoder.encode(
+        "nutrition facts for ${food.trim()} from one source such as MyNetDiary, as one JSON object with keys name, brand, " +
+            "serving, serving_amount, serving_unit (g or ml), calories, carbs_g, fat_g, protein_g, sodium_mg, saturated_fat_g, " +
+            "trans_fat_g, polyunsaturated_fat_g, monounsaturated_fat_g, cholesterol_mg, source_url",
+        "UTF-8",
+    )
+
     /** The prompt sent along with the photos. */
     val prompt: String = listOf(
         "These photos show a packaged food: its name and its Nutrition Facts label. Read them and reply with one " +
@@ -49,16 +62,25 @@ object FoodJson {
         val barcode: Long?,
     )
 
+    /** [o] with its keys, and those of objects in it, in lower case with spaces and hyphens as underscores. */
+    private fun normalized(o: JSONObject): JSONObject = JSONObject().also { out ->
+        for (k in o.keys()) {
+            val v = o.get(k)
+            out.put(k.trim().lowercase().replace(Regex("[\\s-]+"), "_"), if (v is JSONObject) normalized(v) else v)
+        }
+    }
+
     /**
-     * Parses an answer: the JSON object, possibly with text or a code fence around it. Throws
-     * IllegalArgumentException, with a message for the user, if it is not usable.
+     * Parses an answer: the JSON object, possibly with text or a code fence around it. Keys match ignoring case, and
+     * spaces or hyphens for underscores (Google's answers give "cholesterol mg"). Throws IllegalArgumentException,
+     * with a message for the user, if it is not usable.
      */
     fun parse(text: String): Parsed {
         val start = text.indexOf('{')
         val end = text.lastIndexOf('}')
         require(start >= 0 && end > start) { "No JSON object found" }
         val o = try {
-            JSONObject(text.substring(start, end + 1))
+            normalized(JSONObject(text.substring(start, end + 1)))
         } catch (e: org.json.JSONException) {
             throw IllegalArgumentException("Not valid JSON: ${e.message}")
         }

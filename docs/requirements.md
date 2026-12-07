@@ -169,6 +169,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   for a JSON description (schema in FoodJson) to the Claude app, or through the share sheet if it is not
   installed. The prompt also goes to the clipboard. The user copies Claude's JSON, comes back, and pastes it:
   the form is filled in for review before saving, including other nutrients and a barcode Claude read.
+- C10. A food search can also ask the web (user, 2026-12-07), for foods no database has, such as restaurant
+  dishes: "Search the web" below the database results opens Google in the browser (the app keeps no internet
+  permission) with a query asking for the food's nutrition as JSON in FoodJson's schema, and opens "New food"
+  behind it. The user taps AI Mode (it keeps the query; a URL that opens AI Mode directly drops it), copies the
+  JSON, comes back and pastes it as in C5. Keys match ignoring case and with spaces for underscores, as Google's
+  answers give them. "Photograph the label", next to it, opens "New food" with the camera already open (C5).
 - C6. A new food made from a meal's search ("New Food", or "Create food" for an unknown barcode) is also
   logged to that meal, one serving, when saved (F18). One made from Settings > Custom foods is not.
 - C2. The user can create saved meals: named combinations of foods and quantities, made from a diary meal

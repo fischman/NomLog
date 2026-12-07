@@ -1,5 +1,8 @@
 package org.fischman.nomlog.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,6 +45,7 @@ import kotlinx.coroutines.withContext
 import org.fischman.nomlog.App
 import org.fischman.nomlog.Entry
 import org.fischman.nomlog.Food
+import org.fischman.nomlog.FoodJson
 import org.fischman.nomlog.GENERIC
 import org.fischman.nomlog.IN_SERVINGS
 import org.fischman.nomlog.MEALS
@@ -138,11 +142,28 @@ fun SearchScreen(
     fun choose(f: Food) = amount(f).let { (servings, unit) -> nav.push(Screen.Quantity(f, servings, unit, null, date, meal, recipe)) }
 
     // A food created from here is logged to the meal, but not added to a recipe: it is then in the list to pick.
-    fun createFood(barcode: Long?) = nav.push(
-        if (recipe != null) Screen.FoodEdit(null, barcode) else Screen.FoodEdit(null, barcode, date, meal),
+    fun createFood(barcode: Long?, photograph: Boolean = false) = nav.push(
+        if (recipe != null) {
+            Screen.FoodEdit(null, barcode, photograph = photograph)
+        } else {
+            Screen.FoodEdit(null, barcode, date, meal, photograph)
+        },
     )
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
+
+    /**
+     * Asks Google for the food's nutrition as JSON (FoodJson.webSearchUrl), in the browser: the app has no internet
+     * permission. "New food" opens behind it, so that coming back is where its answer is pasted.
+     */
+    fun searchWeb() {
+        createFood(null)
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FoodJson.webSearchUrl(query))))
+        } catch (e: ActivityNotFoundException) {
+            message = "No browser to search the web with"
+        }
+    }
     var missingBarcode by remember { mutableStateOf<Long?>(null) }
 
     /** The food a barcode belongs to: the user's foods first, then the food database. */
@@ -330,6 +351,17 @@ fun SearchScreen(
                     if (app.foodDb.available && fromDb.isEmpty()) {
                         item {
                             Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    // For a food no database has; also when the matches are not it.
+                    item {
+                        TextButton(onClick = ::searchWeb, Modifier.padding(horizontal = 8.dp)) {
+                            Text("Search the web for \"${query.trim()}\"")
+                        }
+                    }
+                    item {
+                        TextButton(onClick = { createFood(null, photograph = true) }, Modifier.padding(horizontal = 8.dp)) {
+                            Text("Photograph the label")
                         }
                     }
                 } else if (recents.isEmpty() && meals.isEmpty()) {
