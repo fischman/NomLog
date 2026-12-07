@@ -6,11 +6,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * JSON export and import of all user data: {"format": "nomlog", "version": 3, "tables": {table: [row objects]}}.
- * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed.
+ * JSON export and import of all user data: {"format": "nomlog", "version": 4, "tables": {table: [row objects]}}.
+ * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed. Version 3 is version 4
+ * without entry.per and saved_meal_item.per; both are read.
  */
 object ExportImport {
-    const val VERSION = 3
+    const val VERSION = 4
+    private val READS = 3..VERSION
 
     fun export(db: UserDb): String {
         val tables = JSONObject()
@@ -60,7 +62,9 @@ object ExportImport {
     fun import(db: UserDb, json: String, replace: Boolean): String {
         val root = JSONObject(json)
         require(root.optString("format") == "nomlog") { "Not a NomLog export" }
-        require(root.optInt("version") == VERSION) { "Export is version ${root.optInt("version")}; this NomLog reads version $VERSION" }
+        require(root.optInt("version") in READS) {
+            "Export is version ${root.optInt("version")}; this NomLog reads versions ${READS.first} to ${READS.last}"
+        }
         val tables = root.getJSONObject("tables")
         val d = db.raw
         val n = mutableMapOf<String, Int>()
@@ -111,8 +115,14 @@ object ExportImport {
                 for (r in rows(tables, "entry")) {
                     val f = foodId[r.getLong("food_id")] ?: continue
                     val exists = d.rawQuery(
-                        "SELECT 1 FROM entry WHERE date = ? AND meal = ? AND food_id = ? AND servings = ? LIMIT 1",
-                        arrayOf(r.getString("date"), r.getInt("meal").toString(), f.toString(), r.getDouble("servings").toString()),
+                        "SELECT 1 FROM entry WHERE date = ? AND meal = ? AND food_id = ? AND servings = ? AND coalesce(per, '') = ? LIMIT 1",
+                        arrayOf(
+                            r.getString("date"),
+                            r.getInt("meal").toString(),
+                            f.toString(),
+                            r.getDouble("servings").toString(),
+                            if (r.isNull("per")) "" else r.getString("per"),
+                        ),
                     ).use {
                         it.moveToFirst()
                     }

@@ -196,6 +196,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   multipliers win.
 - E6. Import in replace mode can be undone for a few seconds afterwards, as deletions can.
 - E4. Import accepts only NomLog's own format. No MyFitnessPal format support.
+- E7. A diary entry (and a saved-meal item made from one) can carry its own nutrients per serving in place of its
+  food's; only imports create such entries. mfp/mfp_to_nomlog.py turns a MyFitnessPal export's per-meal nutrition
+  totals into a NomLog export of such entries, one per day and meal, logged as one "meal total" of a hidden food
+  "MyFitnessPal", and its exercises into exercises with source "MyFitnessPal" (without sets, reps and weight), for
+  a merge import (user, 2026-12-07). Its foods and weight log are not converted.
 - E5. No standalone "clear all" function.
 
 ### Backup and storage (B)

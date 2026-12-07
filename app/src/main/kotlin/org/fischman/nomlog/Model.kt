@@ -382,6 +382,25 @@ fun parseMore(text: String): Map<Nutrient, Double> = buildMap {
 }
 
 /**
+ * Reads nutrients written as "key=value;…": calories and the fields stored in their own food-table columns under
+ * those columns' names (kcal, carb, fat, protein, sodium, sat_fat, trans_fat, poly_fat, mono_fat, cholesterol),
+ * the others as in [Nutrients.moreText]. A field that is absent is 0.
+ */
+fun parseNutrients(text: String): Nutrients {
+    val v = buildMap {
+        for (part in text.split(';')) {
+            val (k, x) = part.split('=').takeIf { it.size == 2 } ?: continue
+            put(k, x.toDoubleOrNull() ?: continue)
+        }
+    }
+    fun f(k: String) = v[k] ?: 0.0
+    return Nutrients(
+        f("kcal"), f("carb"), f("fat"), f("protein"), f("sodium"),
+        f("sat_fat"), f("trans_fat"), f("poly_fat"), f("mono_fat"), f("cholesterol"), parseMore(text),
+    )
+}
+
+/**
  * A food-database row's nutrients (per 100 g/ml), unpacked: a varint whose bit i says nutrient i is given, then
  * for each given one, in that order, a varint of value * scale. [keys] and [scales] are the database's nutrients
  * table, by id. A nutrient among the ten fields that is not given reads as 0.

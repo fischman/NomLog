@@ -9,17 +9,19 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 7) {
+class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 8) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
         for (sql in SCHEMA) db.execSQL(sql)
     }
 
-    // No install has a database older than version 5. Version 6 added recipes, 7 the steps of an exercise.
+    // No install has a database older than version 5. Version 6 added recipes, 7 the steps of an exercise, 8 the
+    // nutrients of an entry or saved-meal item that carries its own.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 6) for (sql in RECIPE_SCHEMA) db.execSQL(sql)
         if (oldVersion < 7) for (sql in STEPS_SCHEMA) db.execSQL(sql)
+        if (oldVersion < 8) for (sql in OWN_PER_SCHEMA) db.execSQL(sql)
     }
 
     // ---- settings
@@ -94,6 +96,9 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         ),
         custom = c.getInt(o + 11) != 0, barcode = if (c.isNull(o + 12)) null else c.getLong(o + 12), per100 = c.getInt(o + 13) != 0,
     )
+
+    /** [f], or [f] with the per-serving nutrients that the entry or saved-meal item in column [i] carries, if any. */
+    private fun ownPer(f: Food, c: Cursor, i: Int) = if (c.isNull(i)) f else f.copy(per = parseNutrients(c.getString(i)))
 
     private fun values(f: Food) = ContentValues().apply {
         put("name", f.name)
@@ -211,13 +216,13 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     // ---- diary
 
     fun entries(date: LocalDate): List<Entry> = db.rawQuery(
-        "SELECT e.id, e.meal, e.servings, e.in_units, $FOOD_COLS FROM entry e JOIN food f ON f.id = e.food_id " +
+        "SELECT e.id, e.meal, e.servings, e.in_units, e.per, $FOOD_COLS FROM entry e JOIN food f ON f.id = e.food_id " +
             "WHERE e.date = ? ORDER BY e.meal, e.id",
         arrayOf(date.toString()),
     ).use { c ->
         List(c.count) {
             c.moveToPosition(it)
-            Entry(c.getLong(0), date, c.getInt(1), food(c, 4), c.getDouble(2), c.getInt(3))
+            Entry(c.getLong(0), date, c.getInt(1), ownPer(food(c, 5), c, 4), c.getDouble(2), c.getInt(3))
         }
     }
 
@@ -239,26 +244,29 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun copyMeal(fromDate: LocalDate, fromMeal: Int, toDate: LocalDate, toMeal: Int): Int {
         val n = entries(fromDate).count { it.meal == fromMeal }
         db.execSQL(
-            "INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
+            "INSERT INTO entry(date, meal, food_id, servings, in_units, per) SELECT ?, ?, food_id, servings, in_units, per " +
                 "FROM entry WHERE date = ? AND meal = ? ORDER BY id",
             arrayOf<Any>(toDate.toString(), toMeal, fromDate.toString(), fromMeal),
         )
         return n
     }
 
-    /** Food totals per day over an inclusive date range. */
-    fun foodTotals(from: LocalDate, to: LocalDate): Map<LocalDate, Nutrients> = db.rawQuery(
-        "SELECT e.date, sum(f.kcal * e.servings), sum(f.carb * e.servings), sum(f.fat * e.servings), " +
-            "sum(f.protein * e.servings), sum(f.sodium * e.servings), sum(f.sat_fat * e.servings), sum(f.trans_fat * e.servings), " +
-            "sum(f.poly_fat * e.servings), sum(f.mono_fat * e.servings), sum(f.cholesterol * e.servings) " +
-            "FROM entry e JOIN food f ON f.id = e.food_id " +
-            "WHERE e.date BETWEEN ? AND ? GROUP BY e.date",
-        arrayOf(from.toString(), to.toString()),
-    ).use { c ->
-        buildMap {
+    /** Food totals per day over an inclusive date range, without [Nutrients.more]. */
+    fun foodTotals(from: LocalDate, to: LocalDate): Map<LocalDate, Nutrients> {
+        val out = mutableMapOf<LocalDate, Nutrients>()
+        fun add(date: String, n: Nutrients) = LocalDate.parse(date).let { out[it] = (out[it] ?: Nutrients()) + n }
+        val range = arrayOf(from.toString(), to.toString())
+        db.rawQuery(
+            "SELECT e.date, sum(f.kcal * e.servings), sum(f.carb * e.servings), sum(f.fat * e.servings), " +
+                "sum(f.protein * e.servings), sum(f.sodium * e.servings), sum(f.sat_fat * e.servings), sum(f.trans_fat * e.servings), " +
+                "sum(f.poly_fat * e.servings), sum(f.mono_fat * e.servings), sum(f.cholesterol * e.servings) " +
+                "FROM entry e JOIN food f ON f.id = e.food_id " +
+                "WHERE e.date BETWEEN ? AND ? AND e.per IS NULL GROUP BY e.date",
+            range,
+        ).use { c ->
             while (c.moveToNext()) {
-                put(
-                    LocalDate.parse(c.getString(0)),
+                add(
+                    c.getString(0),
                     Nutrients(
                         c.getDouble(1), c.getDouble(2), c.getDouble(3), c.getDouble(4), c.getDouble(5),
                         c.getDouble(6), c.getDouble(7), c.getDouble(8), c.getDouble(9), c.getDouble(10),
@@ -266,6 +274,11 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
                 )
             }
         }
+        // Entries that carry their own nutrients.
+        db.rawQuery("SELECT date, per, servings FROM entry WHERE date BETWEEN ? AND ? AND per IS NOT NULL", range).use { c ->
+            while (c.moveToNext()) add(c.getString(0), parseNutrients(c.getString(1)).copy(more = emptyMap()) * c.getDouble(2))
+        }
+        return out
     }
 
     // ---- saved meals
@@ -287,13 +300,13 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
                 id,
                 name,
                 db.rawQuery(
-                    "SELECT i.id, i.servings, i.in_units, $FOOD_COLS FROM saved_meal_item i " +
+                    "SELECT i.id, i.servings, i.in_units, i.per, $FOOD_COLS FROM saved_meal_item i " +
                         "JOIN food f ON f.id = i.food_id WHERE i.meal_id = ? ORDER BY i.id",
                     arrayOf(id.toString()),
                 ).use { c ->
                     List(c.count) {
                         c.moveToPosition(it)
-                        Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2))
+                        Entry(c.getLong(0), LocalDate.MIN, 0, ownPer(food(c, 4), c, 3), c.getDouble(1), c.getInt(2))
                     }
                 },
             )
@@ -304,7 +317,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun saveMealAs(name: String, date: LocalDate, meal: Int) {
         val id = db.insertOrThrow("saved_meal", null, ContentValues().apply { put("name", name) })
         db.execSQL(
-            "INSERT INTO saved_meal_item(meal_id, food_id, servings, in_units) SELECT ?, food_id, servings, in_units " +
+            "INSERT INTO saved_meal_item(meal_id, food_id, servings, in_units, per) SELECT ?, food_id, servings, in_units, per " +
                 "FROM entry WHERE date = ? AND meal = ? ORDER BY id",
             arrayOf<Any>(id, date.toString(), meal),
         )
@@ -313,7 +326,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     /** Logs a saved meal: each of its foods becomes a separate diary entry. */
     fun logSavedMeal(mealId: Long, date: LocalDate, meal: Int) {
         db.execSQL(
-            "INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
+            "INSERT INTO entry(date, meal, food_id, servings, in_units, per) SELECT ?, ?, food_id, servings, in_units, per " +
                 "FROM saved_meal_item WHERE meal_id = ? ORDER BY id",
             arrayOf<Any>(date.toString(), meal, mealId),
         )
@@ -558,6 +571,12 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
 
         val STEPS_SCHEMA = listOf("ALTER TABLE exercise ADD COLUMN steps INTEGER NOT NULL DEFAULT 0")
 
+        /**
+         * per, when not NULL, is the nutrients of one serving of this entry or saved-meal item in place of its
+         * food's, as "key=value;…" (see [parseNutrients]). Only imports write it (docs/requirements.md, E7).
+         */
+        val OWN_PER_SCHEMA = listOf("ALTER TABLE entry ADD COLUMN per TEXT", "ALTER TABLE saved_meal_item ADD COLUMN per TEXT")
+
         val SCHEMA = listOf(
             "CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
             // The goal in force from start_date until the next row's start_date.
@@ -593,6 +612,6 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             "CREATE INDEX exercise_hc ON exercise(hc_id)",
             // kind: 'name', 'source' or 'type'.
             "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
-        ) + RECIPE_SCHEMA + STEPS_SCHEMA
+        ) + RECIPE_SCHEMA + STEPS_SCHEMA + OWN_PER_SCHEMA
     }
 }

@@ -252,13 +252,13 @@ class DbTest {
         other.close()
     }
 
-    /** A database from before recipes (version 5) gets their tables. */
+    /** A database from before recipes (version 5) gets their tables, the steps column and entries' own nutrients. */
     @Test
     fun upgradeAddsRecipesAndSteps() {
         val name = "upgrade-test.db"
         app.deleteDatabase(name)
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name), null).use { old ->
-            for (sql in UserDb.SCHEMA - (UserDb.RECIPE_SCHEMA + UserDb.STEPS_SCHEMA).toSet()) old.execSQL(sql)
+            for (sql in UserDb.SCHEMA - (UserDb.RECIPE_SCHEMA + UserDb.STEPS_SCHEMA + UserDb.OWN_PER_SCHEMA).toSet()) old.execSQL(sql)
             old.version = 5
         }
         val upgraded = UserDb(app, name)
@@ -271,6 +271,9 @@ class DbTest {
         assertEquals(1, upgraded.recipeIds().size)
         upgraded.saveExercise(Exercise(date = day, name = "Steps", kcal = 100.0, source = STEPS_SOURCE, hcId = "steps:$day", steps = 4000))
         assertEquals(4000L, upgraded.exerciseByHcId("steps:$day")!!.steps)
+        upgraded.addEntry(day, 0, oats, 1.0)
+        upgraded.saveMealAs("Oats", day, 0) // copies entry.per into saved_meal_item.per
+        assertEquals(oats.per, upgraded.entries(day).single().food.per)
         upgraded.close()
         app.deleteDatabase(name)
     }
@@ -305,6 +308,69 @@ class DbTest {
         assertEquals(listOf("volleyball", "Walk"), recent.map { it.name })
         assertEquals(300.0, recent[0].kcal, 0.0)
         assertEquals(listOf("Squats"), db.recentActivities(WEIGHTS).map { it.name })
+    }
+
+    /**
+     * mfp/mfp_to_nomlog.py's output of its sample (see mfp/test_mfp_to_nomlog.py) merges in: meals as entries with
+     * their own nutrients, and exercises.
+     */
+    @Test
+    fun mfpImport() {
+        val json = InstrumentationRegistry.getInstrumentation().context.assets.open("mfp-import.json").use { it.reader().readText() }
+        val jan1 = LocalDate.of(2026, 1, 1)
+        db.addEntry(jan1, 0, oats, 1.0)
+        assertEquals("Imported 1 food, 3 entry, 4 exercise", ExportImport.import(db, json, replace = false))
+        assertEquals("Nothing new to import", ExportImport.import(db, json, replace = false))
+        val (o, breakfast, snacks) = db.entries(jan1)
+        assertEquals("Oats", o.food.name)
+        assertEquals(listOf("MyFitnessPal", "MyFitnessPal"), listOf(breakfast.food.name, snacks.food.name))
+        assertEquals("1 × meal total", breakfast.quantityText)
+        assertEquals(
+            Nutrients(300.0, 40.0, 10.0, 15.0, 400.0, 2.0, 0.0, 1.0, 3.0, 20.0, mapOf(Nutrient.FIBER to 5.0, Nutrient.SUGARS to 12.0)),
+            breakfast.nutrients,
+        )
+        assertEquals(mapOf(Nutrient.FIBER to 2.0, Nutrient.SUGARS to 8.0, Nutrient.POTASSIUM to 300.0), snacks.nutrients.more)
+        assertEquals(150.0 + 300.0 + 200.0, db.foodTotals(jan1, jan1).getValue(jan1).kcal, 1e-9)
+        assertEquals(700.0, db.foodTotals(jan1, jan1.plusDays(2)).getValue(jan1.plusDays(2)).kcal, 1e-9)
+        assertEquals(
+            listOf(120.0 to "MyFitnessPal", 600.0 to "MyFitnessPal"),
+            db.exercises(jan1).map { it.kcal to it.source },
+        )
+        assertEquals(WEIGHTS, db.exercises(jan1.plusDays(1)).single().category)
+        assertEquals(6000L, db.exercises(jan1.plusDays(2)).single().steps)
+        // Not offered as recent activities, which are the ones entered by hand.
+        assertEquals(emptyList<Exercise>(), db.recentActivities(CARDIO))
+        // The food is hidden: not offered in search.
+        assertEquals(emptyList<Food>(), db.recentFoods("MyFitnessPal"))
+        // Editing the amount scales the entry's own nutrients.
+        db.updateEntry(snacks.id, 0.5)
+        assertEquals(100.0, db.entries(jan1).last().nutrients.kcal, 1e-9)
+        // Copies, saved meals and exports keep them.
+        assertEquals(1, db.copyMeal(jan1, 3, day, 1))
+        assertEquals(100.0, db.entries(day).single().nutrients.kcal, 1e-9)
+        db.saveMealAs("MFP snack", jan1, 3)
+        assertEquals(100.0, db.savedMeals().single().nutrients.kcal, 1e-9)
+        db.logSavedMeal(db.savedMeals().single().id, day, 2)
+        assertEquals(listOf(100.0, 100.0), db.entries(day).map { it.nutrients.kcal })
+        val other = UserDb(app, null)
+        ExportImport.import(other, ExportImport.export(db), replace = false)
+        assertEquals(db.entries(day).map { it.nutrients }, other.entries(day).map { it.nutrients })
+        assertEquals(1, other.savedMeals().single().items.size)
+        assertEquals(100.0, other.savedMeals().single().nutrients.kcal, 1e-9)
+        other.close()
+    }
+
+    /** An export from before entries could carry their own nutrients still imports. */
+    @Test
+    fun importsVersion3() {
+        val json = """{"format":"nomlog","version":3,"tables":{"food":[{"id":7,"name":"Oats","brand":"","serving_desc":"1/2 cup (40 g)",
+            "serving_amount":40.0,"serving_unit":"g","kcal":150.0,"carb":27.0,"fat":3.0,"protein":5.0,"sodium":0.0,"custom":0,
+            "barcode":null,"per100":0,"last_used":1,"hidden":0,"dedupe_key":"${oats.key}","sat_fat":0.0,"trans_fat":0.0,"poly_fat":0.0,
+            "mono_fat":0.0,"cholesterol":0.0,"more":""}],"entry":[{"id":3,"date":"$day","meal":0,"food_id":7,"servings":2.0,"in_units":0}]}}"""
+        ExportImport.import(db, json, replace = false)
+        assertEquals(300.0, db.entries(day).single().nutrients.kcal, 1e-9)
+        ExportImport.import(db, json, replace = true)
+        assertEquals(300.0, db.entries(day).single().nutrients.kcal, 1e-9)
     }
 
     @Test

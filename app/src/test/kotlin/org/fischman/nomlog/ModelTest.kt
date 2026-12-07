@@ -164,6 +164,10 @@ class ModelTest {
         assertEquals(a.more, parseMore(a.moreText))
         assertEquals(mapOf(Nutrient.FIBER to 2.0), parseMore("unobtainium=1;fiber=2;;junk"))
         assertEquals(emptyMap<Nutrient, Double>(), parseMore(""))
+        assertEquals(
+            Nutrients(kcal = 300.0, carb = 40.0, sodium = 400.0, satFat = 2.0, cholesterol = 20.0, more = mapOf(Nutrient.FIBER to 5.0)),
+            parseNutrients("kcal=300.0;carb=40;sodium=400;sat_fat=2;cholesterol=20;fiber=5;unobtainium=1;junk"),
+        )
         assertEquals("0.58", fmtSmall(0.58))
         assertEquals("3", fmtSmall(3.0))
         assertEquals("12.3", fmtSmall(12.34))
