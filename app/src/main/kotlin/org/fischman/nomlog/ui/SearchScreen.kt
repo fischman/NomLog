@@ -99,6 +99,8 @@ fun SearchScreen(
 ) {
     val db = app.userDb
     val version = app.dataVersion.intValue
+    // The search box's text, and the search the list shows: a row's + empties the box but keeps the list.
+    var box by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var dbFoods by remember { mutableStateOf<List<Food>>(emptyList()) }
     val excluded = remember(version) { recipe?.recipe?.food?.id?.let { db.recipesContaining(it) + it } ?: emptySet() }
@@ -135,7 +137,7 @@ fun SearchScreen(
 
     /** Logs the food in the amount its row shows, and empties the search box for the next food. */
     fun quickAdd(f: Food) = amount(f).let { (servings, unit) ->
-        query = ""
+        box = ""
         if (recipe != null) {
             recipe.items += Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
         } else {
@@ -280,12 +282,16 @@ fun SearchScreen(
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
             OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
+                value = box,
+                onValueChange = {
+                    box = it
+                    query = it
+                },
                 singleLine = true,
                 placeholder = { Text("Search foods") },
                 trailingIcon = {
-                    ClearButton(query) {
+                    ClearButton(box) {
+                        box = ""
                         query = ""
                         focus.requestFocus()
                     }
@@ -317,7 +323,7 @@ fun SearchScreen(
                 items(meals, key = { "m${it.id}" }) { m ->
                     // A saved meal has no amount to ask for: the row and its + do the same.
                     val log = {
-                        query = ""
+                        box = ""
                         db.logSavedMeal(m.id, date, meal)
                         app.changed()
                         say("Added ${m.name}")

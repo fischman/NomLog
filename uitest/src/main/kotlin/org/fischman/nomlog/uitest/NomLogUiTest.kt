@@ -301,6 +301,7 @@ class NomLogUiTest {
         click(By.desc("Quick add"))
         waitFor(By.text("Added Test cereal"))
         waitUntil("the + empties the search box") { field(0).text.let { it.isNullOrEmpty() || it == "Search foods" } }
+        waitFor(By.text("Recent and my foods")) // ... and leaves the list as it was: "Recent" for an empty search
         tapTo(By.text("←"), By.text("Servings it makes"))
         waitFor(By.text("Per serving: 223 kcal")) // (360 + 85) / 2
         // An ingredient's amount can be changed.
