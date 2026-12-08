@@ -49,11 +49,10 @@ android {
         applicationId = "org.fischman.nomlog"
         minSdk = 37
         targetSdk = 37
-        // The next Play release: bumped right after each one is uploaded and tagged Play/1.<release - 1>, so that the
-        // next upload has a new versionCode. The version name follows it (versionCode 1 was 1.0, 2 is 1.1).
-        val release = 7
-        versionCode = release
-        versionName = "1.${release - 1} ($gitCommit)"
+        // The next Play release: bumped right after each one is uploaded and tagged Play/<versionCode>, so that the
+        // next upload has a new versionCode. (Releases 1 to 6 were named, and tagged, 1.0 to 1.5.)
+        versionCode = 7
+        versionName = "$versionCode ($gitCommit)"
         testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
