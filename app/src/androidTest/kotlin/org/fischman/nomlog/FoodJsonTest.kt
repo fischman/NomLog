@@ -40,8 +40,8 @@ class FoodJsonTest {
         assertNull(p.servingAmount)
         assertEquals(Nutrients(580.0, 27.0, 46.0, 21.0, 480.0, 3.0, 0.0, 4.0, 0.0, 5.0), p.per)
         val url = FoodJson.webSearchUrl(" tofu kabob & rice ")
-        assertTrue(url, url.startsWith("https://www.google.com/search?q=nutrition+facts+for+tofu+kabob+%26+rice+from+one+source"))
-        assertTrue(url, url.endsWith("+cholesterol_mg%2C+source_url"))
+        assertTrue(url, url.startsWith("https://www.google.com/search?udm=50&q=nutrition+facts+for+tofu+kabob+%26+rice+from+one+source"))
+        assertTrue(url, url.endsWith("+%60cholesterol_mg%60%2C+%60source_url%60"))
     }
 
     @Test

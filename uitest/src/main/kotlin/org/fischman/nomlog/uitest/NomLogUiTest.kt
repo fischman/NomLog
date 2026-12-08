@@ -417,7 +417,7 @@ class NomLogUiTest {
         fill(0, dish) // the search comes back empty
         // The first time, a dialog says what to do on Google; "Don't show this again" is kept.
         click(By.text("Search the web for \"$dish\""))
-        waitFor(By.text("1. On Google's results, tap AI Mode."))
+        waitFor(By.textStartsWith("1. Confirm the query if Google's AI Mode asks"))
         click(By.text("Don't show this again"))
         click(By.text("Search"))
         backFromBrowser()

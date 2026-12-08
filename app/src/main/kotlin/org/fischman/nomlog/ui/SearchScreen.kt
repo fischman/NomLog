@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -40,7 +42,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -409,8 +415,22 @@ private fun WebSearchHelp(onDismiss: () -> Unit, onGo: (Boolean) -> Unit) {
                 Text(
                     "Google opens in your browser, asking for this food's nutrition as JSON, and \"New food\" opens here.",
                 )
-                Text("1. On Google's results, tap AI Mode.")
-                Text("2. Check the answer against its source, then tap its copy button.")
+                Text(
+                    "1. Confirm the query if Google's AI Mode asks, or tap into the \"AI Mode\" tab if it doesn't " +
+                        "automatically open there.",
+                )
+                Text(
+                    buildAnnotatedString {
+                        append("2. Check the answer against its source, then tap the JSON text box's copy (")
+                        appendInlineContent("copy", "copy icon")
+                        append(") button.")
+                    },
+                    inlineContent = mapOf(
+                        "copy" to InlineTextContent(Placeholder(1.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
+                            Icon(AppIcons.ContentCopy, contentDescription = null)
+                        },
+                    ),
+                )
                 Text("3. Come back here and tap \"Paste food JSON\". Check the form, then save.")
                 // The whole row toggles it, as a checkbox's label does.
                 Row(Modifier.toggleable(hide, role = Role.Checkbox) { hide = it }, verticalAlignment = Alignment.CenterVertically) {

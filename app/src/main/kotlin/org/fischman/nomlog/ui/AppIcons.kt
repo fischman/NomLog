@@ -22,6 +22,12 @@ object AppIcons {
     // https://github.com/google/material-design-icons/blob/10ecc14/src/navigation/arrow_drop_down/materialicons/24px.svg
     val ArrowDropDown = icon("ArrowDropDown", "M7 10l5 5 5-5z")
 
+    // https://github.com/google/material-design-icons/blob/10ecc14/src/content/content_copy/materialicons/24px.svg
+    val ContentCopy = icon(
+        "ContentCopy",
+        "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
+    )
+
     // https://github.com/google/material-design-icons/blob/10ecc14/src/action/date_range/materialicons/24px.svg
     val DateRange = icon(
         "DateRange",

@@ -10,13 +10,14 @@ import org.json.JSONObject
 object FoodJson {
     /**
      * A Google search asking for [food]'s nutrition as this JSON, for a food not in the database (a restaurant
-     * dish, say). It opens as a plain search; the user taps AI Mode, which keeps the query, and copies its answer.
-     * (udm=50, which opens AI Mode, drops the query: user, 2026-12-07.)
+     * dish, say). udm=50 opens it in AI Mode; the user copies its answer. Key names are in backquotes, meant to keep
+     * Google from rewriting their underscores as spaces.
      */
-    fun webSearchUrl(food: String): String = "https://www.google.com/search?q=" + java.net.URLEncoder.encode(
-        "nutrition facts for ${food.trim()} from one source such as MyNetDiary, as one JSON object with keys name, brand, " +
-            "serving, serving_amount, serving_unit (g or ml), calories, carbs_g, fat_g, protein_g, sodium_mg, saturated_fat_g, " +
-            "trans_fat_g, polyunsaturated_fat_g, monounsaturated_fat_g, cholesterol_mg, source_url",
+    fun webSearchUrl(food: String): String = "https://www.google.com/search?udm=50&q=" + java.net.URLEncoder.encode(
+        "nutrition facts for ${food.trim()} from one source such as MyNetDiary, as one JSON object with keys `name`, " +
+            "`brand`, `serving`, `serving_amount`, `serving_unit` (g or ml), `calories`, `carbs_g`, `fat_g`, `protein_g`, " +
+            "`sodium_mg`, `saturated_fat_g`, `trans_fat_g`, `polyunsaturated_fat_g`, `monounsaturated_fat_g`, " +
+            "`cholesterol_mg`, `source_url`",
         "UTF-8",
     )
 
