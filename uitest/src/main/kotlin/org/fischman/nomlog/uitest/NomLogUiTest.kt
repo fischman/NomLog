@@ -81,8 +81,10 @@ class NomLogUiTest {
     fun addFoodScreen() {
         start()
         addFoodTo("Lunch")
-        // A result's name: not the search box (which also says "cheerios"), nor a "brand · serving" line.
-        val cheerios = By.clazz("android.widget.TextView").text(Pattern.compile("[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))
+        // A result's name: not the search box (which also says "cheerios"), nor a "brand · serving" line, nor the
+        // "Search the web for" button.
+        val cheerios = By.clazz("android.widget.TextView")
+            .text(Pattern.compile("(?!Search the web)[^·]*Cheerios[^·]*", Pattern.CASE_INSENSITIVE))
         val started = System.nanoTime()
         fill(0, "cheerios")
         waitFor(cheerios)
