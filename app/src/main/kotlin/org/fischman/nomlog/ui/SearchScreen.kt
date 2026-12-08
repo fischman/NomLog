@@ -133,8 +133,9 @@ fun SearchScreen(
         }
     }
 
-    /** Logs the food in the amount its row shows. */
+    /** Logs the food in the amount its row shows, and empties the search box for the next food. */
     fun quickAdd(f: Food) = amount(f).let { (servings, unit) ->
+        query = ""
         if (recipe != null) {
             recipe.items += Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
         } else {
@@ -316,6 +317,7 @@ fun SearchScreen(
                 items(meals, key = { "m${it.id}" }) { m ->
                     // A saved meal has no amount to ask for: the row and its + do the same.
                     val log = {
+                        query = ""
                         db.logSavedMeal(m.id, date, meal)
                         app.changed()
                         say("Added ${m.name}")

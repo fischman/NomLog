@@ -155,7 +155,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F16. A recent food is listed with the amount of its latest diary entry (and that amount's calories), and picking
   it starts from that amount in the unit it was entered in. A food never logged starts from one serving.
 - F17. Every row of the food search, and every recent activity when adding an exercise, has a circled + at the
-  right edge that logs it in the amount the row shows without asking for an amount.
+  right edge that logs it in the amount the row shows without asking for an amount. In the food search it also
+  empties the search box (user, 2026-12-08).
 - F11. Before anything is typed, the list shows recent foods. With no history either, any set of foods will do.
 - F18. Logging food from a meal's search (Save on the amount screen, a row's +, a saved meal, or a new food, C6)
   returns to that search, which says what was added, so that more foods can be added to the same meal. Back from

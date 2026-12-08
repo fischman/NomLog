@@ -300,6 +300,7 @@ class NomLogUiTest {
         waitFor(By.text("0.85 cups"))
         click(By.desc("Quick add"))
         waitFor(By.text("Added Test cereal"))
+        waitUntil("the + empties the search box") { field(0).text.let { it.isNullOrEmpty() || it == "Search foods" } }
         tapTo(By.text("←"), By.text("Servings it makes"))
         waitFor(By.text("Per serving: 223 kcal")) // (360 + 85) / 2
         // An ingredient's amount can be changed.
