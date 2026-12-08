@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,10 +34,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
@@ -151,6 +157,7 @@ fun SearchScreen(
     )
     val context = LocalContext.current
     var message by remember { mutableStateOf<String?>(null) }
+    var webHelp by remember { mutableStateOf(false) }
 
     /**
      * Asks Google for the food's nutrition as JSON (FoodJson.webSearchUrl), in the browser: the app has no internet
@@ -191,6 +198,13 @@ fun SearchScreen(
             .addOnFailureListener { message = "Scan failed: ${it.message}" }
     }
 
+    if (webHelp) {
+        WebSearchHelp(onDismiss = { webHelp = false }) { hide ->
+            webHelp = false
+            if (hide) db.setSetting(WEB_SEARCH_HELP_HIDDEN, "1")
+            searchWeb()
+        }
+    }
     message?.let { m ->
         AlertDialog(
             onDismissRequest = { message = null },
@@ -355,7 +369,9 @@ fun SearchScreen(
                     }
                     // For a food no database has; also when the matches are not it.
                     item {
-                        TextButton(onClick = ::searchWeb, Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(onClick = {
+                            if (db.setting(WEB_SEARCH_HELP_HIDDEN) == null) webHelp = true else searchWeb()
+                        }, Modifier.padding(horizontal = 8.dp)) {
                             Text("Search the web for \"${query.trim()}\"")
                         }
                     }
@@ -376,6 +392,37 @@ fun SearchScreen(
             }
         }
     }
+}
+
+/** The setting that is set once the user asked not to see [WebSearchHelp] again. */
+private const val WEB_SEARCH_HELP_HIDDEN = "web_search_help_hidden"
+
+/** What to do after "Search the web" opens Google; [onGo] gets whether not to show this again. */
+@Composable
+private fun WebSearchHelp(onDismiss: () -> Unit, onGo: (Boolean) -> Unit) {
+    var hide by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Search the web") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Google opens in your browser, asking for this food's nutrition as JSON, and \"New food\" opens here.",
+                )
+                Text("1. On Google's results, tap AI Mode.")
+                Text("2. Check the answer against its source, then tap its copy button.")
+                Text("3. Come back here and tap \"Paste food JSON\". Check the form, then save.")
+                // The whole row toggles it, as a checkbox's label does.
+                Row(Modifier.toggleable(hide, role = Role.Checkbox) { hide = it }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(hide, null)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Don't show this again")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onGo(hide) }) { Text("Search") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

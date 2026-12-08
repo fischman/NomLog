@@ -174,7 +174,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   permission) with a query asking for the food's nutrition as JSON in FoodJson's schema, and opens "New food"
   behind it. The user taps AI Mode (it keeps the query; a URL that opens AI Mode directly drops it), copies the
   JSON, comes back and pastes it as in C5. Keys match ignoring case and with spaces for underscores, as Google's
-  answers give them. "Photograph the label", next to it, opens "New food" with the camera already open (C5).
+  answers give them. Before the search, a dialog says what to do there, with "Don't show this again" (B5).
+  "Photograph the label", next to it, opens "New food" with the camera already open (C5).
 - C6. A new food made from a meal's search ("New Food", or "Create food" for an unknown barcode) is also
   logged to that meal, one serving, when saved (F18). One made from Settings > Custom foods is not.
 - C2. The user can create saved meals: named combinations of foods and quantities, made from a diary meal
@@ -216,6 +217,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   the 7 previous days it was written on. On start, a local copy newer than the app's data replaces it; that covers a
   fresh install and an install Android restored an older Auto Backup into. After a reinstall the user picks the folder
   again; the app asks for no storage permission.
+- B5. Every setting and preference the user makes, including a "Don't show this again", is kept in the user
+  database (its setting table), so that Auto Backup, export and the local copy (B4) carry it (user, 2026-12-08). No
+  SharedPreferences, DataStore or other files for them. Kept elsewhere, and not restored by design: what belongs to
+  one install or to Android (the backup folder's access grant, which Android holds, B4; Health Connect permissions;
+  the Health Connect changes token, which is in the database but dropped by a replacing import), diagnostics in
+  noBackupFilesDir (the sync log, the Auto Backup status), and label photos in the cache.
 
 ### Build and technology (T)
 

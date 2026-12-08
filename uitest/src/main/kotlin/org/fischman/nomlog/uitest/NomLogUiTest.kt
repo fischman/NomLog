@@ -415,18 +415,12 @@ class NomLogUiTest {
         waitFor(By.text("Paste food JSON"))
         click(By.text("←"))
         fill(0, dish) // the search comes back empty
+        // The first time, a dialog says what to do on Google; "Don't show this again" is kept.
         click(By.text("Search the web for \"$dish\""))
-        waitUntil("the browser opens") { device.currentPackageName == "com.android.chrome" }
-        // Back from the browser lands on "New food". Chrome's first run asks questions first; back past them too,
-        // a press a second, so that none reaches NomLog.
-        var pressed = 0L
-        waitUntil("back in NomLog", 20_000) {
-            if (device.currentPackageName?.startsWith("org.fischman.nomlog") != true && System.nanoTime() - pressed > 1_000_000_000L) {
-                press(android.view.KeyEvent.KEYCODE_BACK)
-                pressed = System.nanoTime()
-            }
-            find(By.text("Paste food JSON")) != null
-        }
+        waitFor(By.text("1. On Google's results, tap AI Mode."))
+        click(By.text("Don't show this again"))
+        click(By.text("Search"))
+        backFromBrowser()
         val answer = """{"name": "Charbroiled organic firm tofu kabob", "brand": "Panini Kabob Grill", "serving": "1 serving", """ +
             """"serving_amount": null, "serving_unit": null, "calories": 580, "carbs_g": 27, "fat_g": 46, "protein_g": 21, """ +
             """"sodium_mg": 480, "saturated_fat_g": 3, "trans_fat_g": 0, "polyunsaturated fat_g": null, "cholesterol mg": 5}"""
@@ -442,6 +436,28 @@ class NomLogUiTest {
         click(By.text("Save"))
         backFromSearch("Charbroiled organic firm tofu kabob")
         waitFor(By.text("−580"))
+
+        // The dialog is not shown again.
+        addFoodTo("Snacks")
+        fill(0, "zzz unknown dish")
+        click(By.text("Search the web for \"zzz unknown dish\""))
+        backFromBrowser()
+    }
+
+    /**
+     * Waits for the browser, then goes back from it to "New food". Chrome's first run asks questions first; back
+     * goes past them too, a press a second, so that none reaches NomLog.
+     */
+    private fun backFromBrowser() {
+        waitUntil("the browser opens") { device.currentPackageName == "com.android.chrome" }
+        var pressed = 0L
+        waitUntil("back in NomLog", 20_000) {
+            if (device.currentPackageName?.startsWith("org.fischman.nomlog") != true && System.nanoTime() - pressed > 1_000_000_000L) {
+                press(android.view.KeyEvent.KEYCODE_BACK)
+                pressed = System.nanoTime()
+            }
+            find(By.text("Paste food JSON")) != null
+        }
     }
 
     /**
