@@ -319,18 +319,16 @@ fun SearchScreen(
             val known = recents.map { it.key }.toSet()
             val fromDb = dbFoods.filter { it.key !in known }
             LazyColumn(Modifier.fillMaxSize()) {
-                if (meals.isNotEmpty()) item { SectionTitle("Saved meals") }
+                // One list without headings: saved meals, recent and custom foods, then the food database's.
                 items(meals, key = { "m${it.id}" }) { m ->
-                    // A saved meal has no amount to ask for: the row and its + do the same.
-                    val log = {
+                    // Its + logs one serving (the whole meal); the row asks how many, as a food's asks for an amount.
+                    ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal), onAdd = {
                         box = ""
                         db.logSavedMeal(m.id, date, meal)
                         app.changed()
                         say("Added ${m.name}")
-                    }
-                    ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal), onAdd = log, onClick = log)
+                    }) { nav.push(Screen.MealQuantity(m, date, meal)) }
                 }
-                if (recents.isNotEmpty()) item { SectionTitle(if (query.isBlank()) "Recent" else "Recent and my foods") }
                 items(recents, key = { "r${it.id}" }) { f ->
                     val e = amount(f).let { (servings, unit) ->
                         Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
@@ -352,7 +350,6 @@ fun SearchScreen(
                     ) { choose(f) }
                 }
                 if (typed.isNotEmpty()) {
-                    item { SectionTitle("Barcode") }
                     if (typedFood != null) {
                         item { FoodRow(typedFood, onAdd = { quickAdd(typedFood) }) { choose(typedFood) } }
                     } else {
@@ -369,7 +366,6 @@ fun SearchScreen(
                         }
                     }
                 } else if (query.isNotBlank()) {
-                    item { SectionTitle("Food database") }
                     if (!app.foodDb.available) {
                         item {
                             Text(app.foodDb.error ?: "", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)

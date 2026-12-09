@@ -89,7 +89,6 @@ class NomLogUiTest {
         fill(0, "cheerios")
         waitFor(cheerios)
         Log.i(TAG, "search 'cheerios' showed results after ${(System.nanoTime() - started) / 1_000_000} ms")
-        waitFor(By.text("Food database"))
 
         // A number narrows the list to foods showing that calorie figure.
         fill(0, "cheerios 140")
@@ -148,7 +147,6 @@ class NomLogUiTest {
         // A barcode typed in the search box finds its food; an unknown one offers to create a food with it.
         addFoodTo("Snacks")
         fill(0, "073390000165")
-        waitFor(By.text("Barcode"))
         tapTo(By.text("Mentos Fruit"), By.text("Add to Snacks"))
         click(By.text("Save"))
         waitFor(By.text("Added Mentos Fruit"))
@@ -211,10 +209,15 @@ class NomLogUiTest {
         click(By.text("OK"))
         waitFor(By.text(Pattern.compile("Saved meal.*Soup combo.*")))
 
-        // The saved meal is offered in search and logs its foods.
+        // The saved meal is offered in search and logs its foods, in servings of the whole meal.
         addFoodTo("Lunch")
-        waitFor(By.text("Saved meals"))
-        click(By.text("Soup combo"))
+        tapTo(By.text("Soup combo"), By.text("Servings"))
+        waitFor(By.text("180 kcal"))
+        fill(0, "2")
+        waitFor(By.text("360 kcal"))
+        fill(0, "1")
+        waitFor(By.text("180 kcal"))
+        click(By.text("Save"))
         backFromSearch("Soup combo")
         waitUntil("two entries") { countAll(By.text("Test soup")) == 2 }
         waitFor(By.text("−360"))
@@ -301,7 +304,9 @@ class NomLogUiTest {
         click(By.desc("Quick add"))
         waitFor(By.text("Added Test cereal"))
         waitUntil("the + empties the search box") { field(0).text.let { it.isNullOrEmpty() || it == "Search foods" } }
-        waitFor(By.text("Recent and my foods")) // ... and leaves the list as it was: "Recent" for an empty search
+        // ... and leaves the list as it was: an empty search would list Test soup.
+        waitFor(By.text("Test cereal"))
+        assertEquals(0, countAll(By.text("Test soup")))
         tapTo(By.text("←"), By.text("Servings it makes"))
         waitFor(By.text("Per serving: 223 kcal")) // (360 + 85) / 2
         // An ingredient's amount can be changed.
@@ -330,7 +335,7 @@ class NomLogUiTest {
         addFoodTo("Lunch")
         val before = recentNames()
         assertEquals(3, before.size)
-        val recent = find(By.text("Recent"))!!.visibleBounds.top
+        val recent = belowSavedMeal()
         val name = device.findObjects(By.text(before.last())).first { it.visibleBounds.top > recent }
         device.findObjects(By.desc("Quick add")).minBy { abs(it.visibleCenter.y - name.visibleCenter.y) }.click()
         waitFor(By.text("Added ${before.last()}"))
@@ -339,11 +344,19 @@ class NomLogUiTest {
         waitFor(By.text("Remaining"))
         addFoodTo("Lunch")
         assertEquals(listOf(before.last()) + before.dropLast(1), recentNames())
+
+        // Two servings of the saved meal: its food twice over.
+        tapTo(By.text("Soup combo"), By.text("Servings"))
+        fill(0, "2")
+        waitFor(By.text("360 kcal"))
+        click(By.text("Save"))
+        backFromSearch("Soup combo")
+        scrollTo(By.text(Pattern.compile("2 × .*")))
     }
 
-    /** The test's foods under "Recent" in the food search, top to bottom (a saved meal above also names them). */
+    /** The test's foods below the saved meal (whose row also names them) in the food search, top to bottom. */
     private fun recentNames(): List<String> {
-        val recent = waitFor(By.text("Recent")).visibleBounds.top
+        val recent = belowSavedMeal()
         return listOf("Test soup", "Test cereal", "Test stew")
             .mapNotNull { n ->
                 device.findObjects(By.text(n)).map { it.visibleBounds.top }.filter { it > recent }.minOrNull()?.let { n to it }
@@ -1085,6 +1098,15 @@ class NomLogUiTest {
         waitFor(By.text("Added $added"))
         click(By.text("←"))
         waitFor(By.text("Remaining"))
+    }
+
+    /**
+     * Where the food search's rows below its first, the saved meal "Soup combo", begin: below that row's +, which
+     * is below its line naming its foods.
+     */
+    private fun belowSavedMeal(): Int {
+        waitFor(By.text("Soup combo"))
+        return device.findObjects(By.desc("Quick add")).minBy { it.visibleBounds.top }.visibleBounds.bottom
     }
 
     /** Picks an item from a diary section's ⋮ menu. */

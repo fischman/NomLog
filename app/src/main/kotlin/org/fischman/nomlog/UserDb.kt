@@ -310,12 +310,12 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         )
     }
 
-    /** Logs a saved meal: each of its foods becomes a separate diary entry. */
-    fun logSavedMeal(mealId: Long, date: LocalDate, meal: Int) {
+    /** Logs a saved meal: each of its foods becomes a separate diary entry, its amount multiplied by [times]. */
+    fun logSavedMeal(mealId: Long, date: LocalDate, meal: Int, times: Double = 1.0) {
         db.execSQL(
-            "INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings, in_units " +
+            "INSERT INTO entry(date, meal, food_id, servings, in_units) SELECT ?, ?, food_id, servings * ?, in_units " +
                 "FROM saved_meal_item WHERE meal_id = ? ORDER BY id",
-            arrayOf<Any>(date.toString(), meal, mealId),
+            arrayOf<Any>(date.toString(), meal, times, mealId),
         )
         db.execSQL(
             "UPDATE food SET last_used = ? WHERE id IN (SELECT food_id FROM saved_meal_item WHERE meal_id = ?)",

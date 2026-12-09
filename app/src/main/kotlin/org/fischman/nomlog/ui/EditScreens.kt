@@ -36,6 +36,7 @@ import org.fischman.nomlog.Exercise
 import org.fischman.nomlog.IN_SERVINGS
 import org.fischman.nomlog.MEALS
 import org.fischman.nomlog.Nav
+import org.fischman.nomlog.Nutrients
 import org.fischman.nomlog.STEPS_SOURCE
 import org.fischman.nomlog.Screen
 import org.fischman.nomlog.fmt
@@ -148,6 +149,46 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
                     app.changed()
                     nav.home()
                 }
+            }) { Text("Save") }
+        }
+    }
+}
+
+/**
+ * Asks how many servings of a saved meal to log (a serving is the whole meal), 1 to start, and shows its foods in the amounts that logs. Saving adds
+ * them as diary entries and returns to the meal's search.
+ */
+@Composable
+fun MealQuantityScreen(app: App, nav: Nav, s: Screen.MealQuantity) {
+    val saved = s.savedMeal
+    var text by remember { mutableStateOf("1") }
+    val times = text.toNumber()?.takeIf { it > 0 }
+    val items = saved.items.map { it.copy(servings = it.servings * (times ?: 0.0)) }
+    Scaffold(topBar = { TopBar("Add to ${MEALS[s.meal]}", onBack = { nav.pop() }) }) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(saved.name, style = MaterialTheme.typography.titleLarge)
+            NumberField("Servings", text, { text = it }, Modifier.fillMaxWidth())
+            val n = items.fold(Nutrients()) { a, e -> a + e.nutrients }
+            Text("${fmt0(n.kcal)} kcal", style = MaterialTheme.typography.headlineSmall)
+            Text(macroLine(n))
+            if (n.hasFatDetail) Text(fatLine(n))
+            if (n.more.isNotEmpty()) {
+                Text(moreLine(n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            for (e in items) {
+                Text(
+                    "${e.food.name}: ${e.quantityText}, ${fmt0(e.nutrients.kcal)} kcal",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(enabled = times != null, onClick = {
+                app.userDb.logSavedMeal(saved.id, s.date, s.meal, times!!)
+                app.changed()
+                app.logged = "Added ${saved.name}"
+                nav.pop()
             }) { Text("Save") }
         }
     }

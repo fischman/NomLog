@@ -138,7 +138,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   them, is looked up as a barcode, like a scan (F7), in place of the database's text matches. An unknown barcode
   offers "Create food" with the barcode filled in (C6), as an unknown scanned one does.
 - F8. Text search finds a food. The search screen has a search box on top and a result list below it; the box
-  filters the list as the user types.
+  filters the list as the user types. The list has no section headings (user, 2026-12-09): saved meals, then
+  recent and custom foods, then the food database's matches.
 - F9. Search draws from the full database (plus custom foods and saved meals), case-insensitive, using SQLite
   FTS5 word/prefix matching: each typed word is a prefix that must match a word in the name or brand.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
@@ -182,7 +183,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   logged to that meal, one serving, when saved (F18). One made from Settings > Custom foods is not.
 - C2. The user can create saved meals: named combinations of foods and quantities, made from a diary meal
   (its ⋮ > Save as meal).
-- C4. Logging a saved meal inserts its foods as separate entries.
+- C4. Logging a saved meal inserts its foods as separate entries. Picking it in the food search asks, like a
+  food, for an amount: servings of the whole meal, 1 to start, showing the foods in the amounts that logs; each
+  food's amount is multiplied by it (user, 2026-12-09). Its + logs one serving.
 - C8. The user can create recipes (user, 2026-12-03): a name, the number of servings it makes, and any number of
   ingredients, each a food (from the food database, a custom food, or another recipe) and an amount, picked through
   the food search and the amount screen as for a meal. Made and edited from Settings > Custom recipes; Settings >

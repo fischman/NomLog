@@ -48,6 +48,7 @@ import org.fischman.nomlog.ui.DebugSyncScreen
 import org.fischman.nomlog.ui.DiaryScreen
 import org.fischman.nomlog.ui.ExerciseScreen
 import org.fischman.nomlog.ui.FoodEditScreen
+import org.fischman.nomlog.ui.MealQuantityScreen
 import org.fischman.nomlog.ui.MultipliersScreen
 import org.fischman.nomlog.ui.QuantityScreen
 import org.fischman.nomlog.ui.RecipeDraft
@@ -106,6 +107,9 @@ sealed interface Screen {
         val recipe: RecipeDraft? = null,
         val item: Int? = null,
     ) : Screen
+
+    /** How many servings of [savedMeal] (each the whole meal) to log to ([date], [meal]). */
+    data class MealQuantity(val savedMeal: UserDb.SavedMeal, val date: LocalDate, val meal: Int) : Screen
 
     data class RecipeEdit(val draft: RecipeDraft) : Screen
     data class ExerciseEdit(val exercise: Exercise) : Screen
@@ -246,6 +250,7 @@ private fun Screens(app: App, nav: Nav) {
         is Screen.Search -> SearchScreen(app, nav, s.date, s.meal, s.recipe, s.recentOrder)
         is Screen.FoodEdit -> FoodEditScreen(app, nav, s)
         is Screen.Quantity -> QuantityScreen(app, nav, s)
+        is Screen.MealQuantity -> MealQuantityScreen(app, nav, s)
         is Screen.ExerciseEdit -> ExerciseScreen(app, nav, s.exercise)
         is Screen.RecipeEdit -> RecipeScreen(app, nav, s.draft)
     }
