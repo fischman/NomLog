@@ -462,6 +462,25 @@ class NomLogUiTest {
     }
 
     /**
+     * A food made from a store's label for a weighed item is found by another package's label (another price). The
+     * food database has no barcode of item 00016.
+     */
+    @Test
+    fun findsAStoreItemByAnyPackage() {
+        start()
+        addFoodTo("Dinner")
+        fill(0, "200016110896")
+        waitFor(By.text("No food with barcode 200016110896."))
+        tapTo(By.text("Create food"), By.text("Barcode 200016110896"))
+        fill("Name", "Test salmon")
+        fill("Calories", "240")
+        click(By.text("Save"))
+        waitFor(By.text("Added Test salmon"))
+        fill(0, "200016123452") // item 00016 at $12.34
+        tapTo(By.text("Test salmon"), By.text("Add to Dinner"))
+    }
+
+    /**
      * Waits for the browser, then goes back from it to "New food". Chrome's first run asks questions first; back
      * goes past them too, a press a second, so that none reaches NomLog.
      */

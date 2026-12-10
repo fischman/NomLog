@@ -203,9 +203,12 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         buildMap { while (c.moveToNext()) put(c.getLong(0), c.getDouble(1) to c.getInt(2)) }
     }
 
-    fun foodByBarcode(barcode: Long): Food? = db.rawQuery(
-        "SELECT $FOOD_COLS FROM food f WHERE f.barcode = ? AND f.hidden = 0 ORDER BY f.last_used DESC LIMIT 1",
-        arrayOf(barcode.toString()),
+    fun foodByBarcode(barcode: Long): Food? = foodByBarcodes(barcode..barcode)
+
+    /** The most recently used food with a barcode in [barcodes] (see [storeItemBarcodes]). */
+    fun foodByBarcodes(barcodes: LongRange): Food? = db.rawQuery(
+        "SELECT $FOOD_COLS FROM food f WHERE f.barcode BETWEEN ? AND ? AND f.hidden = 0 ORDER BY f.last_used DESC LIMIT 1",
+        arrayOf(barcodes.first.toString(), barcodes.last.toString()),
     ).use { if (it.moveToFirst()) food(it) else null }
 
     // ---- diary

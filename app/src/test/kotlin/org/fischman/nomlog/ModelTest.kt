@@ -37,6 +37,19 @@ class ModelTest {
     }
 
     @Test
+    fun storeItemBarcodes() {
+        // Trader Joe's salmon, item 69340, $10.89; another package of it, $12.34.
+        val salmon = storeItemBarcodes(269340110897L)!!
+        assertEquals(269340000000L, salmon.first)
+        assertEquals(269340999999L, salmon.last)
+        assertTrue(269340112349L in salmon)
+        assertTrue(269341110897L !in salmon)
+        assertEquals(2912345000000L until 2912346000000L, storeItemBarcodes(2912345012342L)) // EAN-13, 29
+        assertNull(storeItemBarcodes(16000275287L)) // a UPC-A starting with 0
+        assertNull(storeItemBarcodes(3017620422003L)) // an EAN-13 starting with 30
+    }
+
+    @Test
     fun embeddedBarcodes() {
         assertEquals('6', gtinCheckDigit("01111070456"))
         assertEquals('7', gtinCheckDigit("01600027528"))

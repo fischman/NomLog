@@ -130,9 +130,9 @@ class FoodDb(
         }
     }
 
-    /** Rows of [sql], with [arg] bound to its one parameter, as foods. */
-    private fun foods(d: SQLiteConnection, sql: String, arg: String): List<Food> = d.prepare(sql).use { c ->
-        c.bindText(1, arg)
+    /** Rows of [sql], with [args] bound to its parameters, as foods. */
+    private fun foods(d: SQLiteConnection, sql: String, vararg args: String): List<Food> = d.prepare(sql).use { c ->
+        args.forEachIndexed { i, a -> c.bindText(i + 1, a) }
         buildList { while (c.step()) add(food(c)) }
     }
 
@@ -155,6 +155,22 @@ class FoodDb(
             d,
             "$SELECT JOIN barcodes b ON b.food_id = f.id WHERE b.barcode = ?",
             barcode.toString(),
+        ).firstOrNull()?.copy(barcode = barcode)
+    }
+
+    /**
+     * The food with the most barcodes in [barcodes] (see storeItemBarcodes: a store item's packages, each its own
+     * barcode in the database), with [barcode].
+     */
+    @Synchronized
+    fun byBarcodes(barcodes: LongRange, barcode: Long): Food? {
+        val d = db ?: return null
+        return foods(
+            d,
+            "$SELECT WHERE f.id = (SELECT food_id FROM barcodes WHERE barcode BETWEEN ? AND ? " +
+                "GROUP BY food_id ORDER BY count(*) DESC, food_id LIMIT 1)",
+            barcodes.first.toString(),
+            barcodes.last.toString(),
         ).firstOrNull()?.copy(barcode = barcode)
     }
 

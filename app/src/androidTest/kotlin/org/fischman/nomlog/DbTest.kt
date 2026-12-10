@@ -106,7 +106,7 @@ class DbTest {
     @Test
     fun foodDbSearchAndBarcode() {
         assertTrue(foodDb.error, foodDb.available)
-        assertEquals(5, foodDb.count)
+        assertEquals(6, foodDb.count)
         val yog = foodDb.search("chob yog").single()
         assertEquals("Greek Yogurt", yog.name)
         assertEquals("Chobani", yog.brand)
@@ -123,6 +123,12 @@ class DbTest {
         assertEquals("Cheerios Cereal", foodDb.byBarcode(barcodeNumber("016000275287")!!)?.name)
         assertEquals("ml", foodDb.byBarcode(49000028911L)?.servingUnit)
         assertNull(foodDb.byBarcode(1234567L))
+        // A store's label for a weighed item: another package (price) of the item finds it.
+        assertNull(foodDb.byBarcode(237855123459L))
+        val salmon = foodDb.byBarcodes(storeItemBarcodes(237855123459L)!!, 237855123459L)
+        assertEquals("Fresh Salmon Boneless Fillets", salmon?.name)
+        assertEquals(237855123459L, salmon?.barcode)
+        assertNull(foodDb.byBarcodes(storeItemBarcodes(269340110897L)!!, 269340110897L))
     }
 
     @Test
@@ -182,6 +188,10 @@ class DbTest {
         val id = db.saveCustomFood(oats)
         db.saveCustomFood(db.food(id)!!.copy(name = "Rolled oats", barcode = 99999999L))
         assertEquals("Rolled oats", db.foodByBarcode(99999999L)?.name)
+        // One made from a store's label for a weighed item is found by another package's label.
+        db.saveCustomFood(oats.copy(name = "Salmon", barcode = 269340110897L))
+        assertEquals("Salmon", db.foodByBarcodes(storeItemBarcodes(269340112349L)!!)?.name)
+        assertNull(db.foodByBarcode(269340112349L))
         db.addEntry(day, 1, db.food(id)!!, 1.0)
         db.addEntry(day, 1, foodDb.search("banana").single(), 1.2, IN_WEIGHT)
         db.saveMealAs("Porridge", day, 1)

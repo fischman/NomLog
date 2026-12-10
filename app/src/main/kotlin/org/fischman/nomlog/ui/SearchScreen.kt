@@ -66,6 +66,7 @@ import org.fischman.nomlog.Screen
 import org.fischman.nomlog.fmt0
 import org.fischman.nomlog.scanLookup
 import org.fischman.nomlog.searchWords
+import org.fischman.nomlog.storeItemBarcodes
 import org.fischman.nomlog.toNumber
 import org.fischman.nomlog.typedBarcode
 import java.time.LocalDate
@@ -183,7 +184,11 @@ fun SearchScreen(
     var missingBarcode by remember { mutableStateOf<Long?>(null) }
 
     /** The food a barcode belongs to: the user's foods first, then the food database. */
-    fun byBarcode(numbers: List<Long>) = numbers.firstNotNullOfOrNull { db.foodByBarcode(it) ?: app.foodDb.byBarcode(it) }
+    // A food for a store's label for a weighed item is found by any package of that item: a custom food first.
+    fun byBarcode(numbers: List<Long>): Food? = numbers.firstNotNullOfOrNull { n ->
+        val item = storeItemBarcodes(n)
+        db.foodByBarcode(n) ?: item?.let { db.foodByBarcodes(it) } ?: app.foodDb.byBarcode(n) ?: item?.let { app.foodDb.byBarcodes(it, n) }
+    }
     val typed = remember(query) { typedBarcode(query) }
     val typedFood = remember(typed, version) { byBarcode(typed) }
 

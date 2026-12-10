@@ -19,6 +19,9 @@ ROWS = [
     r(2, '112', '00049000028911', 'Cola', 'Coca-Cola', 355.0, 'ml', '1 can', 39.4, 11.0, 0.0, 0.0, 12.7),
     r(4, '113', None, 'Bananas, raw', None, None, 'g', None, 89.0, 22.8, 0.3, 1.1, 1.0),
     r(1, '114', '00012345678905', 'Yogurt, strawberry', 'Yoplait', 170.0, 'g', '170.0g', 47.0, 8.8, 0.0, 2.9, 44.0),
+    # A store's label for a weighed item: item 37855, $10.09.
+    r(1, '115', '00237855010094', 'Fresh Salmon Boneless Fillets', "Trader Joe's", 112.0, 'g', '1 serving (112 g)', 205.0,
+      0.0, 12.5, 20.5, 58.0),
 ]
 
 out = sys.argv[1]

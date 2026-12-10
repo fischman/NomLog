@@ -131,6 +131,14 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   markdown stickers that cover the product's barcode: e.g. GS1-128 (92)000111107045600450 holds UPC 01111070456
   without its check digit, then the price $4.50. Every run of 8 or more of its digits is tried as is (if its last
   digit is a valid check digit) and with a check digit added, longest first. Only linear codes are searched so.
+- F22. A store's label for a weighed item (user, 2026-12-10) has a barcode in GS1's in-store ranges, a UPC-A
+  starting with 2 or an EAN-13 starting with 20 to 29, that holds the store's item number, then the package's
+  price or weight: Trader Joe's 269340110897 is item 69340 at $10.89. No food database can list every package, so
+  a custom food made from one (C6) is found by any barcode of the same item: the same first 6 digits of a UPC-A,
+  or 7 of an EAN-13; so is a food database food (user, 2026-12-10), which has a barcode per package that someone
+  scanned. Order: a custom food with the exact barcode, then one of the same item, then the food database's exact
+  barcode, then its food with the most barcodes of the item. An item number means different foods at different
+  stores, so a match by item can be another store's food.
 - F21. The scanner reads all formats (user, 2026-12-06). A GS1 Digital Link (e.g. https://id.gs1.org/01/00011110704566)
   is looked up by its GTIN; other text from a 2D code is looked up only if it is all digits, as web addresses carry
   runs of digits that are not barcodes.

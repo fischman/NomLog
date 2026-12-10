@@ -456,6 +456,19 @@ fun barcodeNumbers(raw: String, upcE: Boolean = false): List<Long> {
     return listOfNotNull(barcodeNumber(raw, upcE), if (!upcE && digits.length == 8) barcodeNumber(raw, upcE = true) else null).distinct()
 }
 
+/**
+ * The barcodes of the same store item as [barcode], if it is a store's label for a weighed item: a UPC-A starting
+ * with 2, or an EAN-13 starting with 20 to 29 (GS1's in-store ranges). Its first digits (6 of a UPC-A, 7 of an
+ * EAN-13) name the item; the rest (the price or weight, and check digits) change from package to package.
+ * E.g. 269340110897 is item 69340 at $10.89.
+ */
+fun storeItemBarcodes(barcode: Long): LongRange? =
+    if (barcode in 200_000_000_000L until 300_000_000_000L || barcode in 2_000_000_000_000L until 3_000_000_000_000L) {
+        (barcode / 1_000_000 * 1_000_000).let { it until it + 1_000_000 }
+    } else {
+        null
+    }
+
 /** The GTIN check digit for [body], the digits before it. */
 fun gtinCheckDigit(body: String): Char {
     val sum = body.reversed().withIndex().sumOf { (i, c) -> (c - '0') * if (i % 2 == 0) 3 else 1 }
