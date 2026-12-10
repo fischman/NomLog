@@ -170,6 +170,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F18. Logging food from a meal's search (Save on the amount screen, a row's +, a saved meal, or a new food, C6)
   returns to that search, which says what was added, so that more foods can be added to the same meal. Back from
   there is the diary. Exercise and edits of existing entries return to the diary.
+- F23. The meal's search is titled "Add to <meal> <day>" (user, 2026-12-10). The meal and the day each look
+  like a menu button (accent color and ▾): tapping the meal offers the other meals, tapping the day opens the
+  calendar. What is added afterwards, from the search or the screens it opens, goes to the meal and day picked,
+  and back from the search the diary shows the day picked. The title is the size of other titles when it fits on
+  the line, else the largest size that fits, down to 14 sp; below that the meal and the day are cut short.
 
 ### Custom foods and saved meals (C)
 

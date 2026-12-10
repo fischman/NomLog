@@ -85,11 +85,15 @@ fun moreLine(n: Nutrients) = org.fischman.nomlog.Nutrient.entries.filter { it in
 fun fatLine(n: Nutrients) = "Sat ${fmt(n.satFat)} g · Trans ${fmt(n.transFat)} g · Poly ${fmt(n.polyFat)} g · " +
     "Mono ${fmt(n.monoFat)} g · Chol ${fmt0(n.cholesterol)} mg"
 
+@Composable
+fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) =
+    TopBar({ Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onBack, actions)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun TopBar(title: @Composable () -> Unit, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        title = title,
         navigationIcon = { if (onBack != null) TextButton(onClick = onBack) { Text("←", style = MaterialTheme.typography.titleLarge) } },
         actions = actions,
     )

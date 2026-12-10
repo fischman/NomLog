@@ -76,7 +76,11 @@ sealed interface Screen {
     data object DayNutrients : Screen
 
     /** Picks a food for a meal, or, with [recipe], an ingredient for that recipe. */
-    data class Search(val date: LocalDate, val meal: Int, val recipe: RecipeDraft? = null) : Screen {
+    data class Search(val initialDate: LocalDate, val initialMeal: Int, val recipe: RecipeDraft? = null) : Screen {
+        /** Where foods are logged to: the title's meal and day, which the user can change (SearchScreen). */
+        var date by mutableStateOf(initialDate)
+        var meal by mutableStateOf(initialMeal)
+
         /** The recent foods' order for each search text, kept while this screen is open (SearchScreen). */
         val recentOrder = mutableMapOf<String, List<Long>>()
     }
@@ -247,7 +251,7 @@ private fun Screens(app: App, nav: Nav) {
         Screen.Steps -> StepsScreen(app, nav)
         Screen.DebugSync -> DebugSyncScreen(app, nav)
         Screen.DayNutrients -> DayNutrientsScreen(app, nav)
-        is Screen.Search -> SearchScreen(app, nav, s.date, s.meal, s.recipe, s.recentOrder)
+        is Screen.Search -> SearchScreen(app, nav, s)
         is Screen.FoodEdit -> FoodEditScreen(app, nav, s)
         is Screen.Quantity -> QuantityScreen(app, nav, s)
         is Screen.MealQuantity -> MealQuantityScreen(app, nav, s)

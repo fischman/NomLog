@@ -3,7 +3,10 @@ package org.fischman.nomlog.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,10 +23,14 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -38,15 +45,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -90,14 +105,11 @@ private val TWO_D_FORMATS = setOf(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_DATA_MA
  * logging one does not move it to the top. Foods first used meanwhile go at the end.
  */
 @Composable
-fun SearchScreen(
-    app: App,
-    nav: Nav,
-    date: LocalDate,
-    meal: Int,
-    recipe: RecipeDraft? = null,
-    recentOrder: MutableMap<String, List<Long>> = mutableMapOf(),
-) {
+fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
+    val date = s.date
+    val meal = s.meal
+    val recipe = s.recipe
+    val recentOrder = s.recentOrder
     val db = app.userDb
     val version = app.dataVersion.intValue
     // The search box's text, and the search the list shows: a row's + empties the box but keeps the list.
@@ -272,16 +284,16 @@ fun SearchScreen(
 
     Scaffold(
         topBar = {
-            TopBar(
-                if (recipe !=
-                    null
-                ) {
-                    "Add to ${recipe.label}"
-                } else {
-                    "Add to ${MEALS[meal]}, ${dayLabel(date)}"
-                },
-                onBack = { nav.pop() },
-            )
+            if (recipe != null) {
+                TopBar("Add to ${recipe.label}", onBack = { nav.pop() })
+            } else {
+                TopBar({
+                    MealDayTitle(meal, date, onMeal = { s.meal = it }, onDate = {
+                        s.date = it
+                        app.day = it // the diary shows that day when the search closes
+                    })
+                }, onBack = { nav.pop() })
+            }
         },
         snackbarHost = { SnackbarHost(snack, Modifier.imePadding()) },
     ) { pad ->
@@ -406,6 +418,73 @@ fun SearchScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * "Add to [meal] [date]", where the meal and the day each look like a menu button: tapping the meal offers the
+ * other meals, and tapping the day opens the calendar. Foods added afterwards go to the one picked.
+ */
+@Composable
+private fun MealDayTitle(meal: Int, date: LocalDate, onMeal: (Int) -> Unit, onDate: (LocalDate) -> Unit) {
+    var choosing by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
+    if (picking) DayPickerDialog(date, { picking = false }, onDate)
+    val base = LocalTextStyle.current
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints {
+        // The size of other titles if the whole title fits on the line, else the largest that fits, down to 14 sp
+        // (then the meal and the day are cut short with an ellipsis).
+        val (style, fits) = remember(meal, date, base, constraints.maxWidth) {
+            val icons = with(density) { (24.dp * 2 + 8.dp).roundToPx() } // the two ▾ and the space between
+            fun width(st: TextStyle) =
+                listOf("Add to ", MEALS[meal], dayLabel(date)).sumOf { measurer.measure(it, st, maxLines = 1).size.width }
+            val sizes = generateSequence(base.fontSize.value) { it - 1 }.takeWhile { it >= 14 }.map { base.copy(fontSize = it.sp) }
+            sizes.firstOrNull { width(it) + icons <= constraints.maxWidth }?.let { it to true } ?: (sizes.last() to false)
+        }
+        ProvideTextStyle(style) {
+            // For tests and screen readers, the whole title in one.
+            Row(
+                Modifier.semantics { contentDescription = "Add to ${MEALS[meal]}, ${dayLabel(date)}" },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Add to ", maxLines = 1)
+                // Cut short, the meal and the day share the line equally.
+                val share = if (fits) Modifier else Modifier.weight(1f, fill = false)
+                Box(share) {
+                    TitleChoice(MEALS[meal], "Change meal") { choosing = true }
+                    DropdownMenu(choosing, { choosing = false }) {
+                        MEALS.forEachIndexed { i, name ->
+                            DropdownMenuItem(text = { Text(name) }, onClick = {
+                                choosing = false
+                                onMeal(i)
+                            })
+                        }
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(share) { TitleChoice(dayLabel(date), "Change day") { picking = true } }
+            }
+        }
+    }
+}
+
+/** Part of a title that opens a choice: in the accent color, with a ▾ that stays when the text is cut short. */
+@Composable
+private fun TitleChoice(text: String, description: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = description, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            Modifier.weight(1f, fill = false),
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(AppIcons.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
 }
 

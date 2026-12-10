@@ -154,7 +154,7 @@ class NomLogUiTest {
         waitFor(By.text("No food with barcode 99999999999999."))
         tapTo(By.text("Create food"), By.text("Barcode 99999999999999"))
         click(By.text("←"))
-        waitFor(By.text(Pattern.compile("Add to Snacks, .*")))
+        waitFor(By.desc(Pattern.compile("Add to Snacks, .*")))
         click(By.text("←"))
         waitFor(By.text("Remaining"))
         waitFor(By.text("Mentos Fruit"))
@@ -166,7 +166,7 @@ class NomLogUiTest {
         fill(0, "250")
         click(By.text("Add"))
         waitFor(By.text("Added Generic, 250 kcal"))
-        waitFor(By.text("Add to Dinner, Today"))
+        waitFor(By.desc("Add to Dinner, Today"))
         click(By.text("←"))
         waitFor(By.text("Remaining"))
         scrollTo(By.text("Generic"))
@@ -270,7 +270,7 @@ class NomLogUiTest {
         click(By.text("←"))
         waitFor(By.text("Remaining"))
         addFoodTo("Dinner")
-        waitFor(By.text("Add to Dinner, Today"))
+        waitFor(By.desc("Add to Dinner, Today"))
         fill(0, "cereal")
         tapTo(By.text("0.85 cups"), By.text("85 kcal"))
         assertEquals("0.85", field(0).text)
@@ -462,6 +462,39 @@ class NomLogUiTest {
     }
 
     /**
+     * The search's title picks where foods go: tapping the meal offers the others, tapping the day opens the
+     * calendar. The pick stays while other screens open from the search, the food goes there, and the diary shows
+     * that day afterwards.
+     */
+    @Test
+    fun changesTheMealAndDay() {
+        start()
+        addFoodTo("Lunch")
+        tapTo(By.text("Lunch"), By.text("Dinner")).tap()
+        waitFor(By.desc("Add to Dinner, Today"))
+        // A day of this month, which the calendar opens on.
+        val today = LocalDate.now()
+        val (day, label) = if (today.dayOfMonth > 1) today.minusDays(1) to "Yesterday" else today.plusDays(1) to "Tomorrow"
+        tapTo(By.text("Today"), By.text("OK"))
+        click(By.text(Pattern.compile("(Today, )?" + Pattern.quote(day.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy"))))))
+        click(By.text("OK"))
+        waitFor(By.desc("Add to Dinner, $label"))
+        tapTo(By.text("New Food"), By.text("Per serving:"))
+        click(By.text("←"))
+        waitFor(By.desc("Add to Dinner, $label"))
+        click(By.text("Quick Cal"))
+        fill(0, "250")
+        click(By.text("Add"))
+        waitFor(By.text("Added Generic, 250 kcal"))
+        // Back, the diary shows that day, with the food under Dinner.
+        click(By.text("←"))
+        waitFor(By.text("Remaining"))
+        waitFor(By.text(label))
+        val dinner = scrollTo(By.text("Dinner")).visibleBounds.top
+        assertTrue(scrollTo(By.text("Generic")).visibleBounds.top > dinner)
+    }
+
+    /**
      * A food made from a store's label for a weighed item is found by another package's label (another price). The
      * food database has no barcode of item 00016.
      */
@@ -530,7 +563,7 @@ class NomLogUiTest {
         click(By.text("›"))
         waitFor(By.text("Tomorrow"))
         addFoodTo("Breakfast")
-        waitFor(By.text("Add to Breakfast, Tomorrow"))
+        waitFor(By.desc("Add to Breakfast, Tomorrow"))
 
         // Copy from… defaults to the day before and this meal; a second copy is appended to the first.
         click(By.text("Copy from…"))
@@ -648,12 +681,12 @@ class NomLogUiTest {
 
         // The launcher shortcut, started the way a launcher starts one: its intent, in a cleared task.
         shell("am start -n $ACTIVITY -a org.fischman.nomlog.LOG -f 0x10008000")
-        tapTo(By.text("Lunch"), By.text("Add to Lunch, Today"))
+        tapTo(By.text("Lunch"), By.desc("Add to Lunch, Today"))
         // The search box takes focus and brings the keyboard up; the first back closes that.
         waitUntil("keyboard up") { keyboardShown() }
         device.pressBack()
         waitUntil("keyboard down") { !keyboardShown() }
-        waitFor(By.text("Add to Lunch, Today"))
+        waitFor(By.desc("Add to Lunch, Today"))
         device.pressBack()
         waitFor(By.text("Remaining"))
         shell("am start -n $ACTIVITY -a org.fischman.nomlog.LOG -f 0x10008000")
@@ -1108,7 +1141,7 @@ class NomLogUiTest {
             }
         }
         add.tap()
-        waitFor(By.text(Pattern.compile("Add to $meal, .*")))
+        waitFor(By.desc(Pattern.compile("Add to $meal, .*")))
     }
 
     /** After logging from a meal's search, which stays open and says what was added: back to the diary. */
