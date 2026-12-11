@@ -1,7 +1,7 @@
 """Tests of build.py's text parsing: python -I -m unittest discover -s fooddb (stdlib only)."""
 import unittest
 
-from build import basis_of, serving_basis
+from build import basis_of, serving_basis, wanted_code
 
 
 class BasisOf(unittest.TestCase):
@@ -34,6 +34,15 @@ class ServingBasis(unittest.TestCase):
         self.assertEqual(serving_basis(None, 30), 'g')
         # Both amounts equal: 0.3 ml and 0.3 g; text names both kinds.
         self.assertEqual(serving_basis('0.3 ml (0.3 g)', 0.3), 'g')
+
+
+class WantedCode(unittest.TestCase):
+    def test_codes(self):
+        self.assertTrue(wanted_code('0016000275287'))  # US
+        self.assertTrue(wanted_code('0269340712497'))  # in-store UPC-A
+        self.assertTrue(wanted_code('2093840012345'))  # in-store EAN-13
+        self.assertFalse(wanted_code('3017620422003'))  # France
+        self.assertFalse(wanted_code('123'))
 
 
 if __name__ == '__main__':

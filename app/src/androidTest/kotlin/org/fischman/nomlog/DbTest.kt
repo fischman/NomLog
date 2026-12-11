@@ -106,7 +106,7 @@ class DbTest {
     @Test
     fun foodDbSearchAndBarcode() {
         assertTrue(foodDb.error, foodDb.available)
-        assertEquals(6, foodDb.count)
+        assertEquals(8, foodDb.count)
         val yog = foodDb.search("chob yog").single()
         assertEquals("Greek Yogurt", yog.name)
         assertEquals("Chobani", yog.brand)

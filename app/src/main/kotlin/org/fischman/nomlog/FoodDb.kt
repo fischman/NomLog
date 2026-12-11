@@ -160,16 +160,20 @@ class FoodDb(
     }
 
     /**
-     * The food with the most barcodes in [barcodes] (see storeItemBarcodes: a store item's packages, each its own
-     * barcode in the database), with [barcode].
+     * A food for a store item, from the foods with barcodes in [barcodes] (see storeItemBarcodes: the item's packages,
+     * each its own barcode in the database), with [barcode]. Stores in other countries may use the same item number
+     * for another food, so the name with the most barcodes wins; of its foods, one with a serving other than
+     * 100 g/ml, then the one with the most barcodes.
      */
     @Synchronized
     fun byBarcodes(barcodes: LongRange, barcode: Long): Food? {
         val d = db ?: return null
         return foods(
             d,
-            "$SELECT WHERE f.id = (SELECT food_id FROM barcodes WHERE barcode BETWEEN ? AND ? " +
-                "GROUP BY food_id ORDER BY count(*) DESC, food_id LIMIT 1)",
+            "$SELECT WHERE f.id = (SELECT id FROM (SELECT id, c, s, sum(c) OVER (PARTITION BY n) AS by_name FROM " +
+                "(SELECT g.id, lower(g.name) AS n, coalesce(g.serving_qty, 1000) = 1000 AS s, count(*) AS c " +
+                "FROM barcodes b JOIN foods g ON g.id = b.food_id WHERE b.barcode BETWEEN ? AND ? GROUP BY g.id)) " +
+                "ORDER BY by_name DESC, s, c DESC, id LIMIT 1)",
             barcodes.first.toString(),
             barcodes.last.toString(),
         ).firstOrNull()?.copy(barcode = barcode)

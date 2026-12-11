@@ -140,7 +140,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   a custom food made from one (C6) is found by any barcode of the same item: the same first 6 digits of a UPC-A,
   or 7 of an EAN-13; so is a food database food (user, 2026-12-10), which has a barcode per package that someone
   scanned. Order: a custom food with the exact barcode, then one of the same item, then the food database's exact
-  barcode, then its food with the most barcodes of the item. An item number means different foods at different
+  barcode, then of its foods with barcodes of the item, those with the name (ignoring case) that has the most
+  barcodes of the item, of these one with a serving other than 100 g/ml (F14, user, 2026-12-11), then the one with
+  the most barcodes. The food database keeps Open Food Facts foods with in-store
+  barcodes from every country (user, 2026-12-11), since stores' labels seldom say where they were scanned. An item number means different foods at different
   stores, so a match by item can be another store's food.
 - F21. The scanner reads all formats (user, 2026-12-06). A GS1 Digital Link (e.g. https://id.gs1.org/01/00011110704566)
   is looked up by its GTIN; other text from a 2D code is looked up only if it is all digits, as web addresses carry
@@ -156,12 +159,13 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. Recency orders the results: foods the user logged most recently come first. Matches never logged follow
-  in an order fixed when the database is built (its food ids): foods with a serving first (F14), then shorter name
+  in an order fixed when the database is built (its food ids): foods with a serving other than 100 g/ml first (F14), then shorter name
   plus brand first.
   The order of the recent foods stays as it first showed while the search is open (user, 2026-12-06): logging one
   does not move it to the top until the search is opened again. Foods first used meanwhile go at the end.
-- F14. Among database matches, foods with a serving size rank above foods with only per-100 g/ml values. A
-  "serving" of exactly 100 g/ml with no household description counts as per-100, not as a serving.
+- F14. Among database matches, foods with a serving size other than 100 g/ml rank above foods with a 100 g/ml
+  serving or only per-100 g/ml values (user, 2026-12-11). A "serving" of exactly 100 g/ml with no household
+  description counts as per-100, not as a serving.
 - F15. A number typed in the search box (shorter than a barcode, F19) matches exactly (not as a prefix), and also matches the calorie figure shown for a food (per serving, or per
   100 g/ml when it has no serving size).
 - F16. A recent food is listed with the amount of its latest diary entry (and that amount's calories), and picking

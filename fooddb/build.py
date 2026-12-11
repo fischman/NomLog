@@ -16,7 +16,9 @@ four sources publish them on that basis; per-serving = value * serving_qty / 100
 
 What goes in:
 - OFF: rows whose countries_tags contains en:united-states, and rows whose barcode has a US or Canada GS1 prefix
-  (000-019, 030-039, 060-139, 754-755: the first 3 of 13 digits; see us_ca_code).
+  (000-019, 030-039, 060-139, 754-755: the first 3 of 13 digits) or is a store's own (in-store ranges: a UPC-A
+  starting with 2, an EAN-13 starting with 20-29), from any country: the app finds a weighed item's food by any
+  package's label (see wanted_code).
 - USDA Branded: market_country United States or US; per GTIN the record with the latest publication_date (then
   available_date, fdc_id). Branded wins over OFF for a GTIN both have.
 - USDA Foundation / SR Legacy / FNDDS: generic foods, no barcode; the first food_portion row (by seq_num) with a
@@ -33,7 +35,7 @@ What goes in:
   Foundation), then kJ / 4.184.
 - Nutrient values a food cannot hold are dropped (not given): more than 100 g of one nutrient per 100 g, more sodium
   than pure salt has (NA_MAX), and so on (see UNIT_MAX).
-- Search order: foods with a serving first, then shorter name + brand; among foods of the same name, those giving
+- Search order: foods with a serving other than 100 g/ml first, then shorter name + brand; among foods of the same name, those giving
   every nutrient, then those giving the main ones (MAIN), then those giving more (see RANK).
 - A serving of exactly 100 g/ml with no household text is cleared (the per-100 basis, not a serving); its unit is
   kept, as the unit of the per-100 basis.
@@ -487,16 +489,29 @@ def gz_lines(path):
 
 # GS1 prefixes (the first 3 digits of a GTIN-13) assigned to the US and Canada.
 US_CA_GS1 = frozenset('%03d' % i for i in (*range(0, 20), *range(30, 40), *range(60, 140), 754, 755))
+# GS1's in-store ranges, as the first 3 of 13 digits: UPC-A 2xxxxxxxxxxx (020-029) and EAN-13 20-29 (200-299).
+IN_STORE_GS1 = frozenset('%03d' % i for i in (*range(20, 30), *range(200, 300)))
+
+
+def code_prefix(code):
+    """The first 3 of the 13 digits of code, if it is a barcode of 7-13 significant digits; else None."""
+    t = code.strip().lstrip('0')
+    return t.rjust(13, '0')[:3] if t.isdigit() and 7 <= len(t) <= 13 else None
 
 
 def us_ca_code(code):
-    """True if code is a barcode of 7-13 significant digits whose GS1 prefix is a US or Canada one."""
-    t = code.strip().lstrip('0')
-    return t.isdigit() and 7 <= len(t) <= 13 and t.rjust(13, '0')[:3] in US_CA_GS1
+    """True if code is a barcode whose GS1 prefix is a US or Canada one."""
+    return code_prefix(code) in US_CA_GS1
+
+
+def wanted_code(code):
+    """True if code is a barcode whose GS1 prefix is a US or Canada one, or an in-store one."""
+    p = code_prefix(code)
+    return p in US_CA_GS1 or p in IN_STORE_GS1
 
 
 def read_off(path, queues):
-    """Sends the OFF header line, then the lines with en:united-states or a US/Canada barcode (the first field, code)
+    """Sends the OFF header line, then the lines with en:united-states or a wanted_code barcode (the first field, code)
     as [(line number, line)] in batches, to the queues in turn, then None to each. Returns the number of lines."""
     lines = gz_lines(path)
     hdr = next(lines)
@@ -505,7 +520,7 @@ def read_off(path, queues):
         q.put(hdr)
     batch, n_batch, n_lines = [], 0, 0
     for n_lines, line in enumerate(lines, 1):
-        if b'en:united-states' in line or us_ca_code(line[:line.find(b'\t')].decode('ascii', 'replace')):
+        if b'en:united-states' in line or wanted_code(line[:line.find(b'\t')].decode('ascii', 'replace')):
             batch.append((n_lines, line))
             if len(batch) == 2000:
                 queues[n_batch % len(queues)].put(batch)
@@ -591,6 +606,8 @@ def load_off(q, stage):
             st['rows_us'] += 1
         elif us_ca_code(rec[i_code]):
             st['rows_us_ca_barcode_not_tagged_us'] += 1
+        elif code_prefix(rec[i_code]) in IN_STORE_GS1:
+            st['rows_in_store_barcode_not_tagged_us'] += 1
         else:
             continue
         name = clean_text(rec[i_name])
@@ -1005,10 +1022,10 @@ CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFE
 CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none', columnsize=0,
   tokenize='unicode61 remove_diacritics 2');
 """
-# Display rank, over staged rows: foods with a serving first, then shorter name + brand; of foods with the same
+# Display rank, over staged rows: foods with a serving other than 100 g/ml first (user, 2026-12-11), then shorter name + brand; of foods with the same
 # name, those giving every nutrient first, then those giving the main ones (see completeness), then those giving
 # more. The last terms only order ties as the build did when it held all rows in memory.
-RANK = 'sq IS NULL, nlen, lname, ntier, ngiven DESC, source, source_id, coalesce(barcode, \'\'), ord'
+RANK = 'coalesce(sq, 100) = 100, nlen, lname, ntier, ngiven DESC, source, source_id, coalesce(barcode, \'\'), ord'
 
 
 def write_app_db(db, rows, bc_rows):

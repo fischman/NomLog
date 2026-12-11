@@ -504,20 +504,20 @@ class NomLogUiTest {
 
     /**
      * A food made from a store's label for a weighed item is found by another package's label (another price). The
-     * food database has no barcode of item 00016.
+     * food database has no barcode of item 00085.
      */
     @Test
     fun findsAStoreItemByAnyPackage() {
         start()
         addFoodTo("Dinner")
-        fill(0, "200016110896")
-        waitFor(By.text("No food with barcode 200016110896."))
-        tapTo(By.text("Create food"), By.text("Barcode 200016110896"))
+        fill(0, "200085110896")
+        waitFor(By.text("No food with barcode 200085110896."))
+        tapTo(By.text("Create food"), By.text("Barcode 200085110896"))
         fill("Name", "Test salmon")
         fill("Calories", "240")
         click(By.text("Save"))
         waitFor(By.text("Added Test salmon"))
-        fill(0, "200016123452") // item 00016 at $12.34
+        fill(0, "200085123452") // item 00085 at $12.34
         tapTo(By.text("Test salmon"), By.text("Add to Dinner"))
     }
 

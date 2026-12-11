@@ -22,11 +22,15 @@ ROWS = [
     # A store's label for a weighed item: item 37855, $10.09.
     r(1, '115', '00237855010094', 'Fresh Salmon Boneless Fillets', "Trader Joe's", 112.0, 'g', '1 serving (112 g)', 205.0,
       0.0, 12.5, 20.5, 58.0),
+    # More packages of the same item, as a food without a serving: the one with a serving still wins.
+    r(1, '116', '00237855020091', 'Fresh salmon boneless fillets', None, None, 'g', None, 183.0, 0.0, 11.0, 20.0, 52.0),
+    # The same item number at another store: a different name, with fewer barcodes, loses though it has a serving.
+    r(1, '117', '00237855003867', 'Beef Sausages', 'Newell Stores', 41.3, 'g', '1 portion (41.3 g)', 193.0, 2.0, 15.0, 13.0, 600.0),
 ]
 
 out = sys.argv[1]
 if os.path.exists(out):
     os.remove(out)
 db = sqlite3.connect(out)
-build.write_app_db(db, ROWS, [(x['barcode'], x) for x in ROWS if x['barcode']])
+build.write_app_db(db, ROWS, [(x['barcode'], x) for x in ROWS if x['barcode']] + [('00237855030090', ROWS[-2])])
 db.close()
