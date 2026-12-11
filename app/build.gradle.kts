@@ -51,7 +51,7 @@ android {
         targetSdk = 37
         // The next Play release: bumped right after each one is uploaded and tagged Play/<versionCode>, so that the
         // next upload has a new versionCode. (Releases 1 to 6 were named, and tagged, 1.0 to 1.5.)
-        versionCode = 8
+        versionCode = 9
         versionName = "$versionCode ($gitCommit)"
         testInstrumentationRunner = "org.fischman.nomlog.EmulatorRunner"
         // Phones and the emulator. Each ABI adds about 1.2 MB of native SQLite.
