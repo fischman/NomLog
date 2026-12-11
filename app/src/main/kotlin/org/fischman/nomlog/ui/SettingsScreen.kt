@@ -222,7 +222,7 @@ private fun GoalEditor(app: App, version: Int) {
             Text(
                 "Carbs ${fmt0(
                     t.carb,
-                )} g · Fat ${fmt0(t.fat)} g (saturated ${fmt0(t.satFat)} g) · Protein ${fmt0(t.protein)} g before exercise",
+                )}g · Fat ${fmt0(t.fat)}g (saturated ${fmt0(t.satFat)}g) · Protein ${fmt0(t.protein)}g before exercise",
                 style = MaterialTheme.typography.bodySmall,
             )
         } else {

@@ -1,5 +1,6 @@
 package org.fischman.nomlog
 
+import org.fischman.nomlog.ui.nutrientRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,6 +35,24 @@ class ModelTest {
         assertEquals(listOf(7574000092L), barcodeNumbers("00757492", upcE = true))
         assertEquals(listOf(16000275287L), barcodeNumbers("016000275287"))
         assertEquals(emptyList<Long>(), barcodeNumbers("123"))
+    }
+
+    @Test
+    fun nutrientRowsOrder() {
+        val n = Nutrients(
+            sodium = 190.0,
+            satFat = 0.5,
+            cholesterol = 0.0,
+            more = mapOf(Nutrient.IRON to 12.6, Nutrient.SUGARS to 2.0, Nutrient.FIBER to 4.0, Nutrient.VITAMIN_D to 4.0),
+        )
+        assertEquals(
+            listOf(
+                "Saturated fat" to "0.5g", "Trans fat" to "0g", "Poly fat" to "0g", "Mono fat" to "0g", "Cholesterol" to "0mg",
+                "Sodium" to "190mg", "Fiber" to "4g", "Sugars" to "2g", "Iron" to "12.6mg", "Vitamin D" to "4µg",
+            ),
+            nutrientRows(n, fatDetail = true),
+        )
+        assertEquals("Sodium" to "190mg", nutrientRows(n, fatDetail = false).first())
     }
 
     @Test

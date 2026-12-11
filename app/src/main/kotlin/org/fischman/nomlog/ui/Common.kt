@@ -75,15 +75,15 @@ fun dayLabel(d: LocalDate): String = when (d) {
     else -> d.format(DAY_FORMAT)
 }
 
-fun macroLine(n: Nutrients) = "C ${fmt(n.carb)} g · F ${fmt(n.fat)} g · P ${fmt(n.protein)} g · Na ${fmt0(n.sodium)} mg"
+fun macroLine(n: Nutrients) = "C ${fmt(n.carb)}g · F ${fmt(n.fat)}g · P ${fmt(n.protein)}g · Na ${fmt0(n.sodium)}mg"
 
-/** The other nutrients a food lists, e.g. "Sugars 12 g · Fiber 3 g". */
+/** The other nutrients a food lists, e.g. "Sugars 12g · Fiber 3g". */
 fun moreLine(n: Nutrients) = org.fischman.nomlog.Nutrient.entries.filter { it in n.more }
-    .joinToString(" · ") { "${it.label} ${org.fischman.nomlog.fmtSmall(n.more.getValue(it))} ${it.unit}" }
+    .joinToString(" · ") { "${it.label} ${org.fischman.nomlog.fmtSmall(n.more.getValue(it))}${it.unit}" }
 
 /** Fat kinds and cholesterol. */
-fun fatLine(n: Nutrients) = "Sat ${fmt(n.satFat)} g · Trans ${fmt(n.transFat)} g · Poly ${fmt(n.polyFat)} g · " +
-    "Mono ${fmt(n.monoFat)} g · Chol ${fmt0(n.cholesterol)} mg"
+fun fatLine(n: Nutrients) = "Sat ${fmt(n.satFat)}g · Trans ${fmt(n.transFat)}g · Poly ${fmt(n.polyFat)}g · " +
+    "Mono ${fmt(n.monoFat)}g · Chol ${fmt0(n.cholesterol)}mg"
 
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) =

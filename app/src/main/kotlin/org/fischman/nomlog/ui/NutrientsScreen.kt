@@ -32,19 +32,19 @@ fun DayNutrientsScreen(app: App, nav: Nav) {
     Scaffold(topBar = { TopBar("Nutrients, ${dayLabel(app.day)}", onBack = { nav.pop() }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState())) {
             ListRow("Calories", "", "${fmt0(total.kcal)} kcal")
-            ListRow("Carbohydrate", "", "${fmt(total.carb)} g")
-            ListRow("Fat", "", "${fmt(total.fat)} g")
-            ListRow("Saturated fat", "", "${fmt(total.satFat)} g")
-            ListRow("Trans fat", "", "${fmt(total.transFat)} g")
-            ListRow("Polyunsaturated fat", "", "${fmt(total.polyFat)} g")
-            ListRow("Monounsaturated fat", "", "${fmt(total.monoFat)} g")
-            ListRow("Cholesterol", "", "${fmt0(total.cholesterol)} mg")
-            ListRow("Protein", "", "${fmt(total.protein)} g")
-            ListRow("Sodium", "", "${fmt0(total.sodium)} mg")
+            ListRow("Carbohydrate", "", "${fmt(total.carb)}g")
+            ListRow("Fat", "", "${fmt(total.fat)}g")
+            ListRow("Saturated fat", "", "${fmt(total.satFat)}g")
+            ListRow("Trans fat", "", "${fmt(total.transFat)}g")
+            ListRow("Polyunsaturated fat", "", "${fmt(total.polyFat)}g")
+            ListRow("Monounsaturated fat", "", "${fmt(total.monoFat)}g")
+            ListRow("Cholesterol", "", "${fmt0(total.cholesterol)}mg")
+            ListRow("Protein", "", "${fmt(total.protein)}g")
+            ListRow("Sodium", "", "${fmt0(total.sodium)}mg")
             for (n in Nutrient.entries) {
                 val listing = entries.count { n in it.food.per.more }
                 if (listing > 0) {
-                    ListRow(n.label, "from $listing of ${entries.size} entries", "${fmtSmall(total.more.getValue(n))} ${n.unit}")
+                    ListRow(n.label, "from $listing of ${entries.size} entries", "${fmtSmall(total.more.getValue(n))}${n.unit}")
                 }
             }
             Text(

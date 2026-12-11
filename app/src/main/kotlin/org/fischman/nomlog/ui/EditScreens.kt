@@ -148,15 +148,7 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
                     }
                 }) { Text("Save") }
             }
-            Text(macroLine(n))
-            if (food.per.hasFatDetail) Text(fatLine(n))
-            if (n.more.isNotEmpty()) {
-                Text(
-                    moreLine(n),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            NutrientPanel(n, food.per.hasFatDetail)
             if (barcodes.isNotEmpty()) {
                 Text(
                     (if (barcodes.size == 1) "Barcode " else "Barcodes ") + barcodes.joinToString { barcodeText(it) },
@@ -195,11 +187,7 @@ fun MealQuantityScreen(app: App, nav: Nav, s: Screen.MealQuantity) {
                     nav.pop()
                 }) { Text("Save") }
             }
-            Text(macroLine(n))
-            if (n.hasFatDetail) Text(fatLine(n))
-            if (n.more.isNotEmpty()) {
-                Text(moreLine(n), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            NutrientPanel(n, n.hasFatDetail)
             for (e in items) {
                 Text(
                     "${e.food.name}: ${e.quantityText}, ${fmt0(e.nutrients.kcal)} kcal",

@@ -104,7 +104,8 @@ class NomLogUiTest {
         tapTo(By.text(name), By.text("Add to Lunch"))
         val perServing = kcalShown()
         // The other nutrients the food lists are shown with it.
-        waitFor(By.text(Pattern.compile(".*Sugars [0-9.]+ g.*", Pattern.DOTALL)))
+        waitFor(By.text("Sugars"))
+        waitFor(By.text(Pattern.compile("[0-9.]+g")))
         // Its barcodes, below the nutrients; Save is on the calories line.
         waitFor(By.text(Pattern.compile("Barcodes? \\d{12,}.*")))
         val kcalLine = waitFor(By.text(Pattern.compile("\\d+ kcal"))).visibleBounds
@@ -208,9 +209,9 @@ class NomLogUiTest {
     fun customFoods() {
         start()
         logTestSoup()
-        waitFor(By.text("600 / 2300 mg"))
-        waitFor(By.text("3 / 22 g")) // saturated fat limit: 10% of 2000 kcal at 9 kcal/g
-        waitFor(By.text("15 / 300 mg"))
+        waitFor(By.text("600 / 2300mg"))
+        waitFor(By.text("3 / 22g")) // saturated fat limit: 10% of 2000 kcal at 9 kcal/g
+        waitFor(By.text("15 / 300mg"))
 
         menu("Breakfast", "Save as meal…")
         fill(0, "Soup combo")
@@ -411,7 +412,7 @@ class NomLogUiTest {
         assertEquals("1/2 cup (40g)", field("Serving, e.g. 1 cup").text)
         assertEquals("40", field("Serving size (optional)").text)
         assertEquals("150", field("Calories").text)
-        waitFor(By.text("Also: Fiber 4 g"))
+        waitFor(By.text("Also: Fiber 4g"))
         click(By.text("Save"))
         backFromSearch("Label oats")
         waitFor(By.text("Label oats"))
@@ -754,7 +755,7 @@ class NomLogUiTest {
         scrollToTop()
         waitFor(By.text("+400"))
         waitFor(By.text("2400")) // remaining: 2000 goal + 400 exercise
-        waitFor(By.text("0 / 300 g")) // carbs target follows the extended budget: 2400 × 50% / 4
+        waitFor(By.text("0 / 300g")) // carbs target follows the extended budget: 2400 × 50% / 4
 
         addExercise()
         waitFor(By.text("Recent"))
