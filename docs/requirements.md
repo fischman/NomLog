@@ -198,9 +198,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - C10. A food search can also ask the web (user, 2026-12-07), for foods no database has, such as restaurant
   dishes: "Search the web" below the database results opens Google in the browser (the app keeps no internet
   permission) with a query asking for the food's nutrition as JSON in FoodJson's schema, and opens "New food"
-  behind it. The URL opens AI Mode (udm=50); the query's key names are in backquotes, meant to keep Google from
-  rewriting their underscores as spaces (user, 2026-12-08). The user confirms the query or taps into the AI Mode
-  tab, copies the JSON, comes back and pastes it as in C5. Keys match ignoring case and with spaces for
+  behind it. The query goes to Chrome as shared text, which Chrome searches as if typed (user, 2026-12-11): a
+  signed-in Chrome given a Google AI Mode URL by another app waits about 5 s, then asks to confirm the query.
+  Without Chrome, the default browser opens the query's AI Mode URL (udm=50). The query's key names are in
+  backquotes, meant to keep Google from rewriting their underscores as spaces (user, 2026-12-08). The user copies
+  the JSON from Google's AI Overview (or the AI Mode tab), comes back and pastes it as in C5. Keys match ignoring case and with spaces for
   underscores, as Google's answers have given them. Before the search, a dialog says what to do there, with "Don't show this again" (B5).
   "Photograph the label", next to it, opens "New food" with the camera already open (C5).
 - C6. A new food made from a meal's search ("New Food", or "Create food" for an unknown barcode) is also

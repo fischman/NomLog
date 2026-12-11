@@ -86,6 +86,9 @@ import org.fischman.nomlog.toNumber
 import org.fischman.nomlog.typedBarcode
 import java.time.LocalDate
 
+/** Chrome, which gets the web search's query as shared text (see searchWeb). */
+private const val CHROME = "com.android.chrome"
+
 /** How many recently used foods the list shows (more if foods are first used while it is open). */
 private const val RECENT = 30
 
@@ -182,15 +185,23 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
     var webHelp by remember { mutableStateOf(false) }
 
     /**
-     * Asks Google for the food's nutrition as JSON (FoodJson.webSearchUrl), in the browser: the app has no internet
-     * permission. "New food" opens behind it, so that coming back is where its answer is pasted.
+     * Asks Google for the food's nutrition as JSON (FoodJson.webSearchQuery), in the browser: the app has no internet
+     * permission. "New food" opens behind it, so that coming back is where its answer is pasted. The query is shared
+     * to Chrome as text, which Chrome searches as if typed: a signed-in Chrome opening a Google AI Mode URL from
+     * another app waits about 5 s and then asks to confirm the query (user, 2026-12-11). Without Chrome, the default
+     * browser opens the AI Mode URL.
      */
     fun searchWeb() {
         createFood(null)
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, FoodJson.webSearchQuery(query))
         try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FoodJson.webSearchUrl(query))))
+            context.startActivity(share.setPackage(CHROME))
         } catch (e: ActivityNotFoundException) {
-            message = "No browser to search the web with"
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FoodJson.webSearchUrl(query))))
+            } catch (e: ActivityNotFoundException) {
+                message = "No browser to search the web with"
+            }
         }
     }
     var missingBarcode by remember { mutableStateOf<Long?>(null) }
@@ -503,10 +514,7 @@ private fun WebSearchHelp(onDismiss: () -> Unit, onGo: (Boolean) -> Unit) {
                 Text(
                     "Google opens in your browser, asking for this food's nutrition as JSON, and \"New food\" opens here.",
                 )
-                Text(
-                    "1. Confirm the query if Google's AI Mode asks, or tap into the \"AI Mode\" tab if it doesn't " +
-                        "automatically open there.",
-                )
+                Text("1. Find the JSON in Google's AI Overview. If there is none, tap the \"AI Mode\" tab.")
                 Text(
                     buildAnnotatedString {
                         append("2. Check the answer against its source, then tap the JSON text box's copy (")
