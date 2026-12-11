@@ -119,6 +119,8 @@ data class Food(
      * [PER_100_ANY] when the database does not say which.
      */
     val per100: Boolean = false,
+    /** The food's id in the food database ([FoodDb]), for a food read from it in this run of the app; never stored. */
+    val dbId: Long? = null,
 ) {
     /**
      * The units an amount of this food can be given in: servings, g or ml when the serving's size is known, and
@@ -438,6 +440,9 @@ fun expandUpcE(code: String): String? {
     val eleven = d[0] + body
     return eleven + gtinCheckDigit(eleven)
 }
+
+/** [barcode] as printed under the bars: at least 12 digits (a GTIN-8 or UPC-A as a GTIN-12), leading zeros kept. */
+fun barcodeText(barcode: Long): String = barcode.toString().padStart(12, '0')
 
 /** A scanned or typed barcode as the number the food database keys on. UPC-E is expanded first. */
 fun barcodeNumber(raw: String, upcE: Boolean = false): Long? {

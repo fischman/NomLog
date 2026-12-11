@@ -129,6 +129,15 @@ class DbTest {
         assertEquals("Fresh Salmon Boneless Fillets", salmon?.name)
         assertEquals(237855123459L, salmon?.barcode)
         assertNull(foodDb.byBarcodes(storeItemBarcodes(269340110897L)!!, 269340110897L))
+        // A food's barcodes: the database's, and the one it was found by.
+        assertEquals(listOf(237855010094L, 237855123459L), foodDb.barcodes(salmon!!))
+        assertEquals(listOf(16000275287L), foodDb.barcodes(foodDb.search("cheerios").single()))
+        assertEquals(listOf(16000275287L), foodDb.barcodes(foodDb.search("cheerios").single().copy(dbId = null, barcode = 16000275287L)))
+        assertEquals(
+            listOf(16000275287L),
+            foodDb.barcodes(Food(name = "Mine", servingDesc = "1", per = Nutrients(), custom = true, barcode = 16000275287L)),
+        )
+        assertEquals("016000275287", barcodeText(16000275287L))
     }
 
     @Test

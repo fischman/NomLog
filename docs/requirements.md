@@ -19,6 +19,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   of, g or ml (and so oz or fl oz), or g/ml when the food database does not say which.
   The diary shows the amount in the unit it was entered in.
   Tapping into a number box selects what it holds, so typing replaces it.
+- D14. The amount screen (a food's, and a saved meal's, C4) has its Save button at the right of the calories line
+  (user, 2026-12-11). Below the nutrients, a food's screen lists its barcodes: every barcode the food database
+  has for it, or a custom food's own, printed with at least 12 digits.
 - D4. A food entry stores a copy of the food's name and nutrient values at logging time, so history is unaffected
   by food database updates (see F5) and by later edits of a custom food.
 - D5. Each meal offers "copy from yesterday": copies yesterday's entries of the same meal into it.

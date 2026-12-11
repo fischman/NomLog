@@ -13,7 +13,7 @@ import java.io.File
  * the APK as zstd-compressed chunks (fooddb/build.py, write_zdb), in an asset stored uncompressed (see
  * app/build.gradle.kts), and is read in place with androidx.sqlite's bundled SQLite through the [ApkZdb], which
  * decompresses the chunks SQLite reads: Android's own SQLite can only open a file of its own. Food ids change between
- * builds, so nothing outside this class holds on to them.
+ * builds, so nothing stores them: [Food.dbId] lives only in memory.
  */
 class FoodDb(
     private val context: Context,
@@ -108,7 +108,7 @@ class FoodDb(
         // Much of the database is in capitals throughout.
         val name = properCase(c.getText(0))
         val brand = properCase(if (c.isNull(1)) "" else c.getText(1))
-        return if (qty == null || qty <= 0) {
+        val food = if (qty == null || qty <= 0) {
             Food(
                 name = name,
                 brand = brand,
@@ -128,6 +128,7 @@ class FoodDb(
                 per = per100 * (qty / 100),
             )
         }
+        return food.copy(dbId = c.getLong(6))
     }
 
     /** Rows of [sql], with [args] bound to its parameters, as foods. */
@@ -174,10 +175,33 @@ class FoodDb(
         ).firstOrNull()?.copy(barcode = barcode)
     }
 
+    /**
+     * The barcodes of [food]: for a food-database food (by [Food.dbId], or else by its barcode), every barcode the
+     * database has for it; for a custom food, its own. Ascending.
+     */
+    @Synchronized
+    fun barcodes(food: Food): List<Long> {
+        val own = listOfNotNull(food.barcode)
+        val d = db ?: return own
+        if (food.custom) return own
+        val sql = if (food.dbId != null) {
+            "SELECT barcode FROM barcodes WHERE food_id = ?"
+        } else if (food.barcode != null) {
+            "SELECT barcode FROM barcodes WHERE food_id = (SELECT food_id FROM barcodes WHERE barcode = ?)"
+        } else {
+            return own
+        }
+        val all = d.prepare(sql).use { c ->
+            c.bindText(1, (food.dbId ?: food.barcode).toString())
+            buildList { while (c.step()) add(c.getLong(0)) }
+        }
+        return (all + own).distinct().sorted()
+    }
+
     companion object {
         const val NAME = "foods.zdb"
 
         private const val SELECT = "SELECT f.name, (SELECT name FROM brands WHERE id = f.brand_id), f.serving_qty, f.serving_unit, " +
-            "f.serving_text, f.nutrients FROM foods f"
+            "f.serving_text, f.nutrients, f.id FROM foods f"
     }
 }

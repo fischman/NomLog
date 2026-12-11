@@ -32,6 +32,7 @@ import org.fischman.nomlog.FoodJson
 import org.fischman.nomlog.Nav
 import org.fischman.nomlog.Nutrients
 import org.fischman.nomlog.Screen
+import org.fischman.nomlog.barcodeText
 import org.fischman.nomlog.fmt
 import org.fischman.nomlog.toNumber
 
@@ -161,7 +162,7 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
             }
             NumberField("Cholesterol", chol, { chol = it }, Modifier.fillMaxWidth(), suffix = "mg")
             if (more.isNotEmpty()) Text("Also: " + moreLine(Nutrients(more = more)), style = MaterialTheme.typography.bodySmall)
-            code?.let { Text("Barcode $it") }
+            code?.let { Text("Barcode ${barcodeText(it)}") }
             Button(enabled = valid, onClick = {
                 val saved = Food(
                     id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),

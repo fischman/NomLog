@@ -24,11 +24,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.fischman.nomlog.App
 import org.fischman.nomlog.DECLINED
 import org.fischman.nomlog.Entry
@@ -39,6 +42,7 @@ import org.fischman.nomlog.Nav
 import org.fischman.nomlog.Nutrients
 import org.fischman.nomlog.STEPS_SOURCE
 import org.fischman.nomlog.Screen
+import org.fischman.nomlog.barcodeText
 import org.fischman.nomlog.fmt
 import org.fischman.nomlog.fmt0
 import org.fischman.nomlog.fmtQty
@@ -62,6 +66,7 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
     var choosing by remember { mutableStateOf(false) }
     val typed = text.toNumber()
     val result = typed?.let { it / measure.perServing }?.takeIf { it > 0 }
+    val barcodes by produceState(listOfNotNull(food.barcode)) { value = withContext(Dispatchers.IO) { app.foodDb.barcodes(food) } }
 
     val recipe = s.recipe
     val title = when {
@@ -119,7 +124,30 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
                 }
             }
             val n = food.per * (result ?: 0.0)
-            Text("${fmt0(n.kcal)} kcal", style = MaterialTheme.typography.headlineSmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${fmt0(n.kcal)} kcal", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                Button(enabled = result != null, onClick = {
+                    if (recipe != null) {
+                        val item = Entry(date = s.date, meal = s.meal, food = food, servings = result!!, unit = measure.code)
+                        if (s.item != null) {
+                            recipe.items[s.item] = item
+                        } else {
+                            recipe.items += item
+                            app.logged = "Added ${food.name}"
+                        }
+                        nav.pop()
+                    } else if (s.entryId == null) {
+                        app.userDb.addEntry(s.date, s.meal, food, result!!, measure.code)
+                        app.changed()
+                        app.logged = "Added ${food.name}"
+                        nav.pop()
+                    } else {
+                        app.userDb.updateEntry(s.entryId, result!!, measure.code)
+                        app.changed()
+                        nav.home()
+                    }
+                }) { Text("Save") }
+            }
             Text(macroLine(n))
             if (food.per.hasFatDetail) Text(fatLine(n))
             if (n.more.isNotEmpty()) {
@@ -129,27 +157,13 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(enabled = result != null, onClick = {
-                if (recipe != null) {
-                    val item = Entry(date = s.date, meal = s.meal, food = food, servings = result!!, unit = measure.code)
-                    if (s.item != null) {
-                        recipe.items[s.item] = item
-                    } else {
-                        recipe.items += item
-                        app.logged = "Added ${food.name}"
-                    }
-                    nav.pop()
-                } else if (s.entryId == null) {
-                    app.userDb.addEntry(s.date, s.meal, food, result!!, measure.code)
-                    app.changed()
-                    app.logged = "Added ${food.name}"
-                    nav.pop()
-                } else {
-                    app.userDb.updateEntry(s.entryId, result!!, measure.code)
-                    app.changed()
-                    nav.home()
-                }
-            }) { Text("Save") }
+            if (barcodes.isNotEmpty()) {
+                Text(
+                    (if (barcodes.size == 1) "Barcode " else "Barcodes ") + barcodes.joinToString { barcodeText(it) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -172,7 +186,15 @@ fun MealQuantityScreen(app: App, nav: Nav, s: Screen.MealQuantity) {
             Text(saved.name, style = MaterialTheme.typography.titleLarge)
             NumberField("Servings", text, { text = it }, Modifier.fillMaxWidth())
             val n = items.fold(Nutrients()) { a, e -> a + e.nutrients }
-            Text("${fmt0(n.kcal)} kcal", style = MaterialTheme.typography.headlineSmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${fmt0(n.kcal)} kcal", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                Button(enabled = times != null, onClick = {
+                    app.userDb.logSavedMeal(saved.id, s.date, s.meal, times!!)
+                    app.changed()
+                    app.logged = "Added ${saved.name}"
+                    nav.pop()
+                }) { Text("Save") }
+            }
             Text(macroLine(n))
             if (n.hasFatDetail) Text(fatLine(n))
             if (n.more.isNotEmpty()) {
@@ -184,12 +206,6 @@ fun MealQuantityScreen(app: App, nav: Nav, s: Screen.MealQuantity) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(enabled = times != null, onClick = {
-                app.userDb.logSavedMeal(saved.id, s.date, s.meal, times!!)
-                app.changed()
-                app.logged = "Added ${saved.name}"
-                nav.pop()
-            }) { Text("Save") }
         }
     }
 }

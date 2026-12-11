@@ -105,6 +105,14 @@ class NomLogUiTest {
         val perServing = kcalShown()
         // The other nutrients the food lists are shown with it.
         waitFor(By.text(Pattern.compile(".*Sugars [0-9.]+ g.*", Pattern.DOTALL)))
+        // Its barcodes, below the nutrients; Save is on the calories line.
+        waitFor(By.text(Pattern.compile("Barcodes? \\d{12,}.*")))
+        val kcalLine = waitFor(By.text(Pattern.compile("\\d+ kcal"))).visibleBounds
+        val save = waitFor(By.text("Save")).visibleBounds
+        assertTrue(
+            "Save $save beside the calories $kcalLine",
+            save.centerY() in kcalLine.top..kcalLine.bottom && save.left >= kcalLine.right,
+        )
         fill(0, "2")
         waitUntil("kcal doubles") { kcalShown() in (perServing * 2 - 1)..(perServing * 2 + 1) }
         click(By.text("Save"))
