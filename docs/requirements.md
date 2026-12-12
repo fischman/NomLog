@@ -193,10 +193,13 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 
 - C1. The user can create custom foods by entering calories and macros, for foods missing from the database.
 - C5. A new food can be filled in from photos of its package (decided 2026-11-29): a camera button on "New
-  food" takes photos with the system camera app (no camera permission), then sends them with a prompt asking
-  for a JSON description (schema in FoodJson) to the Claude app, or through the share sheet if it is not
-  installed. The prompt also goes to the clipboard. The user copies Claude's JSON, comes back, and pastes it:
-  the form is filled in for review before saving, including other nutrients and a barcode Claude read.
+  food" takes photos with the system camera app (no camera permission), then sends them to Google Lens in the
+  Google app (user, 2026-12-12; Claude before), as one image, one photo above the other: Lens takes one image, and
+  ignores text shared with it. So the request for a JSON description (FoodJson.PHOTO_QUERY, a short search query: Lens
+  answered nothing to the longer one written for Claude) goes to the clipboard, for the user to paste into "Ask about
+  this image". Without the Google app, the share sheet asks. The user copies the JSON from the AI Overview (or AI
+  Mode), comes back, and pastes it: the form is filled in for review before saving, including other nutrients
+  (keys with or without units, such as "fiber_g") and a barcode Google read.
 - C10. A food search can also ask the web (user, 2026-12-07), for foods no database has, such as restaurant
   dishes: "Search the web" below the database results opens Google in the browser (the app keeps no internet
   permission) with a query asking for the food's nutrition as JSON in FoodJson's schema, and opens "New food"

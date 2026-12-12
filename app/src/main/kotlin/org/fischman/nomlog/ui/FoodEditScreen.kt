@@ -38,7 +38,7 @@ import org.fischman.nomlog.toNumber
 
 /**
  * Creates or edits a custom food. Values are per serving, as on a food label. A new food can be filled in from
- * photos of its package: the camera button sends them to Claude (see [LabelPhotos]), and its JSON answer is pasted.
+ * photos of its package: the camera button sends them to Google Lens (see [LabelPhotos]), and its JSON answer is pasted.
  * Opened from a meal's search, a new food is also logged to that meal, one serving, and the diary shown.
  */
 @Composable
@@ -116,9 +116,9 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (food == null) {
-                // Claude's answer, once the photos are sent: prominent then.
+                // Google's answer, once the photos are sent: prominent then.
                 if (photos.sent) {
-                    Button(onClick = ::paste) { Text("Paste Claude's JSON") }
+                    Button(onClick = ::paste) { Text("Paste food JSON") }
                 } else {
                     OutlinedButton(onClick = ::paste) { Text("Paste food JSON") }
                 }

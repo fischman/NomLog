@@ -3,7 +3,7 @@ package org.fischman.nomlog
 import org.json.JSONObject
 
 /**
- * A food described as JSON: by an assistant (Claude) from photos of its package, or by Google's AI Mode from the
+ * A food described as JSON: by Google Lens from photos of its package, or by Google's AI Mode from the
  * web. The prompt and the search that ask for it, and the parser for the answer. Values are per serving, as on a
  * Nutrition Facts label.
  */
@@ -22,36 +22,14 @@ object FoodJson {
     fun webSearchUrl(food: String): String =
         "https://www.google.com/search?udm=50&q=" + java.net.URLEncoder.encode(webSearchQuery(food), "UTF-8")
 
-    /** The prompt sent along with the photos. */
-    val prompt: String = listOf(
-        "These photos show a packaged food: its name and its Nutrition Facts label. Read them and reply with one " +
-            "JSON object in a code block, with exactly these keys:",
-        """
-        {
-          "name": "the product's name without the brand, in normal capitalization",
-          "brand": "the brand, or null",
-          "serving": "the serving size as printed, e.g. \"2/3 cup (55g)\"",
-          "serving_amount": the serving's weight in grams or volume in millilitres, as a number; null if not printed,
-          "serving_unit": "g" or "ml", the unit of serving_amount,
-          "calories": number,
-          "carbs_g": number,
-          "fat_g": number,
-          "protein_g": number,
-          "sodium_mg": number,
-          "saturated_fat_g": number,
-          "trans_fat_g": number,
-          "polyunsaturated_fat_g": number,
-          "monounsaturated_fat_g": number,
-          "cholesterol_mg": number,
-          "other": { nutrient key: number },
-          "barcode": "the barcode's digits if a barcode is visible, else null"
-        }
-        """.trimIndent(),
-        "All amounts are per serving, as printed on the label. Use null for a nutrient the label does not list, " +
-            "and leave out a nutrient that the label gives only as a % Daily Value. Keys for \"other\", each amount " +
-            "in the unit shown: " + Nutrient.entries.joinToString(", ") { "${it.key} (${it.unit})" } + ".",
-        "If the photos are unclear, ask me rather than guessing.",
-    ).joinToString("\n\n")
+    /**
+     * What to ask Google Lens about the photos (see LabelPhotos): a search query, short and without backticks. On
+     * the emulator (2026-12-12) Lens gave no answer to longer requests, such as the one written for Claude before.
+     */
+    const val PHOTO_QUERY = "nutrition facts from this label as one JSON object with keys name, brand, serving, serving_amount, " +
+        "serving_unit, calories, carbs_g, fat_g, protein_g, sodium_mg, saturated_fat_g, trans_fat_g, polyunsaturated_fat_g, " +
+        "monounsaturated_fat_g, cholesterol_mg, other (an object of the other nutrients listed, such as sugars, added_sugars, " +
+        "fiber, potassium), barcode"
 
     /** What the JSON gives, for the food form. */
     data class Parsed(
@@ -70,6 +48,21 @@ object FoodJson {
             val v = o.get(k)
             out.put(k.trim().lowercase().replace(Regex("[\\s-]+"), "_"), if (v is JSONObject) normalized(v) else v)
         }
+    }
+
+    /** Micrograms in a unit that "other" keys may end in. */
+    private val MICROGRAMS = mapOf("g" to 1e6, "mg" to 1e3, "mcg" to 1.0, "ug" to 1.0, "µg" to 1.0, "μg" to 1.0)
+
+    /**
+     * The nutrient an "other" key names, and the factor from the key's unit to the nutrient's: Google gives keys
+     * with units, such as "fiber_g" and "iron_mg". Null for a key that names none, or a unit that is not a weight.
+     */
+    private fun otherNutrient(key: String): Pair<Nutrient, Double>? {
+        Nutrient.byKey[key]?.let { return it to 1.0 }
+        val unit = key.substringAfterLast('_')
+        val n = Nutrient.byKey[key.substringBeforeLast('_')] ?: return null
+        val from = MICROGRAMS[unit] ?: return null
+        return n to from / MICROGRAMS.getValue(n.unit)
     }
 
     /**
@@ -98,7 +91,9 @@ object FoodJson {
         require(name.isNotEmpty()) { "No \"name\"" }
         val kcal = number(o, "calories") ?: throw IllegalArgumentException("No \"calories\"")
         val more = o.optJSONObject("other")?.let { other ->
-            other.keys().asSequence().mapNotNull { k -> Nutrient.byKey[k]?.let { n -> number(other, k)?.let { n to it } } }.toMap()
+            other.keys().asSequence().mapNotNull { k ->
+                otherNutrient(k)?.let { (n, factor) -> number(other, k)?.let { n to it * factor } }
+            }.toMap()
         } ?: emptyMap()
         return Parsed(
             name = name,

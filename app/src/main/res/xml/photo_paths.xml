@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Photos of food labels (LabelPhotos), shared with the camera app and with Claude. -->
+<!-- Photos of food labels (LabelPhotos), shared with the camera app and with Google Lens. -->
 <paths>
     <cache-path name="photos" path="photos/" />
 </paths>

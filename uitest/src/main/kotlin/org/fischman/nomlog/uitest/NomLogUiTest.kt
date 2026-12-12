@@ -393,8 +393,8 @@ class NomLogUiTest {
     }
 
     /**
-     * A new food from photos of its package: the system camera app takes them, they go out with the prompt (to the
-     * share sheet: the emulator has no Claude app), and the JSON answer pasted from the clipboard fills the form.
+     * A new food from photos of its package: the system camera app takes them, they go to Google Lens as one image,
+     * and the JSON answer pasted from the clipboard fills the form.
      */
     @Test
     fun fillsANewFoodFromLabelPhotos() {
@@ -413,11 +413,20 @@ class NomLogUiTest {
             shoot()
             tapTo(By.desc("Done"), By.text("$n photo" + if (n == 1) "" else "s"))
         }
-        tapTo(By.text("Send"), By.text("Sharing 2 images"))
-        press(android.view.KeyEvent.KEYCODE_BACK)
-        waitGone(By.text("Sharing 2 images"))
+        click(By.text("Send"))
+        waitUntil("Lens opens") { device.currentPackageName == GOOGLE_APP }
+        // The two photos, put together into one.
+        assertTrue(shell("run-as $APP ls cache/photos").contains("label-all.jpg"))
+        var pressed = 0L
+        waitUntil("back in NomLog", 20_000) {
+            if (device.currentPackageName != APP && System.nanoTime() - pressed > 1_000_000_000L) {
+                press(android.view.KeyEvent.KEYCODE_BACK)
+                pressed = System.nanoTime()
+            }
+            find(By.text("Paste food JSON")) != null
+        }
 
-        // What Claude would answer, copied.
+        // What Lens would answer, copied.
         val answer = "```json\n{\"name\": \"Label oats\", \"brand\": \"Uitest\", \"serving\": \"1/2 cup (40g)\", " +
             "\"serving_amount\": 40, \"serving_unit\": \"g\", \"calories\": 150, \"carbs_g\": 27, \"fat_g\": 3, " +
             "\"protein_g\": 5, \"sodium_mg\": 0, \"other\": {\"fiber\": 4}, \"barcode\": null}\n```"
@@ -425,7 +434,7 @@ class NomLogUiTest {
             InstrumentationRegistry.getInstrumentation().context.getSystemService(android.content.ClipboardManager::class.java)
                 .setPrimaryClip(android.content.ClipData.newPlainText("answer", answer))
         }
-        click(By.text("Paste Claude's JSON"))
+        click(By.text("Paste food JSON"))
         waitUntil("form filled") { field("Name").text == "Label oats" }
         assertEquals("Uitest", field("Brand (optional)").text)
         assertEquals("1/2 cup (40g)", field("Serving, e.g. 1 cup").text)
@@ -1731,6 +1740,7 @@ class NomLogUiTest {
         private const val ACTIVITY = "$APP/org.fischman.nomlog.MainActivity"
         private const val BACKUP = "nomlog-local-backup.json"
         private const val BACKUP_DIR = "/sdcard/Documents/NomLog"
+        private const val GOOGLE_APP = "com.google.android.googlequicksearchbox"
         private val INJECT = android.app.UiAutomation::class.java.getMethod(
             "injectInputEvent",
             android.view.InputEvent::class.java,

@@ -3,8 +3,14 @@ package org.fischman.nomlog.ui
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,12 +32,21 @@ import androidx.core.content.FileProvider
 import org.fischman.nomlog.FoodJson
 import java.io.File
 
-/** The Claude app, which gets the photos when it is installed; otherwise the system's share sheet asks. */
-private const val CLAUDE = "com.anthropic.claude"
+/**
+ * Google Lens, in the Google app: it takes one image, shared to it. Named, because the Google app has another share
+ * target for images ("Save"), and the system would ask which. Without it the share sheet asks.
+ */
+private val LENS =
+    ComponentName("com.google.android.googlequicksearchbox", "com.google.android.apps.search.lens.LensShareEntryPointActivity")
+
+/** The width the photos are scaled to when they are put together into one image for Lens. */
+private const val STACK_WIDTH = 1200
 
 /**
- * Photos of a food's package for an assistant to read, taken with the system's camera app (so the app needs no
- * camera permission) and shared with the [FoodJson.prompt]. State for the "New food" screen.
+ * Photos of a food's package for Google Lens to read, taken with the system's camera app (so the app needs no
+ * camera permission). Lens takes one image, so they are sent as one, one above the other, and Lens ignores text
+ * shared with an image, so [FoodJson.PHOTO_QUERY] goes to the clipboard, for the user to paste into "Ask about this
+ * image" (user, 2026-12-12). State for the "New food" screen.
  */
 class LabelPhotos(private val context: Context) {
     private val dir = File(context.cacheDir, "photos")
@@ -56,29 +71,85 @@ class LabelPhotos(private val context: Context) {
         dir.deleteRecursively()
     }
 
-    /** Shares the photos and the prompt: with Claude if it is installed, else through the share sheet. */
+    /**
+     * Sends the photos, as one image, to Google Lens, or through the share sheet without the Google app; the query
+     * goes to the clipboard. The image is made off the main thread.
+     */
     fun send() {
-        val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-            type = "image/jpeg"
-            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(photos))
-            putExtra(Intent.EXTRA_TEXT, FoodJson.prompt)
-            clipData = ClipData.newRawUri(null, photos[0]).also { c -> photos.drop(1).forEach { c.addItem(ClipData.Item(it)) } }
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        // Also on the clipboard, for an app that takes the photos but not the text.
-        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NomLog prompt", FoodJson.prompt))
-        try {
-            context.startActivity(Intent(send).setPackage(CLAUDE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: ActivityNotFoundException) {
-            context.startActivity(Intent.createChooser(send, "Send photos to").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NomLog query", FoodJson.PHOTO_QUERY))
         sent = true
+        val taken = photos
+        Thread {
+            val image = stack(taken)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, image)
+                putExtra(Intent.EXTRA_TEXT, FoodJson.PHOTO_QUERY)
+                clipData = ClipData.newRawUri(null, image)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                context.startActivity(Intent(send).setComponent(LENS))
+            } catch (e: ActivityNotFoundException) {
+                context.startActivity(Intent.createChooser(send, "Send photo to").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }.start()
+    }
+
+    /** One photo as it is; more, one above the other, each upright (as its EXIF orientation says) and as wide. */
+    private fun stack(uris: List<Uri>): Uri {
+        if (uris.size == 1) return uris[0]
+        val bitmaps = uris.map { upright(it) }
+        val out = Bitmap.createBitmap(STACK_WIDTH, bitmaps.sumOf { it.height }, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        var top = 0f
+        for (b in bitmaps) {
+            canvas.drawBitmap(b, 0f, top, null)
+            top += b.height
+            b.recycle()
+        }
+        val f = File(dir, "label-all.jpg")
+        f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        out.recycle()
+        return FileProvider.getUriForFile(context, context.packageName + ".photos", f)
+    }
+
+    /** A photo [STACK_WIDTH] wide, upright. Decoded at a reduced size: a phone camera's photo is far wider. */
+    private fun upright(uri: Uri): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val turns = when (resolver.openInputStream(uri)!!.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270
+            else -> 0
+        }
+        val wide = if (turns % 180 == 0) bounds.outWidth else bounds.outHeight
+        var sample = 1
+        while (wide / (sample * 2) >= STACK_WIDTH) sample *= 2
+        val decoded = resolver.openInputStream(uri)!!.use {
+            BitmapFactory.decodeStream(
+                it,
+                null,
+                BitmapFactory.Options().apply {
+                    inSampleSize =
+                        sample
+                },
+            )
+        }!!
+        val m = Matrix().apply {
+            postRotate(turns.toFloat())
+            val w = if (turns % 180 == 0) decoded.width else decoded.height
+            postScale(STACK_WIDTH.toFloat() / w, STACK_WIDTH.toFloat() / w)
+        }
+        return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true).also { if (it !== decoded) decoded.recycle() }
     }
 
     companion object {
         /**
-         * Deletes photos left behind by a set that was never finished (the app was killed while the camera or Claude
-         * was open). Only those older than an hour: a start of the app can be Claude reading this set.
+         * Deletes photos left behind by a set that was never finished (the app was killed while the camera or Lens
+         * was open). Only those older than an hour: a start of the app can be Lens reading this set.
          */
         fun deleteLeftovers(context: Context) {
             val before = System.currentTimeMillis() - 3_600_000
@@ -130,9 +201,9 @@ fun LabelPhotoButton(photos: LabelPhotos, startNow: Boolean = false) {
             },
             text = {
                 Text(
-                    "Take another (the name and the nutrition label are often on different sides), or send them to Claude. " +
-                        "Sending also copies a request to describe the food as JSON: paste it into Claude's message. Then copy " +
-                        "Claude's JSON and come back here to paste it.",
+                    "Take another (the name and the nutrition label are often on different sides), or send them to Google " +
+                        "Lens. Sending also copies a request for the food as JSON: in Lens, tap \"Ask about this image\", paste " +
+                        "it and search. Then copy the JSON from the AI Overview (or the AI Mode tab) and come back here to paste it.",
                 )
             },
             confirmButton = {

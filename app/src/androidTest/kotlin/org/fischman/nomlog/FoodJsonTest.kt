@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Claude's answers, as the "New food" screen parses them (org.json runs only on Android, hence a device test). */
+/** Google's answers, as the "New food" screen parses them (org.json runs only on Android, hence a device test). */
 @RunWith(AndroidJUnit4::class)
 class FoodJsonTest {
     /** Google AI Mode's answer to FoodJson.webSearchUrl's query (user, 2026-12-07): some keys with spaces. */
@@ -101,8 +101,40 @@ class FoodJsonTest {
         assertEquals("No \"name\"", error("{\"calories\": 90}"))
     }
 
+    /**
+     * Google Lens's answer to FoodJson.PHOTO_QUERY about a stacked package front and label (emulator, 2026-12-12):
+     * "other" keys with their units, which may differ from the nutrient's.
+     */
     @Test
-    fun promptListsEveryNutrientKey() {
-        for (n in Nutrient.entries) assertTrue(n.key, FoodJson.prompt.contains("${n.key} (${n.unit})"))
+    fun parsesLensAnswer() {
+        val p = FoodJson.parse(
+            """
+            {
+              "name": "Maple Pecan Oat Clusters", "brand": "HARBORVIEW", "serving": "2/3 cup (55g)",
+              "serving_amount": 55, "serving_unit": "g", "calories": 240, "carbs_g": 36, "fat_g": 9, "protein_g": 5,
+              "sodium_mg": 115, "saturated_fat_g": 1.5, "trans_fat_g": 0, "polyunsaturated_fat_g": null,
+              "monounsaturated_fat_g": null, "cholesterol_mg": 0,
+              "other": { "fiber_g": 4, "sugars_g": 12, "added_sugars_g": 11, "iron_mg": 1.6, "potassium_mg": 180,
+                "vitamin_d_mg": 0.002, "calcium_iu": 5, "glucose_g": 1 },
+              "barcode": null
+            }
+            """.trimIndent(),
+        )
+        assertEquals(
+            mapOf(
+                Nutrient.FIBER to 4.0,
+                Nutrient.SUGARS to 12.0,
+                Nutrient.ADDED_SUGARS to 11.0,
+                Nutrient.IRON to 1.6,
+                Nutrient.POTASSIUM to 180.0,
+                Nutrient.VITAMIN_D to 2.0,
+            ),
+            p.per.more.mapValues { (_, v) -> Math.round(v * 1000) / 1000.0 },
+        )
+        assertNull(p.barcode)
+        // The query names every key the parser reads.
+        for (k in listOf("name", "brand", "serving_amount", "serving_unit", "calories", "cholesterol_mg", "other", "barcode")) {
+            assertTrue(k, FoodJson.PHOTO_QUERY.contains(k))
+        }
     }
 }
