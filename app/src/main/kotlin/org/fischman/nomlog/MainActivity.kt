@@ -159,7 +159,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(colorScheme = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)) {
-                Root(app, asksWhatToLog)
+                // A backup file from a newer NomLog: only say so, and close (see Backup.tooNew).
+                val tooNew = app.tooNew
+                if (tooNew != null) {
+                    AlertDialog(
+                        onDismissRequest = { finishAndRemoveTask() },
+                        confirmButton = { TextButton(onClick = { finishAndRemoveTask() }) { Text("Close") } },
+                        title = { Text("Newer data") },
+                        text = { Text(tooNew) },
+                    )
+                } else {
+                    Root(app, asksWhatToLog)
+                }
             }
         }
     }

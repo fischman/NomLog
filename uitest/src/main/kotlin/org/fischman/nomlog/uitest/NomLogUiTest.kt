@@ -1080,6 +1080,19 @@ class NomLogUiTest {
         waitUntil("backup file replaced") {
             shell("cat $BACKUP_DIR/$BACKUP").contains("456") && shell("ls $BACKUP_DIR").trim() == BACKUP
         }
+
+        // A backup file from a newer NomLog: the app only says so, and closes, leaving the file as it was.
+        shell("sed -i s/\"version\":.[0-9]*,/\"version\":999,/ $BACKUP_DIR/$BACKUP")
+        val newer = shell("cat $BACKUP_DIR/$BACKUP")
+        assertTrue(newer, newer.contains("\"version\":999,"))
+        shell("am force-stop $APP")
+        launch(expect = By.text("Newer data"))
+        waitFor(By.text(Pattern.compile(".*written by a newer NomLog \\(data format 999;.*", Pattern.DOTALL)))
+        click(By.text("Close"))
+        waitLeft(APP)
+        assertEquals(newer, shell("cat $BACKUP_DIR/$BACKUP"))
+        assertEquals(BACKUP, shell("ls $BACKUP_DIR").trim())
+        shell("rm -rf $BACKUP_DIR")
     }
 
     // ---- driving the app
@@ -1105,7 +1118,8 @@ class NomLogUiTest {
         cleared = true
     }
 
-    private fun launch() {
+    /** Starts NomLog and waits for [expect]: by default the diary's. */
+    private fun launch(expect: BySelector = By.text("Remaining")) {
         // After `pm clear` the app's old task lingers for about a third of a second, and its removal kills every
         // process of the app alive at that moment, including one just started for this test. So wait it out.
         if (cleared) waitUntil("NomLog's old task removed") { !shell("dumpsys activity activities").contains(OLD_TASK) }
@@ -1117,7 +1131,7 @@ class NomLogUiTest {
         var checked = started
         val up = poll(20_000) {
             val now = System.nanoTime()
-            if (device.findObject(By.text("Remaining")) != null) {
+            if (device.findObject(expect) != null) {
                 true
             } else if (now - started > 1_000_000_000 && now - checked > 500_000_000) {
                 checked = now

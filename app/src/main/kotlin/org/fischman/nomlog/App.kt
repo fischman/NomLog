@@ -39,6 +39,9 @@ class App : Application() {
     var backupFolderName: String? by mutableStateOf(null)
     var backupNote: String? by mutableStateOf(null)
 
+    /** While the backup file is from a newer NomLog ([Backup.tooNew]): why the app shows nothing else and changes nothing. */
+    var tooNew: String? by mutableStateOf(null)
+
     /** What [AutoBackupAgent] noted of a key-value backup call ([AutoBackupStatus] "unexpected"), or null. */
     var unexpectedBackupCall: List<String>? by mutableStateOf(null)
 
@@ -75,6 +78,8 @@ class App : Application() {
     fun checkBackup() {
         backupFolderName = backupFolder()?.label
         unexpectedBackupCall = AutoBackupStatus(this).get("unexpected")
+        tooNew = backup.tooNew()
+        if (tooNew != null) return
         backup.restoreIfNewer()?.let {
             backupNote = it
             dataVersion.intValue++

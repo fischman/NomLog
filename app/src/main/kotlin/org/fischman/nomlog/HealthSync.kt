@@ -49,6 +49,8 @@ class HealthSync(private val app: App) {
 
     /** Syncs. With [hours], reads every session of the last so many hours again instead of only what changed. */
     suspend fun sync(hours: Int? = null) = mutex.withLock {
+        // A backup file from a newer NomLog: no changes at all, not even to the sync's token (see Backup.tooNew).
+        if (app.tooNew != null) return@withLock
         val notes = mutableListOf<String>()
         try {
             if (!available()) {

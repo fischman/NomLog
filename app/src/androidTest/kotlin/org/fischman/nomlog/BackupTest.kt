@@ -87,6 +87,29 @@ class BackupTest {
         assertEquals(2000L, backup.fileModified())
     }
 
+    /** A backup file from a newer NomLog is neither restored nor overwritten, and the app says so. */
+    @Test
+    fun leavesABackupFromANewerNomLogAlone() {
+        val db = newDb()
+        db.addEntry(day, 0, oats, 1.0)
+        db.modified = 1000
+        val file = File(dir, Backup.NAME)
+        val newer = "{\"format\": \"nomlog\", \"version\": ${ExportImport.VERSION + 1}, \"modified\": 500, \"tables\": {}}"
+        file.writeText(newer)
+        val backup = Backup(db) { FileFolder(dir) }
+        val message = backup.tooNew()!!
+        assertTrue(message, message.contains("newer NomLog"))
+        assertNull(backup.restoreIfNewer())
+        assertEquals(message, backup.write())
+        assertEquals(newer, file.readText())
+        assertEquals(listOf(Backup.NAME), dir.list()!!.toList())
+        // Its own format is not too new.
+        db.modified = 2000
+        file.delete()
+        assertNull(backup.write())
+        assertNull(backup.tooNew())
+    }
+
     @Test
     fun keepsEarlierDays() {
         val db = newDb()

@@ -95,9 +95,28 @@ class Backup(
         null
     }
 
+    /** The export format version of the backup file, or null if there is no readable backup. */
+    fun fileVersion(f: BackupFolder? = folder()): Int? = try {
+        // Near the start of the file, as the stamp.
+        Regex("\"version\":\\s*(\\d+)").find(f!!.read(NAME, 512))?.groupValues?.get(1)?.toInt()
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * A message if the backup file was written by a newer NomLog, in a format this one cannot read; else null. The
+     * app must then change nothing, so that it does not overwrite that data with its own older data.
+     */
+    fun tooNew(f: BackupFolder? = folder()): String? {
+        val v = fileVersion(f)?.takeIf { it > ExportImport.VERSION } ?: return null
+        return "The local copy ${f!!.label}/$NAME was written by a newer NomLog (data format $v; this one reads " +
+            "format ${ExportImport.VERSION}). Update NomLog to use it. NomLog closes now, without changing anything."
+    }
+
     /** Replaces the app's data with the backup file's if that is newer. Returns a message if it did, or failed. */
     fun restoreIfNewer(): String? {
         val f = folder() ?: return null
+        if (tooNew(f) != null) return null
         val stamp = fileModified(f) ?: return null
         if (stamp <= db.modified) return null
         return try {
@@ -112,6 +131,7 @@ class Backup(
     @Synchronized
     fun write(): String? {
         val f = folder() ?: return null
+        tooNew(f)?.let { return it }
         // A database nothing was ever changed in has nothing to save, and must not replace a backup.
         if (db.modified == 0L || fileModified(f) == db.modified) return null
         return try {

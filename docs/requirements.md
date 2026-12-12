@@ -249,6 +249,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   the 7 previous days it was written on. On start, a local copy newer than the app's data replaces it; that covers a
   fresh install and an install Android restored an older Auto Backup into. After a reinstall the user picks the folder
   again; the app asks for no storage permission.
+  A local copy written by a newer NomLog, in a data format this one cannot read, is neither restored nor
+  overwritten: the app says so and closes when that is dismissed, changing nothing, including the Health Connect
+  sync and its token (user, 2026-12-12).
 - B5. Every setting and preference the user makes, including a "Don't show this again", is kept in the user
   database (its setting table), so that Auto Backup, export and the local copy (B4) carry it (user, 2026-12-08). No
   SharedPreferences, DataStore or other files for them. Kept elsewhere, and not restored by design: what belongs to
