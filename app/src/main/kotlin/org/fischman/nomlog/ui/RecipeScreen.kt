@@ -2,6 +2,7 @@ package org.fischman.nomlog.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import org.fischman.nomlog.App
@@ -87,7 +89,14 @@ fun RecipeScreen(app: App, nav: Nav, draft: RecipeDraft) {
                 )
                 NumberField("Servings it makes", draft.servings, { draft.servings = it }, Modifier.fillMaxWidth())
             }
-            SectionTitle("Ingredients")
+            Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Ingredients", Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp))
+                Button(enabled = valid, onClick = {
+                    app.userDb.saveRecipe(food!!, draft.servings.toNumber()!!, draft.items.toList())
+                    app.changed()
+                    nav.pop()
+                }) { Text("Save") }
+            }
             if (draft.items.isEmpty()) {
                 Text("None yet.", Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -103,11 +112,6 @@ fun RecipeScreen(app: App, nav: Nav, draft: RecipeDraft) {
                     Text(macroLine(food.per))
                     food.servingAmount?.let { Text("A serving weighs ${fmt(it)} ${food.servingUnit}.") }
                 }
-                Button(enabled = valid, onClick = {
-                    app.userDb.saveRecipe(food!!, draft.servings.toNumber()!!, draft.items.toList())
-                    app.changed()
-                    nav.pop()
-                }) { Text("Save") }
             }
         }
     }

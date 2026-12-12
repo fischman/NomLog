@@ -218,6 +218,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   Custom foods lists the other custom foods. A recipe is a custom food whose serving is its ingredients' nutrients
   divided by its servings; it is logged, saved in meals and used in other recipes like any food. A serving's weight is known, so it can be logged by weight, when every ingredient's
   weight is, all in g or all in ml. A recipe cannot contain itself, directly or through other recipes.
+  The recipe screen has its Save button at the right of the Ingredients title (user, 2026-12-12).
 - C9. Editing a custom food or recipe works out again the recipes that contain it; diary entries logged before
   keep the values they were logged with (D4).
 - C3. Custom foods, saved meals and recipes are user data (backed up, exported), not part of the food database file.

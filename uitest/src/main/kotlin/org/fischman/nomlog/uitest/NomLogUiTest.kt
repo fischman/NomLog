@@ -323,6 +323,13 @@ class NomLogUiTest {
         fill(0, "1.7")
         waitFor(By.text("170 kcal"))
         tapTo(By.text("Save"), By.text("Per serving: 265 kcal"))
+        // Save is on the Ingredients line.
+        val ingredients = waitFor(By.text("Ingredients")).visibleBounds
+        val save = waitFor(By.text("Save")).visibleBounds
+        assertTrue(
+            "Save $save beside Ingredients $ingredients",
+            save.centerY() in ingredients.top..ingredients.bottom && save.left >= ingredients.right,
+        )
         click(By.text("Save"))
         tapTo(By.text("Test stew"), By.text("Edit recipe"))
         waitFor(By.text("1.7 cups"))
