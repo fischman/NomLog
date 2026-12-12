@@ -1214,7 +1214,11 @@ class NomLogUiTest {
     private fun fill(i: Int, text: String) = fill({ field(i) }, text)
 
     private fun fill(find: () -> UiObject2, text: String) {
-        find().text = text
+        // Set again if the field was redrawn (a dialog's first frames) between finding and setting it.
+        waitUntil("field to fill") {
+            find().text = text
+            true
+        }
         waitUntil("field shows \"$text\"") { find().text.orEmpty() == text }
     }
 
