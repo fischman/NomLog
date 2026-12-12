@@ -582,6 +582,40 @@ fun properCase(s: String): String {
 /** Search words: letters and digits only, lower-cased (so FTS operators such as OR cannot be typed). */
 fun searchWords(query: String): List<String> = Regex("[\\p{L}\\p{N}]+").findAll(query.lowercase()).map { it.value }.toList()
 
+/**
+ * A row of the food search's list, for its order ([searchOrder]): a saved meal, one of the user's foods, or a food
+ * database match ([dbOrder]: its place among them).
+ */
+data class SearchItem<T>(
+    val value: T,
+    val id: String,
+    val name: String,
+    val brand: String = "",
+    /** Ranked as a food without a serving size (F14). */
+    val per100: Boolean = false,
+    /** When it was last logged, ms since the epoch; 0 for never. */
+    val lastUsed: Long = 0,
+    val dbOrder: Int = 0,
+)
+
+/** A food's [SearchItem.per100]: no serving size, or a serving of just 100 g or 100 ml (F14). */
+fun rankedPer100(f: Food) = f.per100 || Regex("100 ?(g|ml)", RegexOption.IGNORE_CASE).matches(f.servingDesc.trim())
+
+/**
+ * The order of the food search's rows (F10, F11). Before anything is typed: what was logged, most recently first,
+ * and nothing else. With a search, every type of row alike, as the food database ranks its own: a serving size
+ * first (F14), then shorter name plus brand, then name; then most recently logged; then the database's order.
+ */
+fun <T> searchOrder(items: List<SearchItem<T>>, typed: Boolean): List<SearchItem<T>> = if (typed) {
+    items.sortedWith(
+        compareBy<SearchItem<T>>({ it.per100 }, { it.name.length + it.brand.length }, { it.name.lowercase() })
+            .thenByDescending { it.lastUsed }
+            .thenBy { it.dbOrder },
+    )
+} else {
+    items.filter { it.lastUsed > 0 }.sortedByDescending { it.lastUsed }
+}
+
 /** FTS5 query: every word must match; numbers match exactly, other words as prefixes. */
 fun ftsQuery(query: String): String? =
     searchWords(query).takeIf { it.isNotEmpty() }?.joinToString(" ") { if (it.all(Char::isDigit)) it else "$it*" }

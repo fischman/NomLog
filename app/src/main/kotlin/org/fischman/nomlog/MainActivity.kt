@@ -81,8 +81,8 @@ sealed interface Screen {
         var date by mutableStateOf(initialDate)
         var meal by mutableStateOf(initialMeal)
 
-        /** The recent foods' order for each search text, kept while this screen is open (SearchScreen). */
-        val recentOrder = mutableMapOf<String, List<Long>>()
+        /** The order of the rows before anything is typed, kept while this screen is open (SearchScreen). */
+        var recentOrder: List<String> = emptyList()
     }
 
     /**

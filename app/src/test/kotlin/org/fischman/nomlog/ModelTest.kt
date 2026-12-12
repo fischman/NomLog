@@ -329,4 +329,34 @@ class ModelTest {
         assertEquals(listOf(t(2) to t(24)), gaps(t(0), t(24), listOf(t(-5) to t(2))))
         assertEquals(emptyList<Pair<Instant, Instant>>(), gaps(t(0), t(24), listOf(t(-1) to t(25))))
     }
+
+    @Test
+    fun searchOrder() {
+        val items = listOf(
+            SearchItem("stew", "f1", "Beef stew", lastUsed = 30),
+            SearchItem("meal", "m1", "Stew lunch", lastUsed = 50),
+            SearchItem("db1", "d0", "Beef stew", "Brand", per100 = false, dbOrder = 0),
+            SearchItem("db100", "d1", "Stew", per100 = true, dbOrder = 1),
+            SearchItem("custom", "f2", "Stew"),
+            SearchItem("db2", "d2", "Stew", dbOrder = 2),
+            SearchItem("old", "f3", "Stew", lastUsed = 10),
+        )
+        // Nothing typed: what was logged, most recent first.
+        assertEquals(listOf("meal", "stew", "old"), searchOrder(items, typed = false).map { it.value })
+        // Typed: a serving first, then shorter name plus brand, then name; then most recent; then the database's order.
+        assertEquals(
+            listOf("old", "custom", "db2", "stew", "meal", "db1", "db100"),
+            searchOrder(items, typed = true).map { it.value },
+        )
+    }
+
+    @Test
+    fun rankedPer100() {
+        val f = Food(name = "X", servingDesc = "1 cup (240 ml)", servingAmount = 240.0, servingUnit = "ml", per = Nutrients())
+        assertFalse(rankedPer100(f))
+        assertTrue(rankedPer100(f.copy(servingDesc = "100 g", servingAmount = 100.0, servingUnit = "g")))
+        assertTrue(rankedPer100(f.copy(servingDesc = "100ml", servingAmount = 100.0)))
+        assertFalse(rankedPer100(f.copy(servingDesc = "1 bar (100 g)", servingAmount = 100.0)))
+        assertTrue(rankedPer100(f.copy(per100 = true)))
+    }
 }

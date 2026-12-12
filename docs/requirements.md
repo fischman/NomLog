@@ -156,17 +156,16 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   them, is looked up as a barcode, like a scan (F7), in place of the database's text matches. An unknown barcode
   offers "Create food" with the barcode filled in (C6), as an unknown scanned one does.
 - F8. Text search finds a food. The search screen has a search box on top and a result list below it; the box
-  filters the list as the user types. The list has no section headings (user, 2026-12-09): saved meals, then
-  recent and custom foods, then the food database's matches.
+  filters the list as the user types. The list has no section headings (user, 2026-12-09), and saved meals, recipes,
+  custom foods and the food database's foods are ordered alike, whatever their type (user, 2026-12-12; F10, F11).
 - F9. Search draws from the full database (plus custom foods and saved meals), case-insensitive, using SQLite
   FTS5 word/prefix matching: each typed word is a prefix that must match a word in the name or brand.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
-- F10. Recency orders the results: foods the user logged most recently come first. Matches never logged follow
-  in an order fixed when the database is built (its food ids): foods with a serving other than 100 g/ml first (F14), then shorter name
-  plus brand first.
-  The order of the recent foods stays as it first showed while the search is open (user, 2026-12-06): logging one
-  does not move it to the top until the search is opened again. Foods first used meanwhile go at the end.
+- F10. With text typed, match quality orders the results, recency only breaking ties (user, 2026-12-12): a serving
+  other than 100 g/ml first (F14), then shorter name plus brand, then name; then the most recently logged; then the
+  food database's order, fixed when it is built (its food ids). A saved meal counts as having a serving. When a
+  saved meal was last logged is kept in the setting table, so that the database and the export keep their versions.
 - F14. Among database matches, foods with a serving size other than 100 g/ml rank above foods with a 100 g/ml
   serving or only per-100 g/ml values (user, 2026-12-11). A "serving" of exactly 100 g/ml with no household
   description counts as per-100, not as a serving.
@@ -177,7 +176,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F17. Every row of the food search, and every recent activity when adding an exercise, has a circled + at the
   right edge that logs it in the amount the row shows without asking for an amount. In the food search it also
   empties the search box (user, 2026-12-08); the list stays as it was until something is typed.
-- F11. Before anything is typed, the list shows recent foods. With no history either, any set of foods will do.
+- F11. Before anything is typed, the list shows the saved meals and foods logged before, most recently logged first
+  (user, 2026-12-12); never-logged custom foods, recipes and saved meals are not listed until searched for.
+  The order stays as it first showed while the search is open (user, 2026-12-06): logging one does not move it to
+  the top until the search is opened again. What is first logged meanwhile goes at the end.
 - F18. Logging food from a meal's search (Save on the amount screen, a row's +, a saved meal, or a new food, C6)
   returns to that search, which says what was added, so that more foods can be added to the same meal. Back from
   there is the diary. Exercise and edits of existing entries return to the diary.

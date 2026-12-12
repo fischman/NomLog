@@ -81,6 +81,8 @@ object ExportImport {
                 d.delete("setting", "key = 'hc_token'", null)
             } else {
                 for (r in rows(tables, "setting")) {
+                    // A saved meal's last use goes with the meal, whose id here may differ (below).
+                    if (r.getString("key").startsWith(UserDb.MEAL_USED)) continue
                     if (d.insertWithOnConflict("setting", null, values(r), android.database.sqlite.SQLiteDatabase.CONFLICT_IGNORE) != -1L) {
                         count("setting")
                     }
@@ -128,6 +130,15 @@ object ExportImport {
                     if (exists) continue
                     mealId[r.getLong("id")] = d.insertOrThrow("saved_meal", null, values(r, setOf("id")))
                     count("saved_meal")
+                }
+                for (r in rows(tables, "setting")) {
+                    val key = r.getString("key")
+                    if (!key.startsWith(UserDb.MEAL_USED)) continue
+                    val m = mealId[key.removePrefix(UserDb.MEAL_USED).toLongOrNull()] ?: continue
+                    d.execSQL(
+                        "INSERT OR REPLACE INTO setting(key, value) VALUES(?, ?)",
+                        arrayOf("${UserDb.MEAL_USED}$m", r.getString("value")),
+                    )
                 }
                 for (r in rows(tables, "saved_meal_item")) {
                     val m = mealId[r.getLong("meal_id")] ?: continue

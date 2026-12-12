@@ -78,8 +78,12 @@ import org.fischman.nomlog.IN_SERVINGS
 import org.fischman.nomlog.MEALS
 import org.fischman.nomlog.Nav
 import org.fischman.nomlog.Screen
+import org.fischman.nomlog.SearchItem
+import org.fischman.nomlog.UserDb
 import org.fischman.nomlog.fmt0
+import org.fischman.nomlog.rankedPer100
 import org.fischman.nomlog.scanLookup
+import org.fischman.nomlog.searchOrder
 import org.fischman.nomlog.searchWords
 import org.fischman.nomlog.storeItemBarcodes
 import org.fischman.nomlog.toNumber
@@ -95,24 +99,31 @@ private const val RECENT = 30
 /** The scanner's 2D formats; the rest are linear (scanLookup). */
 private val TWO_D_FORMATS = setOf(Barcode.FORMAT_QR_CODE, Barcode.FORMAT_DATA_MATRIX, Barcode.FORMAT_PDF417, Barcode.FORMAT_AZTEC)
 
+/** A row of the food search: a saved meal, one of the user's foods, or a food-database match. */
+private sealed interface Pick {
+    data class Meal(val meal: UserDb.SavedMeal) : Pick
+    data class Mine(val food: Food) : Pick
+    data class Db(val food: Food) : Pick
+}
+
 /**
- * Picks a food for a meal. Before anything is typed the list shows saved meals and recently used foods, each with
- * the amount of its latest diary entry, which is also what picking it starts from; typing
- * filters those and adds food-database matches below them. A search of only digits, 8 to 14 of them, is a barcode:
- * the food it belongs to takes the place of the database matches.
+ * Picks a food for a meal. Before anything is typed the list shows the saved meals and foods logged before, most
+ * recently logged first ([searchOrder]), each food with the amount of its latest diary entry, which is also what
+ * picking it starts from. Typing searches saved meals, the user's foods and the food database, and ranks them all
+ * alike. A search of only digits, 8 to 14 of them, is a barcode: the food it belongs to takes the place of the
+ * database matches.
  *
  * With [recipe], it picks an ingredient for that recipe instead: no saved meals, and not the recipe itself or a
  * recipe that contains it.
  *
- * The recent foods keep the order they first showed in, per search text, while the screen is open ([recentOrder]):
- * logging one does not move it to the top. Foods first used meanwhile go at the end.
+ * Before anything is typed, the rows keep the order they first showed in while the screen is open
+ * ([Screen.Search.recentOrder]): logging one does not move it to the top. What is first logged meanwhile goes at the end.
  */
 @Composable
 fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
     val date = s.date
     val meal = s.meal
     val recipe = s.recipe
-    val recentOrder = s.recentOrder
     val db = app.userDb
     val version = app.dataVersion.intValue
     // The search box's text, and the search the list shows: a row's + empties the box but keeps the list.
@@ -120,15 +131,16 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
     var query by remember { mutableStateOf("") }
     var dbFoods by remember { mutableStateOf<List<Food>>(emptyList()) }
     val excluded = remember(version) { recipe?.recipe?.food?.id?.let { db.recipesContaining(it) + it } ?: emptySet() }
-    val recents = remember(query, version) {
-        val shown = recentOrder[query].orEmpty()
-        val fresh = db.recentFoods(query, RECENT + shown.size).filter { it.id !in excluded }
-        val byId = fresh.associateBy { it.id }
-        val ids = shown.filter { it in byId } + fresh.take(RECENT).map { it.id }.filter { it !in shown }
-        recentOrder[query] = ids
-        ids.map { byId.getValue(it) }
+    val typedText = searchWords(query).isNotEmpty()
+    // Saved meals and the user's foods: before anything is typed, only those logged before.
+    val mine = remember(query, version) {
+        val meals = if (recipe != null) emptyList() else db.savedMeals(query).filter { typedText || it.lastUsed > 0 }
+        val foods = db.searchFoods(query, RECENT + s.recentOrder.size + meals.size, usedOnly = !typedText).filter {
+            it.first.id !in excluded
+        }
+        meals.map { SearchItem<Pick>(Pick.Meal(it), "m${it.id}", it.name, lastUsed = it.lastUsed) } +
+            foods.map { (f, used) -> SearchItem<Pick>(Pick.Mine(f), "f${f.id}", f.name, f.brand, rankedPer100(f), used) }
     }
-    val meals = remember(query, version) { if (recipe != null) emptyList() else db.savedMeals(query) }
     val focus = remember { FocusRequester() }
     // A food logged before starts from the amount, and the unit, of its latest entry; any other from one serving.
     val last = remember(version) { db.lastAmounts() }
@@ -344,38 +356,49 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
                     }
                 }
             }
-            val known = recents.map { it.key }.toSet()
-            val fromDb = dbFoods.filter { it.key !in known }
-            LazyColumn(Modifier.fillMaxSize()) {
-                // One list without headings: saved meals, recent and custom foods, then the food database's.
-                items(meals, key = { "m${it.id}" }) { m ->
-                    // Its + logs one serving (the whole meal); the row asks how many, as a food's asks for an amount.
-                    ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal), onAdd = {
-                        box = ""
-                        db.logSavedMeal(m.id, date, meal)
-                        app.changed()
-                        say("Added ${m.name}")
-                    }) { nav.push(Screen.MealQuantity(m, date, meal)) }
-                }
-                items(recents, key = { "r${it.id}" }) { f ->
-                    val e = amount(f).let { (servings, unit) ->
-                        Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
+            val rows = remember(mine, dbFoods) {
+                if (!typedText) {
+                    // Most recent first, in the order first shown (see SearchScreen).
+                    val fresh = searchOrder(mine, typed = false)
+                    val byId = fresh.associateBy { it.id }
+                    val ids = s.recentOrder.filter { it in byId } + fresh.take(RECENT).map { it.id }.filter { it !in s.recentOrder }
+                    s.recentOrder = ids
+                    ids.map { byId.getValue(it) }
+                } else {
+                    val known = mine.mapNotNull { (it.value as? Pick.Mine)?.food?.key }.toSet()
+                    val fromDb = dbFoods.filter { it.key !in known }.mapIndexed { i, f ->
+                        SearchItem<Pick>(Pick.Db(f), "d$i", f.name, f.brand, rankedPer100(f), dbOrder = i)
                     }
-                    ListRow(
-                        f.name,
-                        listOf(
-                            f.brand,
-                            if (f.id in
-                                last
-                            ) {
-                                e.quantityText
-                            } else {
-                                f.servingDesc
-                            },
-                        ).filter { it.isNotEmpty() }.joinToString(" · "),
-                        fmt0(e.nutrients.kcal),
-                        onAdd = { quickAdd(f) },
-                    ) { choose(f) }
+                    searchOrder(mine + fromDb, typed = true)
+                }
+            }
+            LazyColumn(Modifier.fillMaxSize()) {
+                // One list without headings, saved meals and foods of every kind together (see searchOrder).
+                items(rows, key = { it.id }) { row ->
+                    when (val p = row.value) {
+                        // Its + logs one serving (the whole meal); the row asks how many, as a food's asks for an amount.
+                        is Pick.Meal -> p.meal.let { m ->
+                            ListRow(m.name, m.items.joinToString { it.food.name }, fmt0(m.nutrients.kcal), onAdd = {
+                                box = ""
+                                db.logSavedMeal(m.id, date, meal)
+                                app.changed()
+                                say("Added ${m.name}")
+                            }) { nav.push(Screen.MealQuantity(m, date, meal)) }
+                        }
+                        is Pick.Mine -> p.food.let { f ->
+                            val e = amount(f).let { (servings, unit) ->
+                                Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
+                            }
+                            val detail = if (f.id in last) e.quantityText else f.servingDesc
+                            ListRow(
+                                f.name,
+                                listOf(f.brand, detail).filter { it.isNotEmpty() }.joinToString(" · "),
+                                fmt0(e.nutrients.kcal),
+                                onAdd = { quickAdd(f) },
+                            ) { choose(f) }
+                        }
+                        is Pick.Db -> FoodRow(p.food, onAdd = { quickAdd(p.food) }) { choose(p.food) }
+                    }
                 }
                 if (typed.isNotEmpty()) {
                     if (typedFood != null) {
@@ -399,8 +422,7 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
                             Text(app.foodDb.error ?: "", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
                         }
                     }
-                    items(fromDb) { f -> FoodRow(f, onAdd = { quickAdd(f) }) { choose(f) } }
-                    if (app.foodDb.available && fromDb.isEmpty()) {
+                    if (app.foodDb.available && rows.none { it.value is Pick.Db }) {
                         item {
                             Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -418,7 +440,7 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
                             Text("Photograph the label")
                         }
                     }
-                } else if (recents.isEmpty() && meals.isEmpty()) {
+                } else if (rows.isEmpty()) {
                     item {
                         Text(
                             "Type to search the food database.",

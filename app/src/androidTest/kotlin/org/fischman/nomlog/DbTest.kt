@@ -207,14 +207,26 @@ class DbTest {
         val meal = db.savedMeals("porr").single()
         assertEquals(2, meal.items.size)
         assertEquals(150.0 + 89.0 * 1.2, meal.nutrients.kcal, 1e-6)
+        assertEquals(0L, meal.lastUsed)
+        val before = System.currentTimeMillis()
         db.logSavedMeal(meal.id, day.plusDays(1), 0)
+        val used = db.savedMeals().single().lastUsed
+        assertTrue(used >= before)
+        // A merge import gives the meal another id; its last use goes with it.
+        val other = UserDb(app, null)
+        other.saveMealAs("Other", day, 1)
+        ExportImport.import(other, ExportImport.export(db), replace = false)
+        assertEquals(mapOf("Other" to 0L, "Porridge" to used), other.savedMeals().associate { it.name to it.lastUsed })
         assertEquals(listOf("Rolled oats", "Bananas, raw"), db.entries(day.plusDays(1)).map { it.food.name })
         assertEquals("120 g", db.entries(day.plusDays(1))[1].quantityText)
         db.hideFood(id)
         assertEquals(emptyList<Food>(), db.recentFoods("oats"))
         assertEquals(2, db.entries(day).size) // hidden foods stay in the diary
-        db.deleteSavedMeal(meal.id)
+        val undo = db.deleteSavedMeal(meal.id)
         assertEquals(emptyList<UserDb.SavedMeal>(), db.savedMeals())
+        assertNull(db.setting(UserDb.MEAL_USED + meal.id))
+        undo()
+        assertEquals(used, db.savedMeals().single().lastUsed)
     }
 
     /**

@@ -218,8 +218,12 @@ class NomLogUiTest {
         click(By.text("OK"))
         waitFor(By.text(Pattern.compile("Saved meal.*Soup combo.*")))
 
-        // The saved meal is offered in search and logs its foods, in servings of the whole meal.
+        // The saved meal is offered in search and logs its foods, in servings of the whole meal. Never logged yet, it
+        // is not listed before anything is typed.
         addFoodTo("Lunch")
+        waitFor(By.text("Test soup"))
+        assertEquals(0, countAll(By.text("Soup combo")))
+        fill(0, "combo")
         tapTo(By.text("Soup combo"), By.text("Servings"))
         waitFor(By.text("180 kcal"))
         fill(0, "2")
@@ -347,12 +351,13 @@ class NomLogUiTest {
         backFromSearch("Test stew")
         waitFor(By.text("−880"))
 
-        // Logging a recent food leaves the list's order while the search is open; the next search shows it first.
+        // Before anything is typed, saved meals and foods alike are listed most recently logged first (the saved
+        // meal's food was logged with it, just before it).
         addFoodTo("Lunch")
         val before = recentNames()
-        assertEquals(3, before.size)
-        val recent = belowSavedMeal()
-        val name = device.findObjects(By.text(before.last())).first { it.visibleBounds.top > recent }
+        assertEquals(listOf("Test stew", "Test cereal", "Soup combo", "Test soup"), before)
+        // Logging one leaves the list's order while the search is open; the next search shows it first.
+        val name = recentTitles().getValue(before.last())
         device.findObjects(By.desc("Quick add")).minBy { abs(it.visibleCenter.y - name.visibleCenter.y) }.click()
         waitFor(By.text("Added ${before.last()}"))
         assertEquals(before, recentNames())
@@ -370,14 +375,21 @@ class NomLogUiTest {
         scrollTo(By.text(Pattern.compile("2 × .*")))
     }
 
-    /** The test's foods below the saved meal (whose row also names them) in the food search, top to bottom. */
-    private fun recentNames(): List<String> {
-        val recent = belowSavedMeal()
-        return listOf("Test soup", "Test cereal", "Test stew")
-            .mapNotNull { n ->
-                device.findObjects(By.text(n)).map { it.visibleBounds.top }.filter { it > recent }.minOrNull()?.let { n to it }
-            }
-            .sortedBy { it.second }.map { it.first }
+    /** The test's saved meal and foods in the food search, top to bottom. */
+    private fun recentNames(): List<String> = recentTitles().entries.sortedBy { it.value.visibleBounds.top }.map { it.key }
+
+    /**
+     * The rows' titles of the test's saved meal and foods in the food search. The saved meal's row names its food,
+     * Test soup, on the line below its title: that line is not a title.
+     */
+    private fun recentTitles(): Map<String, UiObject2> {
+        waitFor(By.text("Test stew"))
+        val meal = find(By.text("Soup combo"))?.visibleBounds
+        return listOf("Soup combo", "Test soup", "Test cereal", "Test stew").mapNotNull { n ->
+            device.findObjects(By.text(n)).firstOrNull { o ->
+                meal == null || n != "Test soup" || abs(o.visibleBounds.top - meal.bottom) > meal.height()
+            }?.let { n to it }
+        }.toMap()
     }
 
     /**
@@ -1180,15 +1192,6 @@ class NomLogUiTest {
         waitFor(By.text("Added $added"))
         click(By.text("←"))
         waitFor(By.text("Remaining"))
-    }
-
-    /**
-     * Where the food search's rows below its first, the saved meal "Soup combo", begin: below that row's +, which
-     * is below its line naming its foods.
-     */
-    private fun belowSavedMeal(): Int {
-        waitFor(By.text("Soup combo"))
-        return device.findObjects(By.desc("Quick add")).minBy { it.visibleBounds.top }.visibleBounds.bottom
     }
 
     /** Picks an item from a diary section's ⋮ menu. */

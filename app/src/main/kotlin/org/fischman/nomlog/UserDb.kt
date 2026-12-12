@@ -179,18 +179,27 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     }
 
     /** Foods the user has logged or created that match every word of [query], most recently used first. */
-    fun recentFoods(query: String, limit: Int = 50, customOnly: Boolean = false): List<Food> {
+    fun recentFoods(query: String, limit: Int = 50, customOnly: Boolean = false): List<Food> =
+        usedFoods(query, limit, if (customOnly) "f.custom = 1" else "(f.last_used > 0 OR f.custom = 1)").map { it.first }
+
+    /**
+     * The user's foods matching [query] that were logged ([usedOnly]) or are custom foods and recipes, each with
+     * when it was last logged (ms since the epoch; 0 for never), most recent first.
+     */
+    fun searchFoods(query: String, limit: Int, usedOnly: Boolean): List<Pair<Food, Long>> =
+        usedFoods(query, limit, if (usedOnly) "f.last_used > 0" else "(f.last_used > 0 OR f.custom = 1)")
+
+    private fun usedFoods(query: String, limit: Int, which: String): List<Pair<Food, Long>> {
         val words = searchWords(query)
-        val where = StringBuilder("f.hidden = 0")
-        if (customOnly) where.append(" AND f.custom = 1") else where.append(" AND (f.last_used > 0 OR f.custom = 1)")
+        val where = StringBuilder("f.hidden = 0 AND $which")
         for (w in words) where.append(" AND (f.name || ' ' || f.brand || ' ' || CAST(round(f.kcal) AS INTEGER)) LIKE ?")
         return db.rawQuery(
-            "SELECT $FOOD_COLS FROM food f WHERE $where ORDER BY f.last_used DESC, f.name LIMIT $limit",
+            "SELECT $FOOD_COLS, f.last_used FROM food f WHERE $where ORDER BY f.last_used DESC, f.name LIMIT $limit",
             words.map { "%$it%" }.toTypedArray(),
         ).use { c ->
             List(c.count) {
                 c.moveToPosition(it)
-                food(c)
+                food(c) to c.getLong(FOOD_COL_COUNT)
             }
         }
     }
@@ -273,13 +282,17 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
 
     // ---- saved meals
 
-    data class SavedMeal(val id: Long, val name: String, val items: List<Entry>) {
+    /** A saved meal; [lastUsed]: when it was last logged (ms since the epoch; 0 for never). */
+    data class SavedMeal(val id: Long, val name: String, val items: List<Entry>, val lastUsed: Long = 0) {
         val nutrients get() = items.fold(Nutrients()) { a, e -> a + e.nutrients }
     }
 
     fun savedMeals(query: String = ""): List<SavedMeal> {
         val words = searchWords(query)
         val where = if (words.isEmpty()) "1" else words.joinToString(" AND ") { "name LIKE ?" }
+        val used = db.rawQuery("SELECT key, value FROM setting WHERE key LIKE '$MEAL_USED%'", null).use { c ->
+            buildMap { while (c.moveToNext()) c.getString(1).toLongOrNull()?.let { put(c.getString(0), it) } }
+        }
         return db.rawQuery("SELECT id, name FROM saved_meal WHERE $where ORDER BY name", words.map { "%$it%" }.toTypedArray()).use { c ->
             List(c.count) {
                 c.moveToPosition(it)
@@ -299,6 +312,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
                         Entry(c.getLong(0), LocalDate.MIN, 0, food(c, 3), c.getDouble(1), c.getInt(2))
                     }
                 },
+                used["$MEAL_USED$id"] ?: 0,
             )
         }
     }
@@ -324,6 +338,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             "UPDATE food SET last_used = ? WHERE id IN (SELECT food_id FROM saved_meal_item WHERE meal_id = ?)",
             arrayOf<Any>(System.currentTimeMillis(), mealId),
         )
+        setSetting("$MEAL_USED$mealId", System.currentTimeMillis().toString())
     }
 
     fun renameSavedMeal(id: Long, name: String) = db.execSQL("UPDATE saved_meal SET name = ? WHERE id = ?", arrayOf<Any>(name, id))
@@ -331,9 +346,11 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun deleteSavedMeal(id: Long): () -> Unit {
         val items = delete("saved_meal_item", "meal_id = ?", id.toString())
         val meal = delete("saved_meal", "id = ?", id.toString())
+        val used = delete("setting", "key = ?", "$MEAL_USED$id")
         return {
             meal()
             items()
+            used()
         }
     }
 
@@ -538,8 +555,17 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
 
     companion object {
         const val NAME = "nomlog.db"
+
+        /**
+         * The setting that holds when saved meal <id> was last logged: "saved_meal_used:<id>", ms since the epoch.
+         * A setting, not a column, so that the database and the export keep their versions (user, 2026-12-12).
+         */
+        const val MEAL_USED = "saved_meal_used:"
         const val FOOD_COLS = "f.id, f.name, f.brand, f.serving_desc, f.serving_amount, f.serving_unit, f.kcal, f.carb, " +
             "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol, f.more"
+
+        /** The number of columns [FOOD_COLS] has. */
+        const val FOOD_COL_COUNT = 20
         const val EXERCISE_COLS = "id, date, category, name, minutes, kcal, source, type, hc_id, start_ms, end_ms, edited, " +
             "deleted, pending, dup_ok, steps"
 
