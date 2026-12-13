@@ -43,9 +43,10 @@ if [ -z "${UI_SIZE:-}" ]; then
 fi
 [ "$UI_SIZE" != native ] && ARGS+=(-e size "$UI_SIZE")
 [ -n "${UI_DENSITY:-}" ] && ARGS+=(-e density "$UI_DENSITY")
-# The tests may change the display and turn animations off; put them back even if the run is cut short.
+# The tests may change the display, turn animations off and set the clock to noon (with automatic time off); put
+# them back even if the run is cut short.
 restore() {
-  adb shell 'wm size reset; wm density reset; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done' >/dev/null 2>&1
+  adb shell 'wm size reset; wm density reset; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done; settings put global auto_time 1' >/dev/null 2>&1
 }
 trap restore EXIT
 # A camera app left running for hours can stop answering its shutter button (fillsANewFoodFromLabelPhotos): start

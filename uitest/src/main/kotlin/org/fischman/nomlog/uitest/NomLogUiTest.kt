@@ -1834,6 +1834,9 @@ class NomLogUiTest {
         private fun <T : Any> waitUntilNotNull(what: String, f: () -> T?): T =
             poll { f() } ?: throw AssertionError("Timed out waiting for: $what")
 
+        /** The device's automatic-time setting before the suite, to put back after it. */
+        private var autoTime = ""
+
         @BeforeClass
         @JvmStatic
         fun prepareDevice() {
@@ -1850,6 +1853,14 @@ class NomLogUiTest {
             for (i in imes) shell("ime disable $i")
             // No animations: a tap on a dialog or menu that is still animating in can be lost.
             for (k in ANIMATION_SCALES) shell("settings put global $k 0")
+            // The clock at noon today: tests that put records some minutes in the past (SyncedRun) or look at "today"
+            // would otherwise fail near midnight, when those minutes are on another day. The suite takes minutes, not
+            // hours. The date stays today's, as web searches and Health Connect's limits on old data need.
+            autoTime = shell("settings get global auto_time").trim()
+            shell("settings put global auto_time 0")
+            val noon = LocalDate.now().atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            shell("cmd alarm set-time $noon")
+            waitUntil("clock at noon") { System.currentTimeMillis() >= noon }
             // The arguments "size" (WxH) and "density" (dpi) set the display (emulator only); without them the tests
             // use the device's own, and scroll to what is not on screen.
             val args = InstrumentationRegistry.getArguments()
@@ -1867,6 +1878,8 @@ class NomLogUiTest {
         fun restoreDevice() {
             for (i in imes) shell("ime enable $i")
             for (k in ANIMATION_SCALES) shell("settings put global $k 1")
+            // Automatic time back on sets the clock right again.
+            shell("settings put global auto_time ${autoTime.ifEmpty { "1" }}")
             shell("wm size reset")
             shell("wm density reset")
         }
