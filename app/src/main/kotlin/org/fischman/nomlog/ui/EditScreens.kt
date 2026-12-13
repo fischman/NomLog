@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,10 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.fischman.nomlog.Activity
 import org.fischman.nomlog.App
+import org.fischman.nomlog.Compendium
 import org.fischman.nomlog.DECLINED
 import org.fischman.nomlog.Entry
 import org.fischman.nomlog.Exercise
@@ -42,6 +47,7 @@ import org.fischman.nomlog.Nav
 import org.fischman.nomlog.Nutrients
 import org.fischman.nomlog.STEPS_SOURCE
 import org.fischman.nomlog.Screen
+import org.fischman.nomlog.activityKcalPerMinute
 import org.fischman.nomlog.barcodeText
 import org.fischman.nomlog.fmt
 import org.fischman.nomlog.fmt0
@@ -217,6 +223,11 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     val manual = e.hcId == null
     var rate by remember { mutableStateOf(if (manual && e.id != 0L && e.minutes > 0) e.kcal / e.minutes else null) }
     val known = remember { if (e.id == 0L) db.recentActivities(e.category) else emptyList() }
+    val context = LocalContext.current
+    // The Compendium's activities (X22), for a new entry made by hand.
+    val compendium = remember { if (e.id == 0L && manual) Compendium.all(context) else emptyList() }
+    // The activity picked while the user is asked for their weight.
+    var weighing by remember { mutableStateOf<Activity?>(null) }
     // Whether the user typed minutes or calories themselves; values taken from an earlier entry may be replaced.
     var typed by remember { mutableStateOf(false) }
     fun startFrom(a: Exercise) {
@@ -224,6 +235,14 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
         kcal = fmt(a.kcal)
         rate = if (a.minutes > 0) a.kcal / a.minutes else null
         typed = false
+    }
+
+    /** Takes a Compendium activity: its description as the name, and calories per minute for a weight of [kg]. */
+    fun startFrom(a: Activity, kg: Double) {
+        name = a.description
+        val r = activityKcalPerMinute(a.met, kg)
+        rate = r
+        minutes.toNumber()?.takeIf { it > 0 }?.let { kcal = fmt0(it * r) }
     }
     fun onName(v: String) {
         name = v
@@ -327,6 +346,13 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                 val updated = e.copy(name = name.trim(), minutes = minutes.toNumber() ?: 0.0, kcal = k!!)
                 done { db.saveExercise(if (e.hcId != null && updated != e) updated.copy(edited = true) else updated) }
             }) { Text("Save") }
+            weighing?.let { a ->
+                WeightDialog(onDismiss = { weighing = null }) { kg ->
+                    weighing = null
+                    app.weightKg = kg
+                    startFrom(a, kg)
+                }
+            }
             val matches = known.filter { it.name.contains(name.trim(), ignoreCase = true) }
             if (matches.isNotEmpty()) {
                 SectionTitle("Recent", Modifier)
@@ -361,6 +387,62 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                     }
                 }
             }
+            // Activities of the Compendium matching the name, but not those entered before (their rate is the user's
+            // own, X18); none once the name is one of them or of the user's.
+            val typedName = name.trim()
+            val ofCompendium = Compendium.search(compendium, typedName).filter { a ->
+                known.none { it.name.equals(a.description, ignoreCase = true) }
+            }
+                .takeIf { list -> known.none { it.name.equals(typedName, ignoreCase = true) } && list.none { it.description == typedName } }
+                .orEmpty()
+            if (ofCompendium.isNotEmpty()) {
+                SectionTitle("Compendium of Physical Activities", Modifier)
+                for (a in ofCompendium) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            val kg = app.weightKg
+                            if (kg == null) weighing = a else startFrom(a, kg)
+                        }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(a.description, Modifier.weight(1f))
+                        Text("${fmt(a.met)} MET", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
     }
+}
+
+/**
+ * Asks for the user's weight, in kg or lb, for working out a Compendium activity's calories (X22). [onOk] gets kg.
+ * Not stored: the app keeps it until it is closed (App.weightKg).
+ */
+@Composable
+private fun WeightDialog(onDismiss: () -> Unit, onOk: (Double) -> Unit) {
+    var weight by remember { mutableStateOf("") }
+    var pounds by remember { mutableStateOf(false) }
+    val kg = weight.toNumber()?.takeIf { it > 0 }?.let { if (pounds) it * 0.45359237 else it }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Your weight") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "The Compendium gives an activity's energy cost per kg of body weight. Your weight is used for this " +
+                        "and kept until the app is closed, not stored. Entries of the activity later start from its " +
+                        "calories per minute.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField("Weight", weight, { weight = it }, Modifier.weight(1f))
+                    FilterChip(selected = !pounds, onClick = { pounds = false }, label = { Text("kg") })
+                    FilterChip(selected = pounds, onClick = { pounds = true }, label = { Text("lb") })
+                }
+            }
+        },
+        confirmButton = { TextButton(enabled = kg != null, onClick = { onOk(kg!!) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }

@@ -758,6 +758,42 @@ class NomLogUiTest {
     }
 
     /**
+     * Activities of the Compendium are offered when adding an exercise; the first one picked asks for the weight,
+     * which works out its calories per minute, and is not asked again while the app runs (X22).
+     */
+    @Test
+    fun compendiumActivities() {
+        fun addExercise() {
+            tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
+            waitUntil("exercise form") { fields().size == 3 }
+        }
+        start()
+        // The first activity picked asks for the weight: 154 lb is 69.85 kg; 6 METs, 5 above resting, for 60 min.
+        addExercise()
+        fill(0, "volley comp")
+        tapTo(By.text("Volleyball, competitive, in gymnasium"), By.text("Your weight"))
+        fill("Weight", "154")
+        click(By.text("lb"))
+        click(By.text("OK"))
+        waitUntil("the activity named") { field(0).text == "Volleyball, competitive, in gymnasium" }
+        fill(1, "60")
+        waitUntil("349 kcal") { field(2).text == "349" }
+        click(By.text("Save"))
+        scrollToTop()
+        waitFor(By.text("+349"))
+        // The next one does not ask again: fencing, 6 METs, for 30 min.
+        addExercise()
+        fill(1, "30")
+        fill(0, "fencing")
+        click(By.text("Fencing, general"))
+        waitUntil("175 kcal") { field(2).text == "175" }
+        assertEquals(0, countAll(By.text("Your weight")))
+        click(By.text("Save"))
+        scrollToTop()
+        waitFor(By.text("+524"))
+    }
+
+    /**
      * Exercise entered by hand extends the budget. An activity entered by hand is offered for the next entry with its
      * minutes and calories; calories follow minutes at its rate, and typing calories changes the rate, which the entry
      * after that starts from. A goal change shows in the diary; the weekly view totals the week.

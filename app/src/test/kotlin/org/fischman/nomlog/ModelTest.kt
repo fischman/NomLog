@@ -359,4 +359,29 @@ class ModelTest {
         assertFalse(rankedPer100(f.copy(servingDesc = "1 bar (100 g)", servingAmount = 100.0)))
         assertTrue(rankedPer100(f.copy(per100 = true)))
     }
+
+    /** The app's Compendium table (exercisedb/build.py), its search, and calories from a MET value (X22). */
+    @Test
+    fun compendium() {
+        val all = Compendium.parse(java.io.File("src/main/assets/${Compendium.FILE}").readText())
+        assertEquals(1111, all.size)
+        assertEquals(all.size, all.map { it.code }.toSet().size)
+        fun top(q: String, n: Int = 1) = Compendium.search(all, q).take(n).map { it.code }
+        // The user's examples (2026-12-13), as typed.
+        assertEquals(listOf("15720"), top("indoor 6s volleyball")) // "6 – 9 member team"
+        assertEquals(listOf("11793", "11810", "17200"), top("3.5mph walk", 3))
+        assertEquals(listOf("01030", "01065", "01066"), top("cycling 12mph", 3))
+        assertEquals(listOf("12050", "12060"), top("running 6mph", 2))
+        assertEquals(listOf("15200", "15203"), top("fencing practice", 2))
+        assertEquals(
+            Activity("15711", 6.0, "Sports", "Volleyball, competitive, in gymnasium"),
+            Compendium.search(all, "volley comp").first(),
+        )
+        // A one-word search puts the activities named by it first.
+        assertTrue(Compendium.search(all, "walk").take(10).all { it.description.startsWith("Walk") })
+        assertEquals(emptyList<Activity>(), Compendium.search(all, " "))
+        // 6 METs for 70 kg: 5 above resting, 350 kcal an hour.
+        assertEquals(350.0 / 60, activityKcalPerMinute(6.0, 70.0), 1e-9)
+        assertEquals(0.0, activityKcalPerMinute(0.9, 70.0), 0.0)
+    }
 }

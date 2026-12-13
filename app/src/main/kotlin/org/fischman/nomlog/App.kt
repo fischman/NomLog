@@ -29,6 +29,12 @@ class App : Application() {
     /** Health Connect sync status line. */
     var syncState: String by mutableStateOf("")
 
+    /**
+     * The weight the user gave for working out a Compendium activity's calories (X22), in kg, for this run of the
+     * app only: never stored, as the weight for steps (X21).
+     */
+    var weightKg: Double? = null
+
     /** What a screen opened from a meal's search just logged, for the search to say when it is back. */
     var logged: String? by mutableStateOf(null)
 

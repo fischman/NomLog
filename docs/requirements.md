@@ -79,6 +79,13 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - X21. The rate can be worked out in Settings from weight and step length at 0.5 kcal per kg per km (the ACSM
   walking equation's level-ground cost above resting). Only the rate is stored, not the weight or step length.
   Changing the rate or the steps not counted recalculates every steps entry the user has not edited.
+- X22. Adding an exercise by hand also offers the activities of the 2024 Adult Compendium of Physical Activities
+  (user, 2026-12-13; pacompendium.com, free for commercial use, MET values unchanged, cited on the About screen;
+  exercisedb/build.py makes the app's table from the site's pages) whose words start with the typed words, below
+  the user's own (X18), which win for a name both have. Picking one names the entry by its description and sets its
+  calories per minute to (MET − 1) × weight in kg / 60, the calories above resting, as for steps (X21). The weight is
+  asked for the first time an activity is picked, in kg or lb, and kept until the app is closed, never stored;
+  later entries of the activity start from its calories per minute (X18).
 - X8. Each exercise category offers "copy from yesterday" and "copy to", as D5 and D6.
 
 ### Goals (G)

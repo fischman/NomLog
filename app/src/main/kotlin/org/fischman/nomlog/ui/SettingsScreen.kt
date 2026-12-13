@@ -456,6 +456,13 @@ fun AboutScreen(nav: Nav) {
                     "collapses duplicates (fooddb in the source). As a database derived from Open Food Facts it is " +
                     "under the ODbL too. Values can be wrong; check the label.",
             )
+            Text("Exercise data", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Activities and their MET values: Herrmann SD, Willis EA, Ainsworth BE, et al. 2024 Adult Compendium of " +
+                    "Physical Activities: A third update of the energy costs of human activities. Journal of Sport and " +
+                    "Health Science, 2024;13(1):6–12. pacompendium.com. Calories are worked out from them as (MET − 1) × " +
+                    "weight in kg × hours: the calories above resting.",
+            )
             Text("Guidelines", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Default sodium and saturated fat limits: Dietary Guidelines for Americans, 2020–2025 (sodium less than " +
