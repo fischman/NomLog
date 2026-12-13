@@ -60,9 +60,11 @@ def main():
     for slug, heading in HEADINGS.items():
         for code, met, desc in rows(slug):
             assert code not in seen, code
-            assert '\t' not in desc and '\n' not in desc
             seen.add(code)
-            lines.append(f'{code}\t{met}\t{heading}\t{desc}')
+            line = f'{code}\t{met}\t{heading}\t{desc}'
+            # Exactly the 4 fields: no field holds a tab or a line break.
+            assert line.count('\t') == 3 and '\n' not in line and '\r' not in line, line
+            lines.append(line)
     lines.sort()
     with open(path, 'w', encoding='utf-8') as f:
         f.write('code\tmet\theading\tdescription\n' + '\n'.join(lines) + '\n')
