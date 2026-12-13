@@ -228,12 +228,30 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     val compendium = remember { if (e.id == 0L && manual) Compendium.all(context) else emptyList() }
     // The activity picked while the user is asked for their weight.
     var weighing by remember { mutableStateOf<Activity?>(null) }
+    // The latest weight in Health Connect (X22), read each time the screen opens; null until read, or if there is none.
+    val healthKg by produceState<Double?>(null) { if (compendium.isNotEmpty()) value = app.health.latestWeightKg() }
+    val byDescription = remember(compendium) { compendium.associateBy { it.description.lowercase() } }
+
+    /**
+     * Calories per minute for an activity named as one of the Compendium's, at the weight known now: from Health
+     * Connect, else as given this run of the app. So an activity entered before follows the user's weight (X22).
+     */
+    fun compendiumRate(activity: String): Double? {
+        val a = byDescription[activity.trim().lowercase()] ?: return null
+        val kg = healthKg ?: app.weightKg ?: return null
+        return activityKcalPerMinute(a.met, kg)
+    }
+
+    /** [a] as a new entry would have it: a Compendium activity's calories at [compendiumRate]. */
+    fun current(a: Exercise): Exercise =
+        compendiumRate(a.name)?.takeIf { a.minutes > 0 }?.let { a.copy(kcal = Math.round(a.minutes * it).toDouble()) } ?: a
     // Whether the user typed minutes or calories themselves; values taken from an earlier entry may be replaced.
     var typed by remember { mutableStateOf(false) }
     fun startFrom(a: Exercise) {
-        minutes = if (a.minutes > 0) fmt(a.minutes) else ""
-        kcal = fmt(a.kcal)
-        rate = if (a.minutes > 0) a.kcal / a.minutes else null
+        val c = current(a)
+        minutes = if (c.minutes > 0) fmt(c.minutes) else ""
+        kcal = fmt(c.kcal)
+        rate = compendiumRate(c.name) ?: if (c.minutes > 0) c.kcal / c.minutes else null
         typed = false
     }
 
@@ -356,7 +374,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
             val matches = known.filter { it.name.contains(name.trim(), ignoreCase = true) }
             if (matches.isNotEmpty()) {
                 SectionTitle("Recent", Modifier)
-                for (a in matches) {
+                for (a in matches.map { current(it) }) {
                     Row(
                         Modifier.fillMaxWidth().clickable {
                             name = a.name
@@ -400,7 +418,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                 for (a in ofCompendium) {
                     Row(
                         Modifier.fillMaxWidth().clickable {
-                            val kg = app.weightKg
+                            val kg = healthKg ?: app.weightKg
                             if (kg == null) weighing = a else startFrom(a, kg)
                         }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -431,8 +449,8 @@ private fun WeightDialog(onDismiss: () -> Unit, onOk: (Double) -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "The Compendium gives an activity's energy cost per kg of body weight. Your weight is used for this " +
-                        "and kept until the app is closed, not stored. Entries of the activity later start from its " +
-                        "calories per minute.",
+                        "and kept until the app is closed, not stored. With access to weight in Health Connect (Settings), " +
+                        "NomLog uses the latest weight there instead.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -84,9 +84,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   exercisedb/build.py makes the app's table from the site's pages) whose description or heading holds every typed
   word anywhere, as saved meals, recipes and the user's own foods are matched (user, 2026-12-13), below the user's
   own (X18), which win for a name both have. Picking one names the entry by its description and sets its
-  calories per minute to (MET − 1) × weight in kg / 60, the calories above resting, as for steps (X21). The weight is
-  asked for the first time an activity is picked, in kg or lb, and kept until the app is closed, never stored;
-  later entries of the activity start from its calories per minute (X18).
+  calories per minute to (MET − 1) × weight in kg / 60, the calories above resting, as for steps (X21). The weight
+  is the latest in Health Connect, read each time the screen opens (user, 2026-12-13: it follows weight changes);
+  without one, it is asked for the first time an activity is picked, in kg or lb, and kept until the app is closed.
+  NomLog never stores it. An activity entered before under a Compendium description (X18) gets its calories per
+  minute from the weight known then, not from its latest entry; without a weight, from its latest entry.
 - X8. Each exercise category offers "copy from yesterday" and "copy to", as D5 and D6.
 
 ### Goals (G)

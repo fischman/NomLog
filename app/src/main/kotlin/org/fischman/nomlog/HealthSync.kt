@@ -8,6 +8,7 @@ import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
@@ -37,15 +38,38 @@ import kotlin.math.roundToLong
 class HealthSync(private val app: App) {
     val exercisePermission = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     val stepsPermission = HealthPermission.getReadPermission(StepsRecord::class)
+    val weightPermission = HealthPermission.getReadPermission(WeightRecord::class)
     val permissions = setOf(
         exercisePermission,
         HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class),
         HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class),
         stepsPermission,
+        weightPermission,
     )
     private val mutex = Mutex()
 
     fun available() = HealthConnectClient.getSdkStatus(app) == HealthConnectClient.SDK_AVAILABLE
+
+    /**
+     * The latest weight in Health Connect, in kg, for a Compendium activity's calories (X22); null without Health
+     * Connect, without access to weight, or with no weight there. Read when needed, never stored.
+     */
+    suspend fun latestWeightKg(): Double? = try {
+        if (!available()) {
+            null
+        } else {
+            val client = HealthConnectClient.getOrCreate(app)
+            if (weightPermission !in client.permissionController.getGrantedPermissions()) {
+                null
+            } else {
+                client.readRecords(
+                    ReadRecordsRequest(WeightRecord::class, TimeRangeFilter.before(Instant.now()), ascendingOrder = false, pageSize = 1),
+                ).records.firstOrNull()?.weight?.inKilograms
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
 
     /** Syncs. With [hours], reads every session of the last so many hours again instead of only what changed. */
     suspend fun sync(hours: Int? = null) = mutex.withLock {

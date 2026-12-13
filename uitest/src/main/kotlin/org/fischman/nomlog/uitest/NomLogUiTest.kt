@@ -6,9 +6,11 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.health.connect.client.units.Energy
+import androidx.health.connect.client.units.Mass
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -767,6 +769,7 @@ class NomLogUiTest {
             tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
             waitUntil("exercise form") { fields().size == 3 }
         }
+        deleteOwnHealthRecords() // no weight in Health Connect
         start()
         // The first activity picked asks for the weight: 154 lb is 69.85 kg; 6 METs, 5 above resting, for 60 min.
         addExercise()
@@ -791,6 +794,44 @@ class NomLogUiTest {
         click(By.text("Save"))
         scrollToTop()
         waitFor(By.text("+524"))
+    }
+
+    /**
+     * With access to weight in Health Connect, a Compendium activity's calories come from the latest weight there,
+     * without asking; an activity entered before follows a later weight (X22).
+     */
+    @Test
+    fun compendiumWeightFromHealthConnect() {
+        fun addExercise() {
+            tapTo(By.text("Add exercise"), By.clazz("android.widget.EditText"), scroll = true)
+            waitUntil("exercise form") { fields().size == 3 }
+        }
+        deleteOwnHealthRecords()
+        val now = Instant.now()
+        writeWeight(now.minus(Duration.ofDays(2)), 90.0)
+        writeWeight(now.minus(Duration.ofHours(1)), 80.0)
+        start()
+        shell("pm grant $APP android.permission.health.READ_WEIGHT")
+        // Fencing, 6 METs, 5 above resting, at 80 kg for 60 min: 400 kcal.
+        addExercise()
+        fill(1, "60")
+        fill(0, "fencing")
+        click(By.text("Fencing, general"))
+        waitUntil("400 kcal") { field(2).text == "400" }
+        assertEquals(0, countAll(By.text("Your weight")))
+        click(By.text("Save"))
+        scrollToTop()
+        waitFor(By.text("+400"))
+        // A later weight, 70 kg: the activity entered before is offered at it, 350 kcal for its 60 min.
+        writeWeight(now.minus(Duration.ofMinutes(1)), 70.0)
+        addExercise()
+        waitFor(By.text("60 min · 350 kcal"))
+        click(By.text("Fencing, general"))
+        waitUntil("350 kcal") { field(2).text == "350" }
+        click(By.text("Save"))
+        scrollToTop()
+        waitFor(By.text("+750"))
+        deleteOwnHealthRecords()
     }
 
     /**
@@ -1766,6 +1807,13 @@ class NomLogUiTest {
         health.deleteRecords(ExerciseSessionRecord::class, recent)
         health.deleteRecords(TotalCaloriesBurnedRecord::class, recent)
         health.deleteRecords(StepsRecord::class, recent)
+        health.deleteRecords(WeightRecord::class, recent)
+    }
+
+    private fun writeWeight(at: Instant, kg: Double) = runBlocking {
+        health.insertRecords(
+            listOf(WeightRecord(at, ZoneId.systemDefault().rules.getOffset(at), Mass.kilograms(kg), Metadata.manualEntry())),
+        )
     }
 
     companion object {
@@ -1845,6 +1893,7 @@ class NomLogUiTest {
                 "WRITE_EXERCISE",
                 "WRITE_TOTAL_CALORIES_BURNED",
                 "WRITE_STEPS",
+                "WRITE_WEIGHT",
             )) {
                 shell("pm grant $pkg android.permission.health.$p")
             }
