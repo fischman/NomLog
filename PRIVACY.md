@@ -42,8 +42,9 @@ search foods by name instead.
 ## Photos of Food Labels
 
 To add a food from its package, you can photograph the package with your camera app. When you tap send, NomLog
-shares the photos and a text prompt with the Claude app if it is installed. If it is not, NomLog uses Android's share
-sheet, and you choose which app receives them. The receiving app's own privacy policy then applies to the photos.
+combines the photos into one image and shares it with Google Lens in the Google app if it is installed, and copies a
+text prompt to the clipboard for you to paste there. If the Google app is not installed, NomLog uses Android's share
+sheet, and you choose which app receives the image. The receiving app's own privacy policy then applies to it.
 Nothing is sent unless you tap send.
 
 NomLog keeps the photos in its private storage. They are deleted when you finish or discard the set. If the app is
