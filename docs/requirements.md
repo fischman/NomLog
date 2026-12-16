@@ -86,7 +86,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   own (X18), which win for a name both have. Picking one names the entry by its description and sets its
   calories per minute to (MET − 1) × weight in kg / 60, the calories above resting, as for steps (X21). The weight
   is the latest in Health Connect, read each time the screen opens (user, 2026-12-13: it follows weight changes);
-  without one, it is asked for the first time an activity is picked, in kg or lb, and kept until the app is closed.
+  without one, it is asked for the first time an activity is picked, in lb or kg from a drop-down (lb first, user,
+  2026-12-16), and kept until the app is closed. With the weight known, the list shows each activity's calories for
+  the minutes entered, or per hour without minutes (user, 2026-12-16); without it, its METs.
   NomLog never stores it. An activity entered before under a Compendium description (X18) gets its calories per
   minute from the weight known then, not from its latest entry; without a weight, from its latest entry.
 - X8. Each exercise category offers "copy from yesterday" and "copy to", as D5 and D6.

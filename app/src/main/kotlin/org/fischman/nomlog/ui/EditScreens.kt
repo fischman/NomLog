@@ -15,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -415,6 +414,9 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                 .orEmpty()
             if (ofCompendium.isNotEmpty()) {
                 SectionTitle("Compendium of Physical Activities", Modifier)
+                // With the weight known, each activity's calories: for the minutes entered, else per hour; else its METs.
+                val kg = healthKg ?: app.weightKg
+                val mins = minutes.toNumber()?.takeIf { it > 0 }
                 for (a in ofCompendium) {
                     Row(
                         Modifier.fillMaxWidth().clickable {
@@ -425,7 +427,14 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(a.description, Modifier.weight(1f))
-                        Text("${fmt(a.met)} MET", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            when {
+                                kg == null -> "${fmt(a.met)} MET"
+                                mins == null -> "${fmt0(60 * activityKcalPerMinute(a.met, kg))} kcal/h"
+                                else -> "${fmt0(mins * activityKcalPerMinute(a.met, kg))} kcal"
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -434,13 +443,14 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
 }
 
 /**
- * Asks for the user's weight, in kg or lb, for working out a Compendium activity's calories (X22). [onOk] gets kg.
+ * Asks for the user's weight, in lb (first) or kg, for working out a Compendium activity's calories (X22). [onOk] gets kg.
  * Not stored: the app keeps it until it is closed (App.weightKg).
  */
 @Composable
 private fun WeightDialog(onDismiss: () -> Unit, onOk: (Double) -> Unit) {
     var weight by remember { mutableStateOf("") }
-    var pounds by remember { mutableStateOf(false) }
+    var pounds by remember { mutableStateOf(true) }
+    var choosing by remember { mutableStateOf(false) }
     val kg = weight.toNumber()?.takeIf { it > 0 }?.let { if (pounds) it * 0.45359237 else it }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -455,8 +465,20 @@ private fun WeightDialog(onDismiss: () -> Unit, onOk: (Double) -> Unit) {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField("Weight", weight, { weight = it }, Modifier.weight(1f))
-                    FilterChip(selected = !pounds, onClick = { pounds = false }, label = { Text("kg") })
-                    FilterChip(selected = pounds, onClick = { pounds = true }, label = { Text("lb") })
+                    Box {
+                        OutlinedButton(onClick = { choosing = true }) {
+                            Text(if (pounds) "lb" else "kg")
+                            Icon(AppIcons.ArrowDropDown, contentDescription = "Change unit")
+                        }
+                        DropdownMenu(choosing, { choosing = false }) {
+                            for ((label, lb) in listOf("lb" to true, "kg" to false)) {
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    choosing = false
+                                    pounds = lb
+                                })
+                            }
+                        }
+                    }
                 }
             }
         },

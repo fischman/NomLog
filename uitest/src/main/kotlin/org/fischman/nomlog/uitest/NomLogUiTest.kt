@@ -774,9 +774,9 @@ class NomLogUiTest {
         // The first activity picked asks for the weight: 154 lb is 69.85 kg; 6 METs, 5 above resting, for 60 min.
         addExercise()
         fill(0, "volley comp")
+        waitFor(By.text("6 MET")) // no weight yet
         tapTo(By.text("Volleyball, competitive, in gymnasium"), By.text("Your weight"))
-        fill("Weight", "154")
-        click(By.text("lb"))
+        fill("Weight", "154") // in lb, the first unit
         click(By.text("OK"))
         waitUntil("the activity named") { field(0).text == "Volleyball, competitive, in gymnasium" }
         fill(1, "60")
@@ -784,10 +784,13 @@ class NomLogUiTest {
         click(By.text("Save"))
         scrollToTop()
         waitFor(By.text("+349"))
-        // The next one does not ask again: fencing, 6 METs, for 30 min.
+        // The next one does not ask again: fencing, 6 METs, for 30 min. The list shows calories per hour, then for
+        // the minutes.
         addExercise()
-        fill(1, "30")
         fill(0, "fencing")
+        waitFor(By.text("349 kcal/h"))
+        fill(1, "30")
+        waitFor(By.text("175 kcal"))
         click(By.text("Fencing, general"))
         waitUntil("175 kcal") { field(2).text == "175" }
         assertEquals(0, countAll(By.text("Your weight")))
@@ -816,6 +819,7 @@ class NomLogUiTest {
         addExercise()
         fill(1, "60")
         fill(0, "fencing")
+        waitFor(By.text("400 kcal"))
         click(By.text("Fencing, general"))
         waitUntil("400 kcal") { field(2).text == "400" }
         assertEquals(0, countAll(By.text("Your weight")))
