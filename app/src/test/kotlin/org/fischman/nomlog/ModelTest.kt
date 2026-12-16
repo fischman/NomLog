@@ -355,9 +355,10 @@ class ModelTest {
         )
         // Nothing typed: what was logged, most recent first.
         assertEquals(listOf("meal", "stew", "old"), searchOrder(items, typed = false).map { it.value })
-        // Typed: a serving first, then shorter name plus brand, then name; then most recent; then the database's order.
+        // Typed: what was logged, most recent first; then a serving first, then shorter name plus brand, then name,
+        // then the database's order.
         assertEquals(
-            listOf("old", "custom", "db2", "stew", "meal", "db1", "db100"),
+            listOf("meal", "stew", "old", "custom", "db2", "db1", "db100"),
             searchOrder(items, typed = true).map { it.value },
         )
     }

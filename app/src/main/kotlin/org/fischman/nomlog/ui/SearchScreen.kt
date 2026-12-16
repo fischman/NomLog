@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
@@ -141,6 +142,8 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
         meals.map { SearchItem<Pick>(Pick.Meal(it), "m${it.id}", it.name, lastUsed = it.lastUsed) } +
             foods.map { (f, used) -> SearchItem<Pick>(Pick.Mine(f), "f${f.id}", f.name, f.brand, rankedPer100(f), used) }
     }
+    // When each row was last logged as of this search, so that logging one (a row's +) does not move it (F17).
+    val usedAtQuery = remember(query) { mine.associate { it.id to it.lastUsed } }
     val focus = remember { FocusRequester() }
     // A food logged before starts from the amount, and the unit, of its latest entry; any other from one serving.
     val last = remember(version) { db.lastAmounts() }
@@ -369,10 +372,14 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
                     val fromDb = dbFoods.filter { it.key !in known }.mapIndexed { i, f ->
                         SearchItem<Pick>(Pick.Db(f), "d$i", f.name, f.brand, rankedPer100(f), dbOrder = i)
                     }
-                    searchOrder(mine + fromDb, typed = true)
+                    searchOrder(mine.map { it.copy(lastUsed = usedAtQuery[it.id] ?: 0) } + fromDb, typed = true)
                 }
             }
-            LazyColumn(Modifier.fillMaxSize()) {
+            // A new search, or its database matches arriving, shows the top of the list, instead of following the row
+            // that was on top to wherever it now ranks.
+            val listState = rememberLazyListState()
+            remember(query, dbFoods) { listState.requestScrollToItem(0) }
+            LazyColumn(Modifier.fillMaxSize(), state = listState) {
                 // One list without headings, saved meals and foods of every kind together (see searchOrder).
                 items(rows, key = { it.id }) { row ->
                     when (val p = row.value) {

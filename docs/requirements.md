@@ -178,10 +178,12 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   FTS5 word/prefix matching: each typed word is a prefix that must match a word in the name or brand.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
-- F10. With text typed, match quality orders the results, recency only breaking ties (user, 2026-12-12): a serving
-  other than 100 g/ml first (F14), then shorter name plus brand, then name; then the most recently logged; then the
-  food database's order, fixed when it is built (its food ids). A saved meal counts as having a serving. When a
-  saved meal was last logged is kept in the setting table, so that the database and the export keep their versions.
+- F10. With text typed, the matches logged before come first, most recently logged first (user, 2026-12-16; as
+  before 2026-12-12). The rest follow by match quality: a serving other than 100 g/ml first (F14), then shorter
+  name plus brand, then name; then the food database's order, fixed when it is built (its food ids). A saved meal
+  counts as having a serving. When a saved meal was last logged is kept in the setting table, so that the database
+  and the export keep their versions. Logging a row while the search shows does not move it (F17).
+  A new search text shows the top of the list (user, 2026-12-16).
 - F14. Among database matches, foods with a serving size other than 100 g/ml rank above foods with a 100 g/ml
   serving or only per-100 g/ml values (user, 2026-12-11). A "serving" of exactly 100 g/ml with no household
   description counts as per-100, not as a serving.

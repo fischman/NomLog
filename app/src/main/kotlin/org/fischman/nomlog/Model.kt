@@ -607,17 +607,21 @@ fun rankedPer100(f: Food) = f.per100 || Regex("100 ?(g|ml)", RegexOption.IGNORE_
 
 /**
  * The order of the food search's rows (F10, F11). Before anything is typed: what was logged, most recently first,
- * and nothing else. With a search, every type of row alike, as the food database ranks its own: a serving size
- * first (F14), then shorter name plus brand, then name; then most recently logged; then the database's order.
+ * and nothing else. With a search: what was logged, most recently first; then the rest, every type of row alike, as
+ * the food database ranks its own: a serving size first (F14), then shorter name plus brand, then name; then the
+ * database's order.
  */
-fun <T> searchOrder(items: List<SearchItem<T>>, typed: Boolean): List<SearchItem<T>> = if (typed) {
-    items.sortedWith(
-        compareBy<SearchItem<T>>({ it.per100 }, { it.name.length + it.brand.length }, { it.name.lowercase() })
-            .thenByDescending { it.lastUsed }
-            .thenBy { it.dbOrder },
-    )
-} else {
-    items.filter { it.lastUsed > 0 }.sortedByDescending { it.lastUsed }
+fun <T> searchOrder(items: List<SearchItem<T>>, typed: Boolean): List<SearchItem<T>> {
+    val (used, unused) = items.partition { it.lastUsed > 0 }
+    val recent = used.sortedByDescending { it.lastUsed }
+    return if (!typed) {
+        recent
+    } else {
+        recent + unused.sortedWith(
+            compareBy<SearchItem<T>>({ it.per100 }, { it.name.length + it.brand.length }, { it.name.lowercase() })
+                .thenBy { it.dbOrder },
+        )
+    }
 }
 
 /** FTS5 query: every word must match; numbers match exactly, other words as prefixes. */

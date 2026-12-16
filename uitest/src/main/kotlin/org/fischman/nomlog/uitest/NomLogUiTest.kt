@@ -21,6 +21,7 @@ import androidx.test.uiautomator.UiObject2
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -363,6 +364,16 @@ class NomLogUiTest {
         device.findObjects(By.desc("Quick add")).minBy { abs(it.visibleCenter.y - name.visibleCenter.y) }.click()
         waitFor(By.text("Added ${before.last()}"))
         assertEquals(before, recentNames())
+        // With text typed, what was logged comes first, most recently logged first, above database foods with shorter
+        // names ("Soupe"). Typed a letter at a time, the list stays at its top.
+        for (n in 1.."soup".length) {
+            fill(0, "soup".take(n))
+            quiet()
+        }
+        waitFor(By.text("Soupe"))
+        assertFalse("the list is at its top", scrollPage(false))
+        assertEquals(listOf("Test soup", "Soup combo"), recentNames("Test soup").take(2))
+        assertTopRow("Test soup")
         click(By.text("←"))
         waitFor(By.text("Remaining"))
         addFoodTo("Lunch")
@@ -377,15 +388,23 @@ class NomLogUiTest {
         scrollTo(By.text(Pattern.compile("2 × .*")))
     }
 
+    /** The food search's first row is [name]'s: its title is level with the topmost row's +. */
+    private fun assertTopRow(name: String) {
+        val plus = device.findObjects(By.desc("Quick add")).minBy { it.visibleBounds.top }.visibleBounds
+        val title = recentTitles(name).getValue(name).visibleBounds
+        assertTrue("$name $title beside the top + $plus", title.top < plus.bottom && title.bottom > plus.top)
+    }
+
     /** The test's saved meal and foods in the food search, top to bottom. */
-    private fun recentNames(): List<String> = recentTitles().entries.sortedBy { it.value.visibleBounds.top }.map { it.key }
+    private fun recentNames(shown: String = "Test stew"): List<String> =
+        recentTitles(shown).entries.sortedBy { it.value.visibleBounds.top }.map { it.key }
 
     /**
      * The rows' titles of the test's saved meal and foods in the food search. The saved meal's row names its food,
-     * Test soup, on the line below its title: that line is not a title.
+     * Test soup, on the line below its title: that line is not a title. Waits for [shown] first.
      */
-    private fun recentTitles(): Map<String, UiObject2> {
-        waitFor(By.text("Test stew"))
+    private fun recentTitles(shown: String = "Test stew"): Map<String, UiObject2> {
+        waitFor(By.text(shown))
         val meal = find(By.text("Soup combo"))?.visibleBounds
         return listOf("Soup combo", "Test soup", "Test cereal", "Test stew").mapNotNull { n ->
             device.findObjects(By.text(n)).firstOrNull { o ->
@@ -1648,6 +1667,21 @@ class NomLogUiTest {
             val now = shown()
             if (now == last) return now
             last = now
+        }
+    }
+
+    /** Waits until the screen has not changed for 300 ms (a search's database matches have shown), for up to 5 s. */
+    private fun quiet() {
+        val deadline = System.nanoTime() + 5_000_000_000
+        var last = shown()
+        var since = System.nanoTime()
+        while (System.nanoTime() < deadline && System.nanoTime() - since < 300_000_000) {
+            Thread.sleep(15)
+            val now = shown()
+            if (now != last) {
+                last = now
+                since = System.nanoTime()
+            }
         }
     }
 
