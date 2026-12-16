@@ -417,8 +417,11 @@ class NomLogUiTest {
         }
         click(By.text("Send"))
         waitUntil("Lens opens") { device.currentPackageName == GOOGLE_APP }
-        // The two photos, put together into one.
-        assertTrue(shell("run-as $APP ls cache/photos").contains("label-all.jpg"))
+        // The two photos, put together into one. run-as needs a debuggable app, which debugRelease is not.
+        val appInfo = instrumentation.context.packageManager.getApplicationInfo(APP, 0)
+        if (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            assertTrue(shell("run-as $APP ls cache/photos").contains("label-all.jpg"))
+        }
         var pressed = 0L
         waitUntil("back in NomLog", 20_000) {
             if (device.currentPackageName != APP && System.nanoTime() - pressed > 1_000_000_000L) {
