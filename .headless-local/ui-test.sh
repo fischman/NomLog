@@ -31,7 +31,7 @@ install() {  # install APK PACKAGE [flag]
 }
 
 ARGS=()
-./gradlew -q --console=plain ":app:assemble${TYPE^}" ":uitest:assemble${TYPE^}" || exit 1
+./gradlew --no-scan -q --console=plain ":app:assemble${TYPE^}" ":uitest:assemble${TYPE^}" || exit 1
 install "app/build/outputs/apk/$TYPE/app-$TYPE.apk" org.fischman.nomlog.local || exit 1
 install "uitest/build/outputs/apk/$TYPE/uitest-$TYPE.apk" org.fischman.nomlog.uitest -g || exit 1
 

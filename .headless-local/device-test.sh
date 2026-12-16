@@ -19,7 +19,7 @@ install() {  # install APK PACKAGE [flag]
   adb install -r -t ${3:-} "$1" >/dev/null
 }
 
-./gradlew -q --console=plain :app:assembleDebug :app:assembleDebugAndroidTest || exit 1
+./gradlew --no-scan -q --console=plain :app:assembleDebug :app:assembleDebugAndroidTest || exit 1
 install app/build/outputs/apk/debug/app-debug.apk org.fischman.nomlog.local || exit 1
 install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk org.fischman.nomlog.local.test || exit 1
 ARGS=()
