@@ -776,7 +776,10 @@ class NomLogUiTest {
         fill(0, "volley comp")
         waitFor(By.text("6 MET")) // no weight yet
         tapTo(By.text("Volleyball, competitive, in gymnasium"), By.text("Your weight"))
-        fill("Weight", "154") // in lb, the first unit
+        // In lb, the first unit: kg and back to lb.
+        click(By.text("kg"))
+        click(By.text("lb"))
+        fill("Weight", "154")
         click(By.text("OK"))
         waitUntil("the activity named") { field(0).text == "Volleyball, competitive, in gymnasium" }
         fill(1, "60")

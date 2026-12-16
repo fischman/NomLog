@@ -20,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -450,7 +453,6 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
 private fun WeightDialog(onDismiss: () -> Unit, onOk: (Double) -> Unit) {
     var weight by remember { mutableStateOf("") }
     var pounds by remember { mutableStateOf(true) }
-    var choosing by remember { mutableStateOf(false) }
     val kg = weight.toNumber()?.takeIf { it > 0 }?.let { if (pounds) it * 0.45359237 else it }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -465,18 +467,13 @@ private fun WeightDialog(onDismiss: () -> Unit, onOk: (Double) -> Unit) {
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NumberField("Weight", weight, { weight = it }, Modifier.weight(1f))
-                    Box {
-                        OutlinedButton(onClick = { choosing = true }) {
-                            Text(if (pounds) "lb" else "kg")
-                            Icon(AppIcons.ArrowDropDown, contentDescription = "Change unit")
-                        }
-                        DropdownMenu(choosing, { choosing = false }) {
-                            for ((label, lb) in listOf("lb" to true, "kg" to false)) {
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
-                                    choosing = false
-                                    pounds = lb
-                                })
-                            }
+                    SingleChoiceSegmentedButtonRow {
+                        listOf("lb" to true, "kg" to false).forEachIndexed { i, (label, lb) ->
+                            SegmentedButton(
+                                selected = pounds == lb,
+                                onClick = { pounds = lb },
+                                shape = SegmentedButtonDefaults.itemShape(i, 2),
+                            ) { Text(label) }
                         }
                     }
                 }
