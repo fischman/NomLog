@@ -658,6 +658,57 @@ class NomLogUiTest {
         assertEquals(1, countAll(By.text("Test soup")))
     }
 
+    /**
+     * Tapping a nutrient bar, a fat kind under the bars, or a row of "All nutrients" lists the foods that gave that
+     * nutrient, most first, with their shares.
+     */
+    @Test
+    fun nutrientBreakdown() {
+        start()
+        logTestSoup()
+        addFoodTo("Lunch")
+        click(By.text("New Food"))
+        waitFor(By.text("Per serving:"))
+        fill("Name", "Test chips")
+        fill("Calories", "150")
+        fill("Sodium", "900")
+        fill("Trans fat", "1.5")
+        click(By.text("Save"))
+        backFromSearch("Test chips")
+        waitFor(By.text("Test chips"))
+
+        click(By.text("Sodium"))
+        waitFor(By.text("Sodium: 1500 mg"))
+        val chips = waitFor(By.text("900 mg"))
+        val soup = waitFor(By.text("600 mg"))
+        assertTrue("most first", chips.visibleBounds.top < soup.visibleBounds.top)
+        waitFor(By.text("60%"))
+        waitFor(By.text("40%"))
+        waitFor(By.text(Pattern.compile("Lunch · .*")))
+        click(By.text("Close"))
+        waitGone(By.text("Sodium: 1500 mg"))
+
+        click(By.text("Protein"))
+        waitFor(By.text("Protein: 0 g"))
+        waitFor(By.text("No food logged today has any."))
+        click(By.text("Close"))
+        waitGone(By.text("Protein: 0 g"))
+
+        // Each fat kind under the bars is its own target.
+        click(By.text("Trans 1.5g"))
+        waitFor(By.text("Trans fat: 1.5 g"))
+        waitFor(By.text("100%"))
+        click(By.text("Close"))
+        waitGone(By.text("Trans fat: 1.5 g"))
+
+        // The rows of the day's "All nutrients" screen.
+        click(By.text("All nutrients"))
+        click(By.text("Sodium"))
+        waitFor(By.text("Sodium: 1500 mg"))
+        waitFor(By.text("60%"))
+        click(By.text("Close"))
+    }
+
     /** Creates the custom food "Test soup" (180 kcal) and logs one serving for today's breakfast. */
     private fun logTestSoup() {
         addFoodTo("Breakfast")

@@ -96,6 +96,10 @@ data class Nutrients(
     val hasFatDetail get() = satFat > 0 || transFat > 0 || polyFat > 0 || monoFat > 0 || cholesterol > 0
 }
 
+/** The [entries] that give some of the nutrient [of] picks, with how much each gives, most first. */
+fun contributions(entries: List<Entry>, of: (Nutrients) -> Double): List<Pair<Entry, Double>> =
+    entries.map { it to of(it.nutrients) }.filter { it.second > 0 }.sortedByDescending { it.second }
+
 val MEALS = listOf("Breakfast", "Lunch", "Dinner", "Snacks")
 
 /**

@@ -109,6 +109,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - V1. Shows the day's meals and exercise.
 - V2. Shows progress against the calorie goal and macro goals.
 - V3. The calorie budget shown includes the exercise extension (X7).
+- V4. Tapping a nutrient bar (calories, carbs, fat, protein, sodium, saturated fat, cholesterol), one of the trans,
+  polyunsaturated and monounsaturated fat figures under them, or a row of the day's "All nutrients" screen lists the
+  day's food entries that have that nutrient, most first, each with its meal, quantity, amount and share of the day's
+  total.
 
 ### Weekly view (W)
 

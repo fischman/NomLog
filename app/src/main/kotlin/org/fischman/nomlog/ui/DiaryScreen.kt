@@ -3,6 +3,7 @@ package org.fischman.nomlog.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import org.fischman.nomlog.Nutrients
 import org.fischman.nomlog.STEPS_SOURCE
 import org.fischman.nomlog.Screen
 import org.fischman.nomlog.WEIGHTS
+import org.fischman.nomlog.contributions
 import org.fischman.nomlog.fmt
 import org.fischman.nomlog.fmt0
 import org.fischman.nomlog.likelyDuplicates
@@ -59,6 +61,7 @@ fun DiaryScreen(app: App, nav: Nav) {
     var copyMeal by remember { mutableStateOf<Int?>(null) }
     var copyCategory by remember { mutableStateOf<Int?>(null) }
     var saveMeal by remember { mutableStateOf<Int?>(null) }
+    var breakdown by remember { mutableStateOf<Breakdown?>(null) }
 
     // What a long press offered to delete: its name, and the deletion, which returns its undo.
     var deleting by remember { mutableStateOf<Pair<String, () -> () -> Unit>?>(null) }
@@ -93,6 +96,7 @@ fun DiaryScreen(app: App, nav: Nav) {
     deleting?.let { (name, delete) ->
         ConfirmDeleteDialog(name, onDismiss = { deleting = null }) { app.deleted(name, delete()) }
     }
+    breakdown?.let { BreakdownDialog(it) { breakdown = null } }
     saveMeal?.let { m ->
         TextPromptDialog("Save ${MEALS[m]} as a meal", "Meal name", "", { saveMeal = null }) { name ->
             db.saveMealAs(name, day, m)
@@ -169,7 +173,16 @@ fun DiaryScreen(app: App, nav: Nav) {
                         Text(note, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                item { Summary(goal.kcal, burned, eaten, targets, onWeek = { nav.push(Screen.Week) }) { nav.push(Screen.DayNutrients) } }
+                item {
+                    Summary(
+                        goal.kcal,
+                        burned,
+                        eaten,
+                        targets,
+                        onWeek = { nav.push(Screen.Week) },
+                        onBar = { label, unit, of -> breakdown = Breakdown(label, unit, contributions(entries, of)) },
+                    ) { nav.push(Screen.DayNutrients) }
+                }
                 MEALS.forEachIndexed { m, mealName ->
                     val list = entries.filter { it.meal == m }
                     item(key = "meal$m") {
@@ -270,7 +283,15 @@ fun DiaryScreen(app: App, nav: Nav) {
 }
 
 @Composable
-private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets: Nutrients, onWeek: () -> Unit, onAll: () -> Unit) {
+private fun Summary(
+    goalKcal: Double,
+    burned: Double,
+    eaten: Nutrients,
+    targets: Nutrients,
+    onWeek: () -> Unit,
+    onBar: (String, String, (Nutrients) -> Double) -> Unit,
+    onAll: () -> Unit,
+) {
     Card(Modifier.fillMaxWidth().padding(12.dp)) {
         Column(Modifier.padding(12.dp)) {
             // The day's calories; tapping them opens the week.
@@ -283,18 +304,35 @@ private fun Summary(goalKcal: Double, burned: Double, eaten: Nutrients, targets:
                 Stat("Food", "−" + fmt0(eaten.kcal))
                 Stat("Remaining", fmt0(targets.kcal - eaten.kcal), bold = true)
             }
-            Bar("Calories", eaten.kcal, targets.kcal, "")
-            Bar("Carbs", eaten.carb, targets.carb, "g")
-            Bar("Fat", eaten.fat, targets.fat, "g")
-            Bar("Protein", eaten.protein, targets.protein, "g")
-            Bar("Sodium", eaten.sodium, targets.sodium, "mg")
-            Bar("Saturated fat", eaten.satFat, targets.satFat, "g")
-            Bar("Cholesterol", eaten.cholesterol, targets.cholesterol, "mg")
-            Text(
-                "Trans ${fmt(eaten.transFat)}g · Polyunsaturated ${fmt(eaten.polyFat)}g · Monounsaturated ${fmt(eaten.monoFat)}g",
-                Modifier.padding(top = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
+            // Tapping a bar lists the foods that gave its nutrient.
+            val bars = listOf<Triple<String, String, (Nutrients) -> Double>>(
+                Triple("Calories", "", { it.kcal }),
+                Triple("Carbs", "g", { it.carb }),
+                Triple("Fat", "g", { it.fat }),
+                Triple("Protein", "g", { it.protein }),
+                Triple("Sodium", "mg", { it.sodium }),
+                Triple("Saturated fat", "g", { it.satFat }),
+                Triple("Cholesterol", "mg", { it.cholesterol }),
             )
+            for ((label, unit, of) in bars) {
+                Bar(label, of(eaten), of(targets), unit) { onBar(label, unit.ifEmpty { "kcal" }, of) }
+            }
+            // Each fat kind is its own tap target.
+            val kinds = listOf<Triple<String, String, (Nutrients) -> Double>>(
+                Triple("Trans", "Trans fat", { it.transFat }),
+                Triple("Polyunsaturated", "Polyunsaturated fat", { it.polyFat }),
+                Triple("Monounsaturated", "Monounsaturated fat", { it.monoFat }),
+            )
+            FlowRow(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.Center) {
+                kinds.forEachIndexed { i, (short, label, of) ->
+                    if (i > 0) Text(" · ", Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "$short ${fmt(of(eaten))}g",
+                        Modifier.clickable(onClickLabel = "$label by food") { onBar(label, "g", of) }.padding(vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
             TextButton(onClick = onAll, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("All nutrients") }
         }
     }
@@ -309,9 +347,9 @@ private fun Stat(label: String, value: String, bold: Boolean = false) {
 }
 
 @Composable
-private fun Bar(label: String, value: Double, target: Double, unit: String) {
+private fun Bar(label: String, value: Double, target: Double, unit: String, onClick: () -> Unit) {
     val over = value > target
-    Column(Modifier.padding(top = 8.dp)) {
+    Column(Modifier.clickable(onClickLabel = "$label by food", onClick = onClick).padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodySmall)
             Text(

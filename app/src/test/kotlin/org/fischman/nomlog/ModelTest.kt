@@ -56,6 +56,18 @@ class ModelTest {
     }
 
     @Test
+    fun contributionsMostFirst() {
+        val day = LocalDate.of(2026, 1, 1)
+        fun entry(id: Long, sodium: Double, servings: Double) =
+            Entry(id, day, 0, Food(id = id, name = "f$id", servingDesc = "1", per = Nutrients(sodium = sodium)), servings)
+        val entries = listOf(entry(1, 100.0, 1.0), entry(2, 0.0, 3.0), entry(3, 150.0, 2.0), entry(4, 200.0, 1.0))
+        assertEquals(
+            listOf(3L to 300.0, 4L to 200.0, 1L to 100.0),
+            contributions(entries) { it.sodium }.map { it.first.id to it.second },
+        )
+    }
+
+    @Test
     fun storeItemBarcodes() {
         // Trader Joe's salmon, item 69340, $10.89; another package of it, $12.34.
         val salmon = storeItemBarcodes(269340110897L)!!
