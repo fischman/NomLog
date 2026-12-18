@@ -136,7 +136,7 @@ class ModelTest {
 
     @Test
     fun fts() {
-        val serving = ServingSearch("\uE000", setOf("cup", "can"))
+        val serving = ServingSearch("\uE000", 3, setOf("cup", "can"))
         val m = serving.mark
         // One word must match the name or brand: on its own it never matches the serving.
         assertEquals("chob*", ftsQuery("Chob", serving))
@@ -156,7 +156,7 @@ class ModelTest {
     @Test
     fun userFoodSearch() {
         val named = "carrots  41"
-        val serving = ServingSearch("\uE000", setOf("cup", "can"))
+        val serving = ServingSearch("\uE000", 3, setOf("cup", "can"))
         assertTrue(userFoodMatches(listOf("medium", "carrot"), named, "1 Medium carrot (78 g)", serving))
         assertTrue(userFoodMatches(listOf("rots", "41"), named, "", serving))
         assertFalse(userFoodMatches(listOf("medium"), named, "1 medium carrot (78 g)", serving))

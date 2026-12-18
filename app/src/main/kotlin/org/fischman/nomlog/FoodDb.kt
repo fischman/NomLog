@@ -33,7 +33,7 @@ class FoodDb(
     private var scales = IntArray(0)
 
     /** How the database's index holds serving words, for searches of it and of the user's own foods. */
-    var serving = ServingSearch("", emptySet())
+    var serving = ServingSearch("", Int.MAX_VALUE, emptySet())
         private set
 
     init {
@@ -72,7 +72,7 @@ class FoodDb(
                 }
                 d.prepare("SELECT rowid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1").use { it.step() }
                 val hasTables = d.prepare(
-                    "SELECT count(*) = 3 FROM sqlite_master WHERE name IN ('nutrients', 'serving_units', 'serving_mark')",
+                    "SELECT count(*) = 3 FROM sqlite_master WHERE name IN ('nutrients', 'serving_units', 'serving_search')",
                 ).use { it.step() && it.getLong(0) == 1L }
                 if (!hasTables) {
                     d.close()
@@ -89,11 +89,15 @@ class FoodDb(
                 }
                 keys = k
                 scales = sc.toIntArray()
-                val mark = d.prepare("SELECT mark FROM serving_mark").use { if (it.step()) it.getText(0) else "" }
+                val (mark, minLength) = d.prepare("SELECT mark, min_length FROM serving_search").use {
+                    check(it.step()) { "no serving_search row" }
+                    it.getText(0) to it.getInt(1)
+                }
                 // A mark a typed word could hold would let that word match serving words.
                 check(mark.isNotEmpty() && searchWords(mark).isEmpty()) { "serving mark \"$mark\" can be typed" }
                 serving = ServingSearch(
                     mark,
+                    minLength,
                     buildSet { d.prepare("SELECT word FROM serving_units").use { while (it.step()) add(it.getText(0)) } },
                 )
             } catch (e: Exception) {

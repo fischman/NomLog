@@ -127,6 +127,7 @@ class DbTest {
         assertEquals(emptyList<Food>(), foodDb.search("carrot 78"))
         assertEquals(emptyList<Food>(), foodDb.search("cola can")) // a unit or container never matches
         assertTrue("cup" in foodDb.serving.units && "can" in foodDb.serving.units)
+        assertEquals(3, foodDb.serving.minLength)
         assertEquals(emptyList<Food>(), foodDb.search("can"))
         assertEquals(emptyList<Food>(), foodDb.search("zzz"))
         assertEquals(emptyList<Food>(), foodDb.search(" "))

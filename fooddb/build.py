@@ -1016,8 +1016,9 @@ CREATE TABLE nutrients(id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT 
 CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFERENCES foods(id));  -- GTIN as a number
 -- Words of a serving that never match a search (SERVING_UNITS); foods_fts.serving leaves them out.
 CREATE TABLE serving_units(word TEXT PRIMARY KEY) WITHOUT ROWID;
--- One row: the mark before each word in foods_fts.serving (SERVING_MARK).
-CREATE TABLE serving_mark(mark TEXT NOT NULL);
+-- One row: the mark before each word in foods_fts.serving (SERVING_MARK), and the fewest characters such a word has
+-- (SERVING_MIN).
+CREATE TABLE serving_search(mark TEXT NOT NULL, min_length INTEGER NOT NULL);
 -- Contentless FTS5 (the app's bundled SQLite has it; Android's own has only FTS3/4); kcal_label (3rd column) is
 -- the kcal figure shown: per serving if there is one, else per 100 g/ml. serving holds some words of serving_text,
 -- each after SERVING_MARK, so that a query tells them from name and brand words (see serving_words). detail='none'
@@ -1034,8 +1035,8 @@ RANK = 'coalesce(sq, 100) = 100, nlen, lname, ntier, ngiven DESC, source, source
 
 
 # Marks a serving word in foods_fts: a private-use character, which the tokenizer keeps in a token and the app's
-# search text never has (searchWords there keeps letters and digits only). The database's serving_mark table holds
-# it for the app's queries.
+# search text never has (searchWords there keeps letters and digits only). The database's serving_search table holds
+# it, and SERVING_MIN, for the app's queries.
 SERVING_MARK = '\ue000'
 SERVING_MIN = 3
 # Units and containers, too common in servings to find a food by (user, 2026-12-17). The database's serving_units
@@ -1078,7 +1079,7 @@ def write_app(db, s):
     db.execute('CREATE UNIQUE INDEX %s.bid_name ON bid(name)' % s)
     db.execute('INSERT INTO brands SELECT id, name FROM %s.bid ORDER BY id' % s)
     db.executemany('INSERT INTO serving_units VALUES(?)', ((w,) for w in sorted(SERVING_UNITS)))
-    db.execute('INSERT INTO serving_mark VALUES(?)', (SERVING_MARK,))
+    db.execute('INSERT INTO serving_search VALUES(?, ?)', (SERVING_MARK, SERVING_MIN))
     db.executemany('INSERT INTO nutrients VALUES(?,?,?,?,?)', ((i, n[0], n[1], n[2], n[3]) for i, n in enumerate(NUTRIENTS)))
     db.execute("""INSERT INTO foods SELECT f.id, m.name, b.id, m.app_sq, m.app_su, m.app_st, m.nutrients
                   FROM %s.f JOIN %s.m USING (ord) LEFT JOIN %s.bid b ON b.name = m.brand ORDER BY f.id""" % (s, s, s))

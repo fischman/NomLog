@@ -625,17 +625,17 @@ fun <T> searchOrder(items: List<SearchItem<T>>, typed: Boolean): List<SearchItem
 }
 
 /**
- * How the food database's search index holds the words of a serving (F9; serving_mark and serving_units there, from
- * fooddb/build.py): each after [mark], a character [searchWords] never keeps, so that no typed word matches serving
- * words as a prefix; and none of [units] (cup, tbsp, can, ...).
+ * How the food database's search index holds the words of a serving (F9; serving_search and serving_units there,
+ * from fooddb/build.py): each after [mark], a character [searchWords] never keeps, so that no typed word matches
+ * serving words as a prefix; only words of [minLength] or more characters; and none of [units] (cup, tbsp, can, ...).
  */
-data class ServingSearch(val mark: String, val units: Set<String>) {
+data class ServingSearch(val mark: String, val minLength: Int, val units: Set<String>) {
     /**
-     * Whether a search word may match a word of a food's serving: 3 or more characters, not all digits, not one of
-     * [units]. The index holds only such serving words (serving_words in fooddb/build.py). Shorter words would match
-     * units ("g", "oz") and make the database's query slower.
+     * Whether a search word may match a word of a food's serving: [minLength] or more characters, not all digits, not
+     * one of [units]. The index holds only such serving words (serving_words in fooddb/build.py). Shorter words
+     * would match units ("g", "oz") and make the database's query slower.
      */
-    fun matches(w: String) = w.length >= 3 && !w.all(Char::isDigit) && w !in units
+    fun matches(w: String) = w.length >= minLength && !w.all(Char::isDigit) && w !in units
 }
 
 /**
