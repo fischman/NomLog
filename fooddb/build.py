@@ -1015,17 +1015,37 @@ CREATE TABLE foods(
 CREATE TABLE nutrients(id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, scale INTEGER NOT NULL);
 CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFERENCES foods(id));  -- GTIN as a number
 -- Contentless FTS5 (the app's bundled SQLite has it; Android's own has only FTS3/4); kcal_label (3rd column) is
--- the kcal figure shown: per serving if there is one, else per 100 g/ml. detail='none' stores no positions or
--- columns: the app's queries are all-words-must-match, with no phrases or column filters. Food ids are assigned
+-- the kcal figure shown: per serving if there is one, else per 100 g/ml. serving holds some words of serving_text,
+-- each after SERVING_MARK, so that a query tells them from name and brand words (see serving_words). detail='none'
+-- stores no positions or columns: the app's queries have no phrases or column filters. Food ids are assigned
 -- in display-rank order (see RANK), so "MATCH ? ORDER BY rowid LIMIT n" returns the best n without sorting.
 -- columnsize=0 drops the token counts per row, which only bm25() ranking uses (13.5 MB).
-CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, content='', detail='none', columnsize=0,
+CREATE VIRTUAL TABLE foods_fts USING fts5(name, brand, kcal_label, serving, content='', detail='none', columnsize=0,
   tokenize='unicode61 remove_diacritics 2');
 """
 # Display rank, over staged rows: foods with a serving other than 100 g/ml first (user, 2026-12-11), then shorter name + brand; of foods with the same
 # name, those giving every nutrient first, then those giving the main ones (see completeness), then those giving
 # more. The last terms only order ties as the build did when it held all rows in memory.
 RANK = 'coalesce(sq, 100) = 100, nlen, lname, ntier, ngiven DESC, source, source_id, coalesce(barcode, \'\'), ord'
+
+
+# Marks a serving word in foods_fts: a private-use character, which the tokenizer keeps in a token and the app's
+# search text never has (searchWords there keeps letters and digits only). SERVING_MARK in the app's Model.kt is
+# the same mark.
+SERVING_MARK = '\ue000'
+SERVING_MIN = 3
+# Units and containers, too common in servings to find a food by (user, 2026-12-17). SERVING_UNITS in the app's
+# Model.kt is the same list.
+SERVING_UNITS = frozenset('''cup cups portion tbsp tbsps tablespoon tablespoons tsp tsps teaspoon teaspoons onz oza
+    ounce ounces floz gram grams pieces piece serving bar package slice container can scoop'''.split())
+
+
+def serving_words(text):
+    """foods_fts.serving for a serving_text: its words of SERVING_MIN or more characters that are not all digits
+    nor in SERVING_UNITS, each once, after SERVING_MARK. The app searches the serving for no other words (servingWord there)."""
+    words = dict.fromkeys(w for w in re.findall(r'[^\W_]+', (text or '').lower())
+                          if len(w) >= SERVING_MIN and not w.isdigit() and w not in SERVING_UNITS)
+    return ' '.join(SERVING_MARK + w for w in words) or None
 
 
 def write_app_db(db, rows, bc_rows):
@@ -1058,8 +1078,10 @@ def write_app(db, s):
                   FROM %s.f JOIN %s.m USING (ord) LEFT JOIN %s.bid b ON b.name = m.brand ORDER BY f.id""" % (s, s, s))
     db.execute('INSERT INTO barcodes SELECT barcode, food_id FROM %s.bc ORDER BY barcode' % s)
     log('foods written')
-    db.execute("""INSERT INTO foods_fts(rowid, name, brand, kcal_label)
-                  SELECT f.id, m.name, m.brand, m.label FROM %s.f JOIN %s.m USING (ord) ORDER BY f.id""" % (s, s))
+    db.create_function('serving_words', 1, serving_words, deterministic=True)
+    db.execute("""INSERT INTO foods_fts(rowid, name, brand, kcal_label, serving)
+                  SELECT f.id, m.name, m.brand, m.label, serving_words(m.app_st)
+                  FROM %s.f JOIN %s.m USING (ord) ORDER BY f.id""" % (s, s))
     log('fts written')
     db.execute("INSERT INTO foods_fts(foods_fts) VALUES('optimize')")
     db.commit()

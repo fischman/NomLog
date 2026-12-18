@@ -18,6 +18,8 @@ ROWS = [
       more={'sugars': 3.6, 'fiber': 10.3, 'iron': 28.9, 'vitamin_d': 3.6, 'vitamin_b12': 4.82}),
     r(2, '112', '00049000028911', 'Cola', 'Coca-Cola', 355.0, 'ml', '1 can', 39.4, 11.0, 0.0, 0.0, 12.7),
     r(4, '113', None, 'Bananas, raw', None, None, 'g', None, 89.0, 22.8, 0.3, 1.1, 1.0),
+    # A serving with words of its own: "medium carrot" finds it.
+    r(4, '118', None, 'Carrots', None, 78.0, 'g', '1 medium carrot (78 g)', 41.0, 9.6, 0.2, 0.9, 69.0),
     r(1, '114', '00012345678905', 'Yogurt, strawberry', 'Yoplait', 170.0, 'g', '170.0g', 47.0, 8.8, 0.0, 2.9, 44.0),
     # A store's label for a weighed item: item 37855, $10.09.
     r(1, '115', '00237855010094', 'Fresh Salmon Boneless Fillets', "Trader Joe's", 112.0, 'g', '1 serving (112 g)', 205.0,

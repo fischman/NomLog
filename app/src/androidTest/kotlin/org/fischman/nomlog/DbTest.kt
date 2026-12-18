@@ -27,7 +27,7 @@ class DbTest {
     private lateinit var foodDb: FoodDb
     private val day = LocalDate.of(2026, 11, 26)
     private val oats =
-        Food(name = "Oats", servingDesc = "1/2 cup (40 g)", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
+        Food(name = "Oats", servingDesc = "1/2 cup (40 g), half", servingAmount = 40.0, per = Nutrients(150.0, 27.0, 3.0, 5.0, 0.0))
 
     @Before
     fun setUp() {
@@ -101,12 +101,13 @@ class DbTest {
         assertTrue(shipped.count > 100_000)
         assertEquals(50, shipped.search("chicken").size)
         assertTrue(shipped.search("banana").any { it.name.contains("Banana", ignoreCase = true) })
+        assertTrue(shipped.search("medium carrot").any { it.servingDesc.contains("medium carrot", ignoreCase = true) })
     }
 
     @Test
     fun foodDbSearchAndBarcode() {
         assertTrue(foodDb.error, foodDb.available)
-        assertEquals(8, foodDb.count)
+        assertEquals(9, foodDb.count)
         val yog = foodDb.search("chob yog").single()
         assertEquals("Greek Yogurt", yog.name)
         assertEquals("Chobani", yog.brand)
@@ -118,6 +119,14 @@ class DbTest {
         val banana = foodDb.search("banana").single()
         assertTrue(banana.per100)
         assertEquals(89.0, banana.per.kcal, 1e-9)
+        // A word of the serving, whole, with another in the name or brand; not the serving alone, nor its numbers.
+        assertEquals(listOf("Carrots"), foodDb.search("medium carrot").map { it.name })
+        assertEquals(listOf("Carrots"), foodDb.search("Medium Carrot").map { it.name })
+        assertEquals(emptyList<Food>(), foodDb.search("medium"))
+        assertEquals(emptyList<Food>(), foodDb.search("medi carrot"))
+        assertEquals(emptyList<Food>(), foodDb.search("carrot 78"))
+        assertEquals(emptyList<Food>(), foodDb.search("cola can")) // a unit or container never matches
+        assertEquals(emptyList<Food>(), foodDb.search("can"))
         assertEquals(emptyList<Food>(), foodDb.search("zzz"))
         assertEquals(emptyList<Food>(), foodDb.search(" "))
         assertEquals("Cheerios Cereal", foodDb.byBarcode(barcodeNumber("016000275287")!!)?.name)
@@ -160,6 +169,12 @@ class DbTest {
         // Each food's latest entry gives the amount it is offered with next time.
         assertEquals(listOf(2.0 to IN_SERVINGS, 0.5 to IN_WEIGHT), db.recentFoods("").map { db.lastAmounts()[it.id] })
         assertEquals(listOf("Oats"), db.recentFoods("oa 150").map { it.name })
+        // A word of the serving, whole, with another in the name; not the serving alone, nor its numbers.
+        assertEquals(listOf("Oats"), db.recentFoods("half oa").map { it.name })
+        assertEquals(emptyList<Food>(), db.recentFoods("half"))
+        assertEquals(emptyList<Food>(), db.recentFoods("cup oa")) // a unit or container never matches
+        assertEquals(emptyList<Food>(), db.recentFoods("oats cu"))
+        assertEquals(emptyList<Food>(), db.recentFoods("oats 40"))
     }
 
     @Test

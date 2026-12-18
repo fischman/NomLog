@@ -1,7 +1,7 @@
 """Tests of build.py's text parsing: python -I -m unittest discover -s fooddb (stdlib only)."""
 import unittest
 
-from build import basis_of, serving_basis, wanted_code
+from build import SERVING_MARK, basis_of, serving_basis, serving_words, wanted_code
 
 
 class BasisOf(unittest.TestCase):
@@ -43,6 +43,19 @@ class WantedCode(unittest.TestCase):
         self.assertTrue(wanted_code('2093840012345'))  # in-store EAN-13
         self.assertFalse(wanted_code('3017620422003'))  # France
         self.assertFalse(wanted_code('123'))
+
+
+class ServingWords(unittest.TestCase):
+    def test_words(self):
+        m = SERVING_MARK
+        self.assertEqual(serving_words('1 MEDIUM CARROT'), m + 'medium ' + m + 'carrot')
+        self.assertEqual(serving_words('1 medium carrot 7" long 1.25 dia'), ' '.join(m + w for w in ('medium', 'carrot', 'long', 'dia')))
+        self.assertEqual(serving_words('2 cups (85g), 2 bowls'), m + '85g ' + m + 'bowls')
+        self.assertIsNone(serving_words('1.5 (30)'))
+        self.assertEqual(serving_words('1 oz (28 g)'), None)
+        self.assertEqual(serving_words('12 fl oz can'), None)
+        self.assertEqual(serving_words('1 Cup (2 Tablespoons) sliced'), m + 'sliced')
+        self.assertIsNone(serving_words(None))
 
 
 if __name__ == '__main__':

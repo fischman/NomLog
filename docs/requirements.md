@@ -175,7 +175,11 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   filters the list as the user types. The list has no section headings (user, 2026-12-09), and saved meals, recipes,
   custom foods and the food database's foods are ordered alike, whatever their type (user, 2026-12-12; F10, F11).
 - F9. Search draws from the full database (plus custom foods and saved meals), case-insensitive, using SQLite
-  FTS5 word/prefix matching: each typed word is a prefix that must match a word in the name or brand.
+  FTS5 word/prefix matching: each typed word is a prefix that must match a word in the name or brand. A typed word
+  may instead be a whole word of the serving ("medium carrot" finds Carrots, 1 medium carrot), as long as another
+  typed word matches the name, brand or calories (user, 2026-12-17). Numbers match the calories, not the serving;
+  nor do words under 3 characters, or units and containers such as cup, tbsp, ounce, piece, slice, can (user,
+  2026-12-17; SERVING_UNITS).
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. With text typed, the matches logged before come first, most recently logged first (user, 2026-12-16; as

@@ -178,7 +178,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         return { db.execSQL("UPDATE food SET hidden = 0 WHERE id = ?", arrayOf(id)) }
     }
 
-    /** Foods the user has logged or created that match every word of [query], most recently used first. */
+    /** Foods the user has logged or created that match [query] (see [userFoodMatches]), most recently used first. */
     fun recentFoods(query: String, limit: Int = 50, customOnly: Boolean = false): List<Food> =
         usedFoods(query, limit, if (customOnly) "f.custom = 1" else "(f.last_used > 0 OR f.custom = 1)").map { it.first }
 
@@ -191,15 +191,23 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
 
     private fun usedFoods(query: String, limit: Int, which: String): List<Pair<Food, Long>> {
         val words = searchWords(query)
+        // Every word in the name, brand or calories, or in the serving; userFoodMatches then checks serving words
+        // whole, and that one word is in the name, brand or calories.
+        val named = "(f.name || ' ' || f.brand || ' ' || CAST(round(f.kcal) AS INTEGER))"
         val where = StringBuilder("f.hidden = 0 AND $which")
-        for (w in words) where.append(" AND (f.name || ' ' || f.brand || ' ' || CAST(round(f.kcal) AS INTEGER)) LIKE ?")
+        for (w in words) where.append(" AND ($named LIKE ? OR f.serving_desc LIKE ?)")
         return db.rawQuery(
-            "SELECT $FOOD_COLS, f.last_used FROM food f WHERE $where ORDER BY f.last_used DESC, f.name LIMIT $limit",
-            words.map { "%$it%" }.toTypedArray(),
+            "SELECT $FOOD_COLS, f.last_used, $named FROM food f WHERE $where ORDER BY f.last_used DESC, f.name" +
+                if (words.isEmpty()) " LIMIT $limit" else "",
+            words.flatMap { listOf("%$it%", "%$it%") }.toTypedArray(),
         ).use { c ->
-            List(c.count) {
-                c.moveToPosition(it)
-                food(c) to c.getLong(FOOD_COL_COUNT)
+            buildList {
+                while (size < limit && c.moveToNext()) {
+                    val f = food(c)
+                    if (words.isEmpty() || userFoodMatches(words, c.getString(FOOD_COL_COUNT + 1).lowercase(), f.servingDesc)) {
+                        add(f to c.getLong(FOOD_COL_COUNT))
+                    }
+                }
             }
         }
     }

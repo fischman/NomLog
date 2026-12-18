@@ -624,9 +624,51 @@ fun <T> searchOrder(items: List<SearchItem<T>>, typed: Boolean): List<SearchItem
     }
 }
 
-/** FTS5 query: every word must match; numbers match exactly, other words as prefixes. */
-fun ftsQuery(query: String): String? =
-    searchWords(query).takeIf { it.isNotEmpty() }?.joinToString(" ") { if (it.all(Char::isDigit)) it else "$it*" }
+/**
+ * Marks a serving word in the food database's search index (foods_fts.serving; SERVING_MARK in fooddb/build.py): a
+ * private-use character, which [searchWords] never keeps, so that no typed word matches serving words as a prefix.
+ */
+const val SERVING_MARK = "\uE000"
+
+/**
+ * Units and containers, too common in servings to find a food by (F9; user, 2026-12-17). SERVING_UNITS in
+ * fooddb/build.py is the same list.
+ */
+val SERVING_UNITS = setOf(
+    "cup", "cups", "portion", "tbsp", "tbsps", "tablespoon", "tablespoons", "tsp", "tsps", "teaspoon", "teaspoons",
+    "onz", "oza", "ounce", "ounces", "floz", "gram", "grams", "pieces", "piece", "serving", "bar", "package", "slice",
+    "container", "can", "scoop",
+)
+
+/**
+ * Whether a search word may match a word of a food's serving (F9): 3 or more characters, not all digits, not in
+ * [SERVING_UNITS]. The food database's index holds only such serving words (serving_words in fooddb/build.py).
+ * Shorter words would match units ("g", "oz") and make the database's query slower.
+ */
+fun servingWord(w: String) = w.length >= 3 && !w.all(Char::isDigit) && w !in SERVING_UNITS
+
+/**
+ * FTS5 query for the food database (F9): every word must match a word of the name or brand as a prefix, or the
+ * calories exactly if it is a number, or else ([servingWord]) a word of the serving exactly; and at least one word
+ * must match the name, brand or calories. That holds by itself when some word cannot match the serving, which keeps
+ * such queries as fast as before.
+ */
+fun ftsQuery(query: String): String? {
+    val words = searchWords(query).ifEmpty { return null }
+    fun named(w: String) = if (w.all(Char::isDigit)) w else "$w*"
+    if (words.size == 1) return named(words[0])
+    val any = if (words.all(::servingWord)) words.joinToString(" OR ", "(", ") AND ") { named(it) } else ""
+    return any + words.joinToString(" AND ") { if (servingWord(it)) "(${named(it)} OR $SERVING_MARK$it)" else named(it) }
+}
+
+/**
+ * Whether one of the user's foods matches the search [words] (F9): each word is in [named] (its name, brand and
+ * calories, lower-cased) or ([servingWord]) is a word of [serving]; and at least one word is in [named].
+ */
+fun userFoodMatches(words: List<String>, named: String, serving: String): Boolean {
+    val servingWords by lazy { searchWords(serving).toSet() }
+    return words.any { it in named } && words.all { it in named || (servingWord(it) && it in servingWords) }
+}
 
 /** Number for display: no trailing ".0", at most one decimal. */
 fun fmt(v: Double): String {
