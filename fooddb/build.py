@@ -1014,6 +1014,10 @@ CREATE TABLE foods(
 -- The nutrients in a foods.nutrients blob: id is the bit and position there; a stored integer is value * scale.
 CREATE TABLE nutrients(id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, scale INTEGER NOT NULL);
 CREATE TABLE barcodes(barcode INTEGER PRIMARY KEY, food_id INTEGER NOT NULL REFERENCES foods(id));  -- GTIN as a number
+-- Words of a serving that never match a search (SERVING_UNITS); foods_fts.serving leaves them out.
+CREATE TABLE serving_units(word TEXT PRIMARY KEY) WITHOUT ROWID;
+-- One row: the mark before each word in foods_fts.serving (SERVING_MARK).
+CREATE TABLE serving_mark(mark TEXT NOT NULL);
 -- Contentless FTS5 (the app's bundled SQLite has it; Android's own has only FTS3/4); kcal_label (3rd column) is
 -- the kcal figure shown: per serving if there is one, else per 100 g/ml. serving holds some words of serving_text,
 -- each after SERVING_MARK, so that a query tells them from name and brand words (see serving_words). detail='none'
@@ -1030,19 +1034,19 @@ RANK = 'coalesce(sq, 100) = 100, nlen, lname, ntier, ngiven DESC, source, source
 
 
 # Marks a serving word in foods_fts: a private-use character, which the tokenizer keeps in a token and the app's
-# search text never has (searchWords there keeps letters and digits only). SERVING_MARK in the app's Model.kt is
-# the same mark.
+# search text never has (searchWords there keeps letters and digits only). The database's serving_mark table holds
+# it for the app's queries.
 SERVING_MARK = '\ue000'
 SERVING_MIN = 3
-# Units and containers, too common in servings to find a food by (user, 2026-12-17). SERVING_UNITS in the app's
-# Model.kt is the same list.
+# Units and containers, too common in servings to find a food by (user, 2026-12-17). The database's serving_units
+# table holds them for the app, which leaves them out of its queries and searches the user's own foods without them.
 SERVING_UNITS = frozenset('''cup cups portion tbsp tbsps tablespoon tablespoons tsp tsps teaspoon teaspoons onz oza
     ounce ounces floz gram grams pieces piece serving bar package slice container can scoop'''.split())
 
 
 def serving_words(text):
     """foods_fts.serving for a serving_text: its words of SERVING_MIN or more characters that are not all digits
-    nor in SERVING_UNITS, each once, after SERVING_MARK. The app searches the serving for no other words (servingWord there)."""
+    nor in SERVING_UNITS, each once, after SERVING_MARK. The app searches the serving for no other words (ServingSearch.matches there)."""
     words = dict.fromkeys(w for w in re.findall(r'[^\W_]+', (text or '').lower())
                           if len(w) >= SERVING_MIN and not w.isdigit() and w not in SERVING_UNITS)
     return ' '.join(SERVING_MARK + w for w in words) or None
@@ -1073,6 +1077,8 @@ def write_app(db, s):
                     m.brand AS name FROM %s.f JOIN %s.m USING (ord) WHERE m.brand IS NOT NULL GROUP BY m.brand""" % (s, s, s))
     db.execute('CREATE UNIQUE INDEX %s.bid_name ON bid(name)' % s)
     db.execute('INSERT INTO brands SELECT id, name FROM %s.bid ORDER BY id' % s)
+    db.executemany('INSERT INTO serving_units VALUES(?)', ((w,) for w in sorted(SERVING_UNITS)))
+    db.execute('INSERT INTO serving_mark VALUES(?)', (SERVING_MARK,))
     db.executemany('INSERT INTO nutrients VALUES(?,?,?,?,?)', ((i, n[0], n[1], n[2], n[3]) for i, n in enumerate(NUTRIENTS)))
     db.execute("""INSERT INTO foods SELECT f.id, m.name, b.id, m.app_sq, m.app_su, m.app_st, m.nutrients
                   FROM %s.f JOIN %s.m USING (ord) LEFT JOIN %s.bid b ON b.name = m.brand ORDER BY f.id""" % (s, s, s))

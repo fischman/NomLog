@@ -136,7 +136,7 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
     // Saved meals and the user's foods: before anything is typed, only those logged before.
     val mine = remember(query, version) {
         val meals = if (recipe != null) emptyList() else db.savedMeals(query).filter { typedText || it.lastUsed > 0 }
-        val foods = db.searchFoods(query, RECENT + s.recentOrder.size + meals.size, usedOnly = !typedText).filter {
+        val foods = db.searchFoods(query, app.foodDb.serving, RECENT + s.recentOrder.size + meals.size, usedOnly = !typedText).filter {
             it.first.id !in excluded
         }
         meals.map { SearchItem<Pick>(Pick.Meal(it), "m${it.id}", it.name, lastUsed = it.lastUsed) } +

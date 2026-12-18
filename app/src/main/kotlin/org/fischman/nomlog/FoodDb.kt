@@ -32,6 +32,10 @@ class FoodDb(
     private var keys = emptyList<String>()
     private var scales = IntArray(0)
 
+    /** How the database's index holds serving words, for searches of it and of the user's own foods. */
+    var serving = ServingSearch("", emptySet())
+        private set
+
     init {
         open()
     }
@@ -67,8 +71,10 @@ class FoodDb(
                     it.getLong(0)
                 }
                 d.prepare("SELECT rowid FROM foods_fts WHERE foods_fts MATCH 'a*' LIMIT 1").use { it.step() }
-                val hasNutrients = d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'nutrients'").use { it.step() }
-                if (!hasNutrients) {
+                val hasTables = d.prepare(
+                    "SELECT count(*) = 3 FROM sqlite_master WHERE name IN ('nutrients', 'serving_units', 'serving_mark')",
+                ).use { it.step() && it.getLong(0) == 1L }
+                if (!hasTables) {
                     d.close()
                     error = "The food database ($what) was built by an older fooddb."
                     return
@@ -83,6 +89,13 @@ class FoodDb(
                 }
                 keys = k
                 scales = sc.toIntArray()
+                val mark = d.prepare("SELECT mark FROM serving_mark").use { if (it.step()) it.getText(0) else "" }
+                // A mark a typed word could hold would let that word match serving words.
+                check(mark.isNotEmpty() && searchWords(mark).isEmpty()) { "serving mark \"$mark\" can be typed" }
+                serving = ServingSearch(
+                    mark,
+                    buildSet { d.prepare("SELECT word FROM serving_units").use { while (it.step()) add(it.getText(0)) } },
+                )
             } catch (e: Exception) {
                 d.close()
                 throw e
@@ -141,7 +154,7 @@ class FoodDb(
     @Synchronized
     fun search(query: String, limit: Int = 50): List<Food> {
         val d = db ?: return emptyList()
-        val fts = ftsQuery(query) ?: return emptyList()
+        val fts = ftsQuery(query, serving) ?: return emptyList()
         return foods(
             d,
             "$SELECT JOIN foods_fts ON foods_fts.rowid = f.id WHERE foods_fts MATCH ? ORDER BY foods_fts.rowid LIMIT $limit",

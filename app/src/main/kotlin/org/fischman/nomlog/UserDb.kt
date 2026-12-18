@@ -178,18 +178,21 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         return { db.execSQL("UPDATE food SET hidden = 0 WHERE id = ?", arrayOf(id)) }
     }
 
-    /** Foods the user has logged or created that match [query] (see [userFoodMatches]), most recently used first. */
-    fun recentFoods(query: String, limit: Int = 50, customOnly: Boolean = false): List<Food> =
-        usedFoods(query, limit, if (customOnly) "f.custom = 1" else "(f.last_used > 0 OR f.custom = 1)").map { it.first }
+    /**
+     * Foods the user has logged or created that match [query] (see [userFoodMatches]; [serving]: the food
+     * database's), most recently used first.
+     */
+    fun recentFoods(query: String, serving: ServingSearch, limit: Int = 50, customOnly: Boolean = false): List<Food> =
+        usedFoods(query, serving, limit, if (customOnly) "f.custom = 1" else "(f.last_used > 0 OR f.custom = 1)").map { it.first }
 
     /**
      * The user's foods matching [query] that were logged ([usedOnly]) or are custom foods and recipes, each with
      * when it was last logged (ms since the epoch; 0 for never), most recent first.
      */
-    fun searchFoods(query: String, limit: Int, usedOnly: Boolean): List<Pair<Food, Long>> =
-        usedFoods(query, limit, if (usedOnly) "f.last_used > 0" else "(f.last_used > 0 OR f.custom = 1)")
+    fun searchFoods(query: String, serving: ServingSearch, limit: Int, usedOnly: Boolean): List<Pair<Food, Long>> =
+        usedFoods(query, serving, limit, if (usedOnly) "f.last_used > 0" else "(f.last_used > 0 OR f.custom = 1)")
 
-    private fun usedFoods(query: String, limit: Int, which: String): List<Pair<Food, Long>> {
+    private fun usedFoods(query: String, serving: ServingSearch, limit: Int, which: String): List<Pair<Food, Long>> {
         val words = searchWords(query)
         // Every word in the name, brand or calories, or in the serving; userFoodMatches then checks serving words
         // whole, and that one word is in the name, brand or calories.
@@ -204,7 +207,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             buildList {
                 while (size < limit && c.moveToNext()) {
                     val f = food(c)
-                    if (words.isEmpty() || userFoodMatches(words, c.getString(FOOD_COL_COUNT + 1).lowercase(), f.servingDesc)) {
+                    if (words.isEmpty() || userFoodMatches(words, c.getString(FOOD_COL_COUNT + 1).lowercase(), f.servingDesc, serving)) {
                         add(f to c.getLong(FOOD_COL_COUNT))
                     }
                 }

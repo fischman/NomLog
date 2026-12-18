@@ -264,7 +264,7 @@ fun CustomFoodsScreen(app: App, nav: Nav) {
     val version = app.dataVersion.intValue
     val foods = remember(version) {
         val recipes = app.userDb.recipeIds()
-        app.userDb.recentFoods("", 1000, customOnly = true).filter { it.id !in recipes }
+        app.userDb.recentFoods("", app.foodDb.serving, 1000, customOnly = true).filter { it.id !in recipes }
     }
     Scaffold(topBar = {
         TopBar("Custom foods", onBack = { nav.pop() }, actions = {
@@ -284,7 +284,7 @@ fun CustomRecipesScreen(app: App, nav: Nav) {
     val version = app.dataVersion.intValue
     val recipes = remember(version) {
         val ids = app.userDb.recipeIds()
-        app.userDb.recentFoods("", 1000, customOnly = true).filter { it.id in ids }
+        app.userDb.recentFoods("", app.foodDb.serving, 1000, customOnly = true).filter { it.id in ids }
     }
     Scaffold(topBar = {
         TopBar("Custom recipes", onBack = { nav.pop() }, actions = {

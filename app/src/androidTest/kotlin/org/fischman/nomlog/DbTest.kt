@@ -126,6 +126,7 @@ class DbTest {
         assertEquals(emptyList<Food>(), foodDb.search("medi carrot"))
         assertEquals(emptyList<Food>(), foodDb.search("carrot 78"))
         assertEquals(emptyList<Food>(), foodDb.search("cola can")) // a unit or container never matches
+        assertTrue("cup" in foodDb.serving.units && "can" in foodDb.serving.units)
         assertEquals(emptyList<Food>(), foodDb.search("can"))
         assertEquals(emptyList<Food>(), foodDb.search("zzz"))
         assertEquals(emptyList<Food>(), foodDb.search(" "))
@@ -165,16 +166,16 @@ class DbTest {
         db.updateEntry(entries[0].id, 2.0)
         db.deleteEntry(entries[1].id)
         assertEquals(300.0 + 280.0, db.foodTotals(day, day).getValue(day).kcal, 0.5)
-        assertEquals(listOf("Cheerios Cereal", "Oats"), db.recentFoods("").map { it.name })
+        assertEquals(listOf("Cheerios Cereal", "Oats"), db.recentFoods("", foodDb.serving).map { it.name })
         // Each food's latest entry gives the amount it is offered with next time.
-        assertEquals(listOf(2.0 to IN_SERVINGS, 0.5 to IN_WEIGHT), db.recentFoods("").map { db.lastAmounts()[it.id] })
-        assertEquals(listOf("Oats"), db.recentFoods("oa 150").map { it.name })
+        assertEquals(listOf(2.0 to IN_SERVINGS, 0.5 to IN_WEIGHT), db.recentFoods("", foodDb.serving).map { db.lastAmounts()[it.id] })
+        assertEquals(listOf("Oats"), db.recentFoods("oa 150", foodDb.serving).map { it.name })
         // A word of the serving, whole, with another in the name; not the serving alone, nor its numbers.
-        assertEquals(listOf("Oats"), db.recentFoods("half oa").map { it.name })
-        assertEquals(emptyList<Food>(), db.recentFoods("half"))
-        assertEquals(emptyList<Food>(), db.recentFoods("cup oa")) // a unit or container never matches
-        assertEquals(emptyList<Food>(), db.recentFoods("oats cu"))
-        assertEquals(emptyList<Food>(), db.recentFoods("oats 40"))
+        assertEquals(listOf("Oats"), db.recentFoods("half oa", foodDb.serving).map { it.name })
+        assertEquals(emptyList<Food>(), db.recentFoods("half", foodDb.serving))
+        assertEquals(emptyList<Food>(), db.recentFoods("cup oa", foodDb.serving)) // a unit or container never matches
+        assertEquals(emptyList<Food>(), db.recentFoods("oats cu", foodDb.serving))
+        assertEquals(emptyList<Food>(), db.recentFoods("oats 40", foodDb.serving))
     }
 
     @Test
@@ -200,7 +201,7 @@ class DbTest {
         assertEquals(300.0, db.foodTotals(day, day).getValue(day).kcal, 1e-6)
         db.addEntry(day.plusDays(1), 0, db.food(id)!!, 1.0)
         assertEquals("Rolled oats", db.entries(day.plusDays(1)).single().food.name)
-        assertEquals(listOf("Rolled oats"), db.recentFoods("oats").map { it.name }) // the old version is not offered
+        assertEquals(listOf("Rolled oats"), db.recentFoods("oats", foodDb.serving).map { it.name }) // the old version is not offered
         assertEquals(200.0, db.savedMeals().single().nutrients.kcal, 1e-6)
         // An edit that changes nothing makes no copy.
         db.saveCustomFood(db.food(id)!!)
@@ -235,7 +236,7 @@ class DbTest {
         assertEquals(listOf("Rolled oats", "Bananas, raw"), db.entries(day.plusDays(1)).map { it.food.name })
         assertEquals("120 g", db.entries(day.plusDays(1))[1].quantityText)
         db.hideFood(id)
-        assertEquals(emptyList<Food>(), db.recentFoods("oats"))
+        assertEquals(emptyList<Food>(), db.recentFoods("oats", foodDb.serving))
         assertEquals(2, db.entries(day).size) // hidden foods stay in the diary
         val undo = db.deleteSavedMeal(meal.id)
         assertEquals(emptyList<UserDb.SavedMeal>(), db.savedMeals())
@@ -418,8 +419,8 @@ class DbTest {
 
         val id = db.saveCustomFood(oats.copy(custom = true))
         val undoFood = db.hideFood(id)
-        assertEquals(0, db.recentFoods("", customOnly = true).size)
+        assertEquals(0, db.recentFoods("", foodDb.serving, customOnly = true).size)
         undoFood()
-        assertEquals(1, db.recentFoods("", customOnly = true).size)
+        assertEquals(1, db.recentFoods("", foodDb.serving, customOnly = true).size)
     }
 }

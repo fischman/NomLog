@@ -179,7 +179,7 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   may instead be a whole word of the serving ("medium carrot" finds Carrots, 1 medium carrot), as long as another
   typed word matches the name, brand or calories (user, 2026-12-17). Numbers match the calories, not the serving;
   nor do words under 3 characters, or units and containers such as cup, tbsp, ounce, piece, slice, can (user,
-  2026-12-17; SERVING_UNITS).
+  2026-12-17; SERVING_UNITS in fooddb/build.py).
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. With text typed, the matches logged before come first, most recently logged first (user, 2026-12-16; as

@@ -136,32 +136,34 @@ class ModelTest {
 
     @Test
     fun fts() {
-        val m = SERVING_MARK
+        val serving = ServingSearch("\uE000", setOf("cup", "can"))
+        val m = serving.mark
         // One word must match the name or brand: on its own it never matches the serving.
-        assertEquals("chob*", ftsQuery("Chob"))
-        assertEquals("80", ftsQuery(" 80 "))
-        assertEquals("(chob* OR yogurt*) AND (chob* OR ${m}chob) AND (yogurt* OR ${m}yogurt)", ftsQuery("Chob  yogurt"))
+        assertEquals("chob*", ftsQuery("Chob", serving))
+        assertEquals("80", ftsQuery(" 80 ", serving))
+        assertEquals("(chob* OR yogurt*) AND (chob* OR ${m}chob) AND (yogurt* OR ${m}yogurt)", ftsQuery("Chob  yogurt", serving))
         // A number or a word under 3 characters never matches the serving, so another word need not match the name.
-        assertEquals("(yoplait* OR ${m}yoplait) AND 80", ftsQuery("yoplait 80"))
-        assertEquals("(medium* OR ${m}medium) AND ca*", ftsQuery("medium ca"))
-        assertEquals("ch* AND br*", ftsQuery("ch br"))
-        assertEquals("(cola* OR ${m}cola) AND can*", ftsQuery("cola can"))
+        assertEquals("(yoplait* OR ${m}yoplait) AND 80", ftsQuery("yoplait 80", serving))
+        assertEquals("(medium* OR ${m}medium) AND ca*", ftsQuery("medium ca", serving))
+        assertEquals("ch* AND br*", ftsQuery("ch br", serving))
+        assertEquals("(cola* OR ${m}cola) AND can*", ftsQuery("cola can", serving))
         // Typed FTS operators and quotes are words or nothing.
-        assertEquals("(peanut* OR ${m}peanut) AND or*", ftsQuery("peanut OR \"*\""))
-        assertNull(ftsQuery("  -* "))
-        assertNull(ftsQuery(m))
+        assertEquals("(peanut* OR ${m}peanut) AND or*", ftsQuery("peanut OR \"*\"", serving))
+        assertNull(ftsQuery("  -* ", serving))
+        assertNull(ftsQuery(m, serving))
     }
 
     @Test
     fun userFoodSearch() {
         val named = "carrots  41"
-        assertTrue(userFoodMatches(listOf("medium", "carrot"), named, "1 Medium carrot (78 g)"))
-        assertTrue(userFoodMatches(listOf("rots", "41"), named, ""))
-        assertFalse(userFoodMatches(listOf("medium"), named, "1 medium carrot (78 g)"))
-        assertFalse(userFoodMatches(listOf("medi", "carrot"), named, "1 medium carrot (78 g)"))
-        assertFalse(userFoodMatches(listOf("carrot", "78"), named, "1 medium carrot (78 g)"))
-        assertFalse(userFoodMatches(listOf("carrot", "oz"), named, "1 oz"))
-        assertFalse(userFoodMatches(listOf("carrot", "cup"), named, "1 cup"))
+        val serving = ServingSearch("\uE000", setOf("cup", "can"))
+        assertTrue(userFoodMatches(listOf("medium", "carrot"), named, "1 Medium carrot (78 g)", serving))
+        assertTrue(userFoodMatches(listOf("rots", "41"), named, "", serving))
+        assertFalse(userFoodMatches(listOf("medium"), named, "1 medium carrot (78 g)", serving))
+        assertFalse(userFoodMatches(listOf("medi", "carrot"), named, "1 medium carrot (78 g)", serving))
+        assertFalse(userFoodMatches(listOf("carrot", "78"), named, "1 medium carrot (78 g)", serving))
+        assertFalse(userFoodMatches(listOf("carrot", "oz"), named, "1 oz", serving))
+        assertFalse(userFoodMatches(listOf("carrot", "cup"), named, "1 cup", serving))
     }
 
     @Test
