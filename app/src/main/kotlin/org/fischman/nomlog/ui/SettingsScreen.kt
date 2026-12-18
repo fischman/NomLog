@@ -162,7 +162,11 @@ fun SettingsScreen(app: App, nav: Nav) {
             ListRow("Custom foods", "", "›") { nav.push(Screen.CustomFoods) }
             ListRow("Custom recipes", "", "›") { nav.push(Screen.CustomRecipes) }
             ListRow("Saved meals", "", "›") { nav.push(Screen.SavedMeals) }
-            Text(foodDbLine(app), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Food database: ${app.foodDb.count} foods",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+            )
             HorizontalDivider()
 
             SectionTitle("Data")
@@ -188,8 +192,6 @@ fun SettingsScreen(app: App, nav: Nav) {
         }
     }
 }
-
-private fun foodDbLine(app: App): String = if (app.foodDb.available) "Food database: ${app.foodDb.count} foods" else app.foodDb.error ?: ""
 
 @Composable
 private fun GoalEditor(app: App, version: Int) {

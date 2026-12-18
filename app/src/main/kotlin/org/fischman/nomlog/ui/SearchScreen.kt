@@ -267,7 +267,7 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
     missingBarcode?.let { b ->
         AlertDialog(
             onDismissRequest = { missingBarcode = null },
-            text = { Text("No food with barcode $b." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}") },
+            text = { Text("No food with barcode $b.") },
             confirmButton = {
                 TextButton(onClick = {
                     missingBarcode = null
@@ -414,7 +414,7 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
                         item {
                             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                                 Text(
-                                    "No food with barcode ${typed.first()}." + if (app.foodDb.available) "" else "\n\n${app.foodDb.error}",
+                                    "No food with barcode ${typed.first()}.",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 TextButton(onClick = { createFood(typed.first()) }) {
@@ -424,12 +424,7 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
                         }
                     }
                 } else if (query.isNotBlank()) {
-                    if (!app.foodDb.available) {
-                        item {
-                            Text(app.foodDb.error ?: "", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                    if (app.foodDb.available && rows.none { it.value is Pick.Db }) {
+                    if (rows.none { it.value is Pick.Db }) {
                         item {
                             Text("No matches", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

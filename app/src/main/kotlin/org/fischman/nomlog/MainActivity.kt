@@ -159,9 +159,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dark = isSystemInDarkTheme()
             MaterialTheme(colorScheme = if (dark) dynamicDarkColorScheme(this) else dynamicLightColorScheme(this)) {
+                // A food database that cannot be used is a packaging error: only say so, and close.
+                val foodDbError = app.foodDb.error
                 // A backup file from a newer NomLog: only say so, and close (see Backup.tooNew).
                 val tooNew = app.tooNew
-                if (tooNew != null) {
+                if (foodDbError != null) {
+                    AlertDialog(
+                        onDismissRequest = { finishAndRemoveTask() },
+                        confirmButton = { TextButton(onClick = { finishAndRemoveTask() }) { Text("Close") } },
+                        title = { Text("Broken app") },
+                        text = { Text("$foodDbError\n\nThis build of NomLog cannot run.") },
+                    )
+                } else if (tooNew != null) {
                     AlertDialog(
                         onDismissRequest = { finishAndRemoveTask() },
                         confirmButton = { TextButton(onClick = { finishAndRemoveTask() }) { Text("Close") } },

@@ -145,8 +145,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   opens only whole files; native code for arm64 (phones) and x86_64 (emulator). Stored as zstd-compressed 64 KB
   chunks that the VFS decompresses as SQLite reads them (user, 2026-12-01): 66 MB instead of 115 MB; on a Pixel 8,
   searches as the user types took about 4% longer and a barcode lookup stayed under 1 ms.
-- F12. The app handles a food database it cannot read: diary display still works (D4); search and barcode
-  lookup show the error.
+- F12. A food database the app cannot use is a packaging error (user, 2026-12-18): the app shows only the error and
+  closes.
 - F6. Not in Android Auto Backup: it is part of the APK, not of the app's data (see B2).
 - F7. Barcode scan finds a food; the user then enters only the quantity. Scanning uses the scanner in Google Play
   services, so that the app needs neither the camera nor the internet permission.
