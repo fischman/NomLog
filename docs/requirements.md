@@ -180,6 +180,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   typed word matches the name, brand or calories (user, 2026-12-17). Numbers match the calories, not the serving;
   nor do words under 3 characters, or units and containers such as cup, tbsp, ounce, piece, slice, can (user,
   2026-12-17; SERVING_UNITS in fooddb/build.py).
+- F24. When USDA Branded and Open Food Facts both have a barcode, USDA Branded's record wins (user, 2026-12-18). In a
+  sample of 70 such barcodes whose calories differ by more than 10%, the label matched USDA 18 times and Open Food
+  Facts 3 times. A newer Open Food Facts record is no better: 9 to 0 where it was newer, and most of those were
+  created by USDA importers.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. With text typed, the matches logged before come first, most recently logged first (user, 2026-12-16; as
