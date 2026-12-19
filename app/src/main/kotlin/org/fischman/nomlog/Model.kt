@@ -125,6 +125,8 @@ data class Food(
     val per100: Boolean = false,
     /** The food's id in the food database ([FoodDb]), for a food read from it in this run of the app; never stored. */
     val dbId: Long? = null,
+    /** The size of a package of the food in [servingUnit], when the food database knows it (F28). */
+    val packageAmount: Double? = null,
 ) {
     /** [servingDesc] as the app shows it: for a food of the food database, [databaseServingLabel]. */
     val servingLabel: String
@@ -159,6 +161,14 @@ data class Food(
                     val at = out.indexOf(imperial).let { if (it < 0) out.size else it + 1 }
                     out.add(at, Measure(IN_WEIGHT, c.metric.first(), imperial.perServing * c.factor))
                 }
+            }
+            // A whole package, when it holds more than one serving (F28).
+            if (packageAmount != null &&
+                servingAmount != null &&
+                packageAmount > servingAmount * 1.05 &&
+                out.none { it.unit.equals("package", ignoreCase = true) }
+            ) {
+                out += Measure(IN_PACKAGE, "package", servingAmount / packageAmount)
             }
             return out
         }
@@ -211,6 +221,9 @@ const val IN_OZ = -1
 
 /** In fl oz, for a food whose serving's volume is known in ml. */
 const val IN_FL_OZ = -2
+
+/** In packages, for a food whose package size is known ([Food.packageAmount]). */
+const val IN_PACKAGE = -3
 
 /** A metric unit and its US one: [factor] of the [metric] unit (its first spelling) make one [unit]. */
 private class Conversion(val metric: List<String>, val imperial: Set<String>, val unit: String, val factor: Double, val code: Int)

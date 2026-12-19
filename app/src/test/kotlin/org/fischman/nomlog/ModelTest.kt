@@ -323,6 +323,35 @@ class ModelTest {
     }
 
     @Test
+    fun aWholePackage() {
+        val potatoes =
+            Food(name = "Mashed potatoes", servingDesc = "0.5 cup", servingAmount = 124.0, packageAmount = 680.0, per = Nutrients(150.0))
+        val pkg = potatoes.measures.single { it.code == IN_PACKAGE }
+        assertEquals("package", pkg.unit)
+        assertEquals(124.0 / 680, pkg.perServing, 1e-9)
+        assertEquals(listOf(IN_SERVINGS, IN_WEIGHT, IN_OZ, 2, IN_PACKAGE), potatoes.measures.map { it.code }) // 2: cups
+        // One package of 680 g is 680 / 124 servings.
+        val e = Entry(date = java.time.LocalDate.MIN, meal = 0, food = potatoes, servings = 680.0 / 124, unit = IN_PACKAGE)
+        assertEquals("1 package", e.quantityText)
+        assertEquals(150.0 * 680 / 124, e.nutrients.kcal, 1e-9)
+        // A food without a serving size: its package in its per-100 unit.
+        val per100 =
+            Food(
+                name = "Oil",
+                servingDesc = "100 ml",
+                servingAmount = 100.0,
+                servingUnit = "ml",
+                per100 = true,
+                packageAmount = 500.0,
+                per = Nutrients(800.0),
+            )
+        assertEquals(0.2, per100.measure(IN_PACKAGE).perServing, 1e-9)
+        // No package unit for a package of one serving, or for one of unknown size.
+        assertTrue(potatoes.copy(packageAmount = 124.0).measures.none { it.code == IN_PACKAGE })
+        assertTrue(potatoes.copy(packageAmount = null).measures.none { it.code == IN_PACKAGE })
+    }
+
+    @Test
     fun genericFoodIsLoggedInKcal() {
         val inKcal = GENERIC.measures.single { it.unit == "kcal" }
         val e = Entry(date = LocalDate.of(2026, 12, 3), meal = 1, food = GENERIC, servings = 250 / inKcal.perServing, unit = inKcal.code)

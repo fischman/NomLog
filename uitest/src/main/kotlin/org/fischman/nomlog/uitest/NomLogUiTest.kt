@@ -472,6 +472,26 @@ class NomLogUiTest {
     }
 
     /**
+     * A food the database knows the package size of takes an amount in packages (F28): Bob Evans mashed potatoes,
+     * 150 kcal per 124 g serving, come in 680 g packages.
+     */
+    @Test
+    fun offersAWholePackage() {
+        start()
+        addFoodTo("Lunch")
+        fill(0, "075900005264")
+        tapTo(By.text("Mashed Potatoes"), By.text(Pattern.compile("Servings of .*")))
+        waitFor(By.text("150 kcal"))
+        tapTo(By.text("servings"), By.text("package")).tap()
+        waitGone(By.text("servings"))
+        fill(0, "1")
+        waitUntil("kcal of a package") { kcalShown() == 823 } // 150 × 680 / 124
+        click(By.text("Save"))
+        backFromSearch("Mashed Potatoes")
+        waitFor(By.text(Pattern.compile(".*1 package")))
+    }
+
+    /**
      * Pasted JSON with a barcode the food database has makes a custom food for it, which that barcode then finds
      * instead of the database's food (F25), even after the database's food is logged again.
      */

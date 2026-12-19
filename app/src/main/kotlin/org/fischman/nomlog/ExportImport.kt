@@ -6,11 +6,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * JSON export and import of all user data: {"format": "nomlog", "version": 3, "tables": {table: [row objects]}}.
- * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed.
+ * JSON export and import of all user data: {"format": "nomlog", "version": 4, "tables": {table: [row objects]}}.
+ * Rows are the UserDb tables as stored. "modified" (optional) is when the data last changed. Version 4 added
+ * food.package_amount; an import of version 3 leaves it unset.
  */
 object ExportImport {
-    const val VERSION = 3
+    const val VERSION = 4
+
+    /** The oldest version [import] reads. */
+    const val OLDEST = 3
 
     fun export(db: UserDb): String {
         val tables = JSONObject()
@@ -60,7 +64,9 @@ object ExportImport {
     fun import(db: UserDb, json: String, replace: Boolean): String {
         val root = JSONObject(json)
         require(root.optString("format") == "nomlog") { "Not a NomLog export" }
-        require(root.optInt("version") == VERSION) { "Export is version ${root.optInt("version")}; this NomLog reads version $VERSION" }
+        require(root.optInt("version") in OLDEST..VERSION) {
+            "Export is version ${root.optInt("version")}; this NomLog reads versions $OLDEST to $VERSION"
+        }
         val tables = root.getJSONObject("tables")
         val d = db.raw
         val n = mutableMapOf<String, Int>()

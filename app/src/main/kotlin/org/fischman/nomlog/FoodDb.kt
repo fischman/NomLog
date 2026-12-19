@@ -145,7 +145,7 @@ class FoodDb(
                 per = per100 * (qty / 100),
             )
         }
-        return food.copy(dbId = c.getLong(6))
+        return food.copy(dbId = c.getLong(6), packageAmount = if (c.isNull(7)) null else c.getDouble(7) / 10)
     }
 
     /** Rows of [sql], with [args] bound to its parameters, as foods. */
@@ -223,6 +223,6 @@ class FoodDb(
         const val NAME = "foods.zdb"
 
         private const val SELECT = "SELECT f.name, (SELECT name FROM brands WHERE id = f.brand_id), f.serving_qty, f.serving_unit, " +
-            "f.serving_text, f.nutrients, f.id FROM foods f"
+            "f.serving_text, f.nutrients, f.id, f.package_qty FROM foods f"
     }
 }

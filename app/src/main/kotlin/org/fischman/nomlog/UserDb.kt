@@ -9,17 +9,19 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** The user's data: diary, foods, saved meals, exercise, goals, settings. Backed up by Android Auto Backup. */
-class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 7) {
+class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context, name, null, 8) {
     private val db: SQLiteDatabase get() = writableDatabase
 
     override fun onCreate(db: SQLiteDatabase) {
         for (sql in SCHEMA) db.execSQL(sql)
     }
 
-    // No install has a database older than version 5. Version 6 added recipes, 7 the steps of an exercise.
+    // No install has a database older than version 5. Version 6 added recipes, 7 the steps of an exercise, 8 a
+    // food's package size.
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 6) for (sql in RECIPE_SCHEMA) db.execSQL(sql)
         if (oldVersion < 7) for (sql in STEPS_SCHEMA) db.execSQL(sql)
+        if (oldVersion < 8) for (sql in PACKAGE_SCHEMA) db.execSQL(sql)
     }
 
     // ---- settings
@@ -93,6 +95,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             parseMore(c.getString(o + 19)),
         ),
         custom = c.getInt(o + 11) != 0, barcode = if (c.isNull(o + 12)) null else c.getLong(o + 12), per100 = c.getInt(o + 13) != 0,
+        packageAmount = if (c.isNull(o + 20)) null else c.getDouble(o + 20),
     )
 
     private fun values(f: Food) = ContentValues().apply {
@@ -116,6 +119,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         put("more", f.per.moreText)
         put("per100", if (f.per100) 1 else 0)
         put("dedupe_key", f.key)
+        put("package_amount", f.packageAmount)
     }
 
     fun food(id: Long): Food? =
@@ -123,7 +127,7 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
 
     /**
      * The id of this food in the user database, copying it in if it is not there yet. A copy made before fat kinds
-     * and cholesterol were tracked gets them from [f].
+     * and cholesterol, or package sizes, were tracked gets them from [f].
      */
     fun internFood(f: Food): Long {
         if (f.id != 0L) return f.id
@@ -141,6 +145,13 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             db.execSQL(
                 "UPDATE food SET more = ? WHERE id = ? AND custom = 0 AND more = ''",
                 arrayOf<Any>(f.per.moreText, id),
+            )
+        }
+        // A copy made before package sizes were known gets the food database's (F28).
+        if (f.packageAmount != null) {
+            db.execSQL(
+                "UPDATE food SET package_amount = ? WHERE id = ? AND custom = 0 AND package_amount IS NULL",
+                arrayOf<Any>(f.packageAmount, id),
             )
         }
         return id
@@ -576,10 +587,11 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
          */
         const val MEAL_USED = "saved_meal_used:"
         const val FOOD_COLS = "f.id, f.name, f.brand, f.serving_desc, f.serving_amount, f.serving_unit, f.kcal, f.carb, " +
-            "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol, f.more"
+            "f.fat, f.protein, f.sodium, f.custom, f.barcode, f.per100, f.sat_fat, f.trans_fat, f.poly_fat, f.mono_fat, f.cholesterol, " +
+            "f.more, f.package_amount"
 
         /** The number of columns [FOOD_COLS] has. */
-        const val FOOD_COL_COUNT = 20
+        const val FOOD_COL_COUNT = 21
         const val EXERCISE_COLS = "id, date, category, name, minutes, kcal, source, type, hc_id, start_ms, end_ms, edited, " +
             "deleted, pending, dup_ok, steps"
 
@@ -600,6 +612,9 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
         )
 
         val STEPS_SCHEMA = listOf("ALTER TABLE exercise ADD COLUMN steps INTEGER NOT NULL DEFAULT 0")
+
+        /** A food's package size, in its serving unit (Food.packageAmount); NULL if not known. */
+        val PACKAGE_SCHEMA = listOf("ALTER TABLE food ADD COLUMN package_amount REAL")
 
         val SCHEMA = listOf(
             "CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -636,6 +651,6 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
             "CREATE INDEX exercise_hc ON exercise(hc_id)",
             // kind: 'name', 'source' or 'type'.
             "CREATE TABLE multiplier(kind TEXT NOT NULL, key TEXT NOT NULL, factor REAL NOT NULL, PRIMARY KEY(kind, key))",
-        ) + RECIPE_SCHEMA + STEPS_SCHEMA
+        ) + RECIPE_SCHEMA + STEPS_SCHEMA + PACKAGE_SCHEMA
     }
 }

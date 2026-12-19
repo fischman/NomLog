@@ -151,6 +151,20 @@ class DbTest {
         assertEquals("016000275287", barcodeText(16000275287L))
     }
 
+    /** A food database food's package size (F28) stays with the copy a diary entry keeps, and fills in an older copy. */
+    @Test
+    fun packageSizeIsKept() {
+        val cheerios = foodDb.byBarcode(16000275287L)!!
+        assertEquals(340.0, cheerios.packageAmount!!, 1e-9)
+        assertTrue(cheerios.measures.any { it.code == IN_PACKAGE })
+        db.addEntry(day, 0, cheerios.copy(packageAmount = null), 1.0) // a copy made before package sizes
+        assertNull(db.entries(day).single().food.packageAmount)
+        db.addEntry(day, 1, cheerios, 1.0)
+        assertEquals(listOf(340.0, 340.0), db.entries(day).map { it.food.packageAmount })
+        db.addEntry(day, 2, cheerios, 340.0 / 39, IN_PACKAGE) // one package of 340 g, in servings of 39 g
+        assertEquals("1 package", db.entries(day).last().quantityText)
+    }
+
     /** A custom food with a barcode the food database has is what that barcode finds, even when used less recently. */
     @Test
     fun customFoodWinsItsBarcode() {
@@ -313,11 +327,11 @@ class DbTest {
 
     /** A database from before recipes (version 5) gets their tables. */
     @Test
-    fun upgradeAddsRecipesAndSteps() {
+    fun upgradeAddsRecipesStepsAndPackages() {
         val name = "upgrade-test.db"
         app.deleteDatabase(name)
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath(name), null).use { old ->
-            for (sql in UserDb.SCHEMA - (UserDb.RECIPE_SCHEMA + UserDb.STEPS_SCHEMA).toSet()) old.execSQL(sql)
+            for (sql in UserDb.SCHEMA - (UserDb.RECIPE_SCHEMA + UserDb.STEPS_SCHEMA + UserDb.PACKAGE_SCHEMA).toSet()) old.execSQL(sql)
             old.version = 5
         }
         val upgraded = UserDb(app, name)
@@ -330,6 +344,8 @@ class DbTest {
         assertEquals(1, upgraded.recipeIds().size)
         upgraded.saveExercise(Exercise(date = day, name = "Steps", kcal = 100.0, source = STEPS_SOURCE, hcId = "steps:$day", steps = 4000))
         assertEquals(4000L, upgraded.exerciseByHcId("steps:$day")!!.steps)
+        upgraded.addEntry(day, 0, oats.copy(name = "Packaged oats", packageAmount = 400.0), 1.0)
+        assertEquals(400.0, upgraded.entries(day).single().food.packageAmount!!, 0.0)
         upgraded.close()
         app.deleteDatabase(name)
     }
@@ -389,6 +405,15 @@ class DbTest {
 
         ExportImport.import(other, json, replace = true)
         assertEquals(listOf("Oats"), other.entries(day).map { it.food.name })
+        // An export of version 3, before package sizes, still imports.
+        val v3 = org.json.JSONObject(json).put("version", 3)
+        v3.getJSONObject("tables").getJSONArray("food").let { foods ->
+            for (i in 0 until foods.length()) foods.getJSONObject(i).remove("package_amount")
+        }
+        val third = UserDb(app, null)
+        ExportImport.import(third, v3.toString(), replace = true)
+        assertEquals(listOf("Oats"), third.entries(day).map { it.food.name })
+        third.close()
         assertEquals("6", other.setting("week_end_day"))
         assertEquals(ExportImport.export(db), ExportImport.export(other))
         assertFalse(runCatching { ExportImport.import(other, "{\"format\":\"x\"}", true) }.isSuccess)

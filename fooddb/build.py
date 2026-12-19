@@ -231,7 +231,8 @@ def in_range(v, hi, basis, ml_hi=None):
 
 # A row: one food from one source, as a dict.
 def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na_mg, date,
-        sat=None, trans=None, poly=None, mono=None, chol_mg=None, more=None):
+        sat=None, trans=None, poly=None, mono=None, chol_mg=None, more=None, package=None):
+    # package: the source's package size, as text (see package_size).
     # Fat kinds in g and cholesterol in mg, per 100 g/ml; values that cannot be right are dropped.
     basis = 'ml' if su == 'ml' else 'g'
     fat_kind = lambda v: in_range(v, 100, basis, ML_MAX)
@@ -239,7 +240,7 @@ def row(src, sid, barcode, name, brand, sq, su, stext, kcal, carb, fat, prot, na
                 serving_qty=sq, serving_unit=su, serving_text=stext, kcal=kcal, carb=carb,
                 fat=fat, protein=prot, sodium_mg=sodium(na_mg, basis), date=date,
                 sat=fat_kind(sat), trans=fat_kind(trans), poly=fat_kind(poly), mono=fat_kind(mono),
-                chol_mg=in_range(chol_mg, 5000, basis), more=more_array(more or {}, basis))
+                chol_mg=in_range(chol_mg, 5000, basis), more=more_array(more or {}, basis), package=package)
 
 
 def sodium(v, basis):
@@ -342,7 +343,8 @@ STAGED = ('source', 'source_id', 'barcode', 'date', 'kcal',
           'sq', 'su',  # serving_qty and serving_unit
           'app_sq', 'app_su', 'app_st', 'nutrients', 'label',  # the app's foods columns and kcal_label
           'ntier', 'ngiven',  # how complete the nutrients are (see completeness), for ranking
-          'dq')  # bit i set: the row counts towards data-quality counter DQ[i]
+          'dq',  # bit i set: the row counts towards data-quality counter DQ[i]
+          'app_pkg')  # the app's foods.package_qty
 STAGE_COLS = 'ord INTEGER PRIMARY KEY, ' + ', '.join(STAGED)
 # Data-quality counters in stats.json, counted on the merged rows (serving_100_cleared too, reported on its own).
 DQ = (['no_serving_qty', 'kcal_zero', 'missing_some_macro', 'macro_outside_0_100', 'atwater_mismatch_gt50pct',
@@ -407,9 +409,12 @@ def finish(r):
     label = (tenths(kcal) * (1000 if sq is None else app_sq) + 5000) // 10000
     if sq is not None and sq >= SERVING_MAX:  # dropped; may not fit in an SQLite integer
         app_sq = label = None
+    pkg = package_size(r.get('package'), su) if su else None
+    app_pkg = tenths(pkg) if pkg is not None and 0 < pkg < PACKAGE_MAX else None
     return (r['source'], r['source_id'], r['barcode'], r['date'], kcal, sq_raw,
             name, brand, name.lower(), (brand or '').lower(), round(kcal), len(name) + len(brand or ''),
-            sq, su, app_sq, None if su is None else int(su == 'ml'), app_st, pack(r), label, *completeness(r), dq)
+            sq, su, app_sq, None if su is None else int(su == 'ml'), app_st, pack(r), label, *completeness(r), dq,
+            app_pkg)
 
 
 assert DQ.index('has_' + MORE[0][0]) == 11
@@ -609,6 +614,32 @@ def mislabelled_unit(sq, package, household):
     return kind
 
 
+# A multipack, whose package text may give the size of one item or of all of them: "6 x 12 oz", "12 ct".
+MULTIPACK = re.compile(r'\d\s*[x×]\s*\d|\b\d+\s*(?:ct|count|pk|packs?|pcs|pieces)\b', re.I)
+METRIC = re.compile(r'(?:g|gr|grams?|kg|ml|cl|dl|l|lt|ltr|lit(?:er|re)s?)$', re.I)
+PACKAGE_MAX = 100000  # g or ml: 100 kg or 100 l
+
+
+def package_size(text, kind):
+    """The size in kind ('g' or 'ml') of the package that text (USDA's package_weight, OFF's quantity) names: its
+    amounts of that kind, which must agree within 3%, the metric one if any ("24 oz/680 g" is 680). None when it
+    names none, amounts that disagree, or a multipack."""
+    if not text or MULTIPACK.search(text):
+        return None
+    sizes, metric = [], None
+    for n, u in AMOUNT.findall(text):
+        k, f = amount_unit(u)
+        if k != kind:
+            continue
+        v = float(n.replace(',', '.')) * f
+        sizes.append(v)
+        if metric is None and METRIC.match(u.strip()):
+            metric = v
+    if not sizes or max(sizes) > min(sizes) * 1.03:
+        return None
+    return metric if metric is not None else sizes[0]
+
+
 def load_off(q, stage):
     """Stages the usable OFF rows of the lines that read_off sends to queue q (table off; ord: the line number).
     Returns its counters: stats, creators, out_of_range."""
@@ -686,7 +717,7 @@ def load_off(q, stage):
                         int(rec[i_mod] or 0),
                         sat=fnum(rec[i_sat]), trans=fnum(rec[i_trans]),
                         poly=fnum(rec[i_poly]), mono=fnum(rec[i_mono]),
-                        chol_mg=chol * 1000 if chol is not None else None, more=more))
+                        chol_mg=chol * 1000 if chol is not None else None, more=more, package=rec[i_qty]))
         if bc is not None:
             st['kept_before_dedupe'] += 1
     out.flush()
@@ -807,7 +838,7 @@ UNIT = {'g': 'g', 'grm': 'g', 'gm': 'g', 'gram': 'g', 'grams': 'g', 'ml': 'ml', 
 # One staged record per US food of branded_food.csv, before choosing the latest per GTIN, with its text as the
 # source has it (cleaned only for the records kept). kcal_how is the stats key kcal_of counts for it; nut: the
 # nutrients (see pack_nut).
-BREC_COLS = 'ord INTEGER PRIMARY KEY, fid, bc, descr, brand_name, brand_owner, sq, su, ht, pub, disc, kcal, kcal_how, nut'
+BREC_COLS = 'ord INTEGER PRIMARY KEY, fid, bc, descr, brand_name, brand_owner, sq, su, ht, pub, disc, kcal, kcal_how, nut, pkg'
 WANT_LIST = sorted(WANT)
 WANT_INDEX = {n: i for i, n in enumerate(WANT_LIST)}
 
@@ -885,7 +916,7 @@ def load_branded(path, stage, q):
         desc = f[f_desc]
         pub = f[f_pub]
         recs.add((i, fid, bc, desc, r[b_bn], r[b_bo], sq, su, r[b_ht], pub, r[b_disc].strip() != '', kcal, how,
-                  nut))
+                  nut, r[b_pkg]))
         if bc is None:
             nobc.append(i)
             continue
@@ -943,7 +974,7 @@ def finish_branded(brec, stage, keep):
         n = unpack_nut(rc['nut'])
         rw = row(2, rc['fid'], rc['bc'], name, clean_text(rc['brand_name']) or clean_text(rc['brand_owner']),
                  rc['sq'], rc['su'], clean_text(rc['ht']), kcal, n.get(N_CARB), n.get(N_FAT), n.get(N_PROT),
-                 n.get(N_NA), rc['pub'], **usda_fats(n))
+                 n.get(N_NA), rc['pub'], package=rc['pkg'], **usda_fats(n))
         if rc['sq'] is None:
             st['kept_no_serving'] += 1
         st['kept_without_barcode' if rc['bc'] is None else 'kept_with_barcode'] += 1
@@ -1044,7 +1075,8 @@ CREATE TABLE foods(
   serving_qty INTEGER,     -- tenths of serving_unit; NULL = no serving, values are per 100 g/ml only
   serving_unit INTEGER,    -- 0 = g, 1 = ml; with no serving, the per-100 basis (NULL: not known)
   serving_text TEXT,       -- household serving, free text; NULL if it only repeats serving_qty
-  nutrients BLOB NOT NULL  -- per 100 g/ml, packed: see pack()
+  nutrients BLOB NOT NULL, -- per 100 g/ml, packed: see pack()
+  package_qty INTEGER      -- tenths of serving_unit (with no serving, of the per-100 basis): the package's size; NULL if not known
 );
 -- The nutrients in a foods.nutrients blob: id is the bit and position there; a stored integer is value * scale.
 CREATE TABLE nutrients(id INTEGER PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, scale INTEGER NOT NULL);
@@ -1116,7 +1148,7 @@ def write_app(db, s):
     db.executemany('INSERT INTO serving_units VALUES(?)', ((w,) for w in sorted(SERVING_UNITS)))
     db.execute('INSERT INTO serving_search VALUES(?, ?)', (SERVING_MARK, SERVING_MIN))
     db.executemany('INSERT INTO nutrients VALUES(?,?,?,?,?)', ((i, n[0], n[1], n[2], n[3]) for i, n in enumerate(NUTRIENTS)))
-    db.execute("""INSERT INTO foods SELECT f.id, m.name, b.id, m.app_sq, m.app_su, m.app_st, m.nutrients
+    db.execute("""INSERT INTO foods SELECT f.id, m.name, b.id, m.app_sq, m.app_su, m.app_st, m.nutrients, m.app_pkg
                   FROM %s.f JOIN %s.m USING (ord) LEFT JOIN %s.bid b ON b.name = m.brand ORDER BY f.id""" % (s, s, s))
     db.execute('INSERT INTO barcodes SELECT barcode, food_id FROM %s.bc ORDER BY barcode' % s)
     log('foods written')

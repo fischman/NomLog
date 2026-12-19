@@ -1,7 +1,7 @@
 """Tests of build.py's text parsing: python -I -m unittest discover -s fooddb (stdlib only)."""
 import unittest
 
-from build import SERVING_MARK, basis_of, mislabelled_unit, serving_basis, serving_words, wanted_code
+from build import SERVING_MARK, basis_of, mislabelled_unit, package_size, serving_basis, serving_words, wanted_code
 
 
 class BasisOf(unittest.TestCase):
@@ -72,6 +72,24 @@ class MislabelledUnit(unittest.TestCase):
         self.assertIsNone(mislabelled_unit(30, '16 oz/454 g', '1 cup (85 g)'))  # the text says another weight
         self.assertIsNone(mislabelled_unit(500, '1.59 oz/45 g', '1 BAR'))  # more than the package holds
         self.assertEqual(mislabelled_unit(45, '1.59 oz/45 g', '1 BAR'), 'g')
+
+
+class PackageSize(unittest.TestCase):
+    def test_sizes(self):
+        self.assertEqual(package_size('24 oz/680 g', 'g'), 680)
+        self.assertAlmostEqual(package_size('24 oz', 'g'), 680.388, places=2)
+        self.assertEqual(package_size('59 fl oz/1.8 Quart/1.75 L', 'ml'), 1750)
+        self.assertEqual(package_size('12 fl oz (355 mL)', 'ml'), 355)
+        self.assertEqual(package_size('500g', 'g'), 500)
+
+    def test_none(self):
+        self.assertIsNone(package_size('', 'g'))
+        self.assertIsNone(package_size(None, 'g'))
+        self.assertIsNone(package_size('24 oz', 'ml'))  # a plain oz is weight
+        self.assertIsNone(package_size('6 x 12 oz', 'g'))
+        self.assertIsNone(package_size('12 ct, 1.5 oz', 'g'))
+        self.assertIsNone(package_size('1 lb 4 oz (567 g)', 'g'))  # amounts that disagree
+        self.assertIsNone(package_size('family size', 'g'))
 
 
 if __name__ == '__main__':
