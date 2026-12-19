@@ -579,6 +579,36 @@ def serving_basis(stext, sq):
     return basis_of(stext or '') or 'g'
 
 
+# Serving units of USDA Branded records that label a number of grams or ml all the same (the newest US records of
+# 2026-10 have 3,554 MG, 1,846 IU and 26 MC; of StarKist's 74 g tuna pouch, "74.0 IU").
+MISLABELLED_UNITS = ('mg', 'iu', 'mc')
+
+
+def mislabelled_unit(sq, package, household):
+    """'g' or 'ml' for a USDA Branded serving of sq in a unit of MISLABELLED_UNITS: the kind that package (its
+    package_weight), else household (household_serving_fulltext), names (basis_of). None when neither names one
+    kind, or they contradict sq: the household text names amounts of that kind and none is sq (within 3%), or the
+    package holds less than sq."""
+    kind = basis_of(package or '') or basis_of(household or '')
+    if kind is None:
+        return None
+
+    def sizes(text):
+        out = []
+        for n, u in AMOUNT.findall(text or ''):
+            k, f = amount_unit(u)
+            if k == kind:
+                out.append(float(n.replace(',', '.')) * f)
+        return out
+    said = sizes(household)
+    if said and not any(abs(x - sq) <= 0.03 * sq for x in said):
+        return None
+    held = sizes(package)
+    if held and max(held) < sq * 0.97:
+        return None
+    return kind
+
+
 def load_off(q, stage):
     """Stages the usable OFF rows of the lines that read_off sends to queue q (table off; ord: the line number).
     Returns its counters: stats, creators, out_of_range."""
@@ -815,9 +845,9 @@ def load_branded(path, stage, q):
     runs = (x for batch in iter(q.get, None) for x in batch)
     run = next(runs, None)
     f_fid, f_type, f_desc, f_pub = fix['fdc_id'], fix['data_type'], fix['description'], fix['publication_date']
-    b_fid, b_mc, b_gtin, b_bn, b_bo, b_su, b_sq, b_ht, b_av, b_disc = (bix[k] for k in (
+    b_fid, b_mc, b_gtin, b_bn, b_bo, b_su, b_sq, b_ht, b_av, b_disc, b_pkg = (bix[k] for k in (
         'fdc_id', 'market_country', 'gtin_upc', 'brand_name', 'brand_owner', 'serving_size_unit', 'serving_size',
-        'household_serving_fulltext', 'available_date', 'discontinued_date'))
+        'household_serving_fulltext', 'available_date', 'discontinued_date', 'package_weight'))
     for i, (f, r) in enumerate(zip(foods, brows), 1):  # i: ord in brec
         if f[f_fid] != r[b_fid]:
             sys.exit('food.csv and branded_food.csv differ in order at fdc_id %s / %s' % (f[f_fid], r[b_fid]))
@@ -840,11 +870,16 @@ def load_branded(path, stage, q):
             st['missing_in_food_csv'] += 1
             continue
         bc = norm_barcode(r[b_gtin], st)
-        su = UNIT.get(r[b_su].strip().lower())
+        unit = r[b_su].strip().lower()
+        su = UNIT.get(unit)
         sq = fnum(r[b_sq])
         if sq is not None and sq <= 0:
             sq = None
-        if sq is not None and su is None:  # '', MG, IU, MC: not a usable mass/volume
+        if sq is not None and su is None and unit in MISLABELLED_UNITS:
+            su = mislabelled_unit(sq, r[b_pkg], r[b_ht])
+            if su is not None:
+                st['serving_unit_mislabelled_' + su] += 1
+        if sq is not None and su is None:  # '', or MG, IU, MC that mislabelled_unit cannot read
             st['serving_unit_unknown'] += 1
             sq = None
         desc = f[f_desc]

@@ -184,6 +184,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   sample of 70 such barcodes whose calories differ by more than 10%, the label matched USDA 18 times and Open Food
   Facts 3 times. A newer Open Food Facts record is no better: 9 to 0 where it was newer, and most of those were
   created by USDA importers.
+- F26. The database build reads a USDA Branded serving in MG, IU or MC, which label grams or ml all the same, as g
+  or ml when the package size or the household serving names one kind and does not contradict the amount (user,
+  2026-12-19); otherwise the food has no serving.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. With text typed, the matches logged before come first, most recently logged first (user, 2026-12-16; as

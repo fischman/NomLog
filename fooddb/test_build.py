@@ -1,7 +1,7 @@
 """Tests of build.py's text parsing: python -I -m unittest discover -s fooddb (stdlib only)."""
 import unittest
 
-from build import SERVING_MARK, basis_of, serving_basis, serving_words, wanted_code
+from build import SERVING_MARK, basis_of, mislabelled_unit, serving_basis, serving_words, wanted_code
 
 
 class BasisOf(unittest.TestCase):
@@ -56,6 +56,22 @@ class ServingWords(unittest.TestCase):
         self.assertEqual(serving_words('12 fl oz can'), None)
         self.assertEqual(serving_words('1 Cup (2 Tablespoons) sliced'), m + 'sliced')
         self.assertIsNone(serving_words(None))
+
+
+class MislabelledUnit(unittest.TestCase):
+    def test_kind_from_package_then_household(self):
+        self.assertEqual(mislabelled_unit(74, '2.6 oz/74 g', '1 POUCH'), 'g')
+        self.assertEqual(mislabelled_unit(240, '59 fl oz/1.8 Quart/1.75 L', '8 fl oz'), 'ml')
+        self.assertEqual(mislabelled_unit(15, '', '1 Tbsp (15 ml)'), 'ml')
+
+    def test_unknown_kind(self):
+        self.assertIsNone(mislabelled_unit(56, '6 oz', '2 slices'))  # a plain oz is weight or volume
+        self.assertIsNone(mislabelled_unit(28, '', ''))
+
+    def test_contradicted(self):
+        self.assertIsNone(mislabelled_unit(30, '16 oz/454 g', '1 cup (85 g)'))  # the text says another weight
+        self.assertIsNone(mislabelled_unit(500, '1.59 oz/45 g', '1 BAR'))  # more than the package holds
+        self.assertEqual(mislabelled_unit(45, '1.59 oz/45 g', '1 BAR'), 'g')
 
 
 if __name__ == '__main__':
