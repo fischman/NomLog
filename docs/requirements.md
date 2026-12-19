@@ -196,7 +196,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F28. A food whose package size the database knows takes an amount in packages too, when the package holds more
   than one serving (user, 2026-12-19). The build reads the size from USDA's package_weight or OFF's quantity, in the
   serving's unit; it leaves it out for a multipack or amounts that disagree. A diary entry's copy of the food keeps
-  it (UserDb version 8; export format version 4, which still imports version 3).
+  it (UserDb version 8; export format version 4, which still imports version 3). A custom food can have one too
+  (C1).
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. With text typed, the matches logged before come first, most recently logged first (user, 2026-12-16; as
@@ -231,6 +232,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 ### Custom foods and saved meals (C)
 
 - C1. The user can create custom foods by entering calories and macros, for foods missing from the database.
+  The food form has its Save button at the right of its top line, beside "Paste food JSON" on a new food (user,
+  2026-12-19). An optional package size, in the serving's g or ml, offers an amount in packages (F28); the JSON
+  prompts do not ask for one (user, 2026-12-19).
 - C5. A new food can be filled in from photos of its package (decided 2026-11-29): a camera button on "New
   food" takes photos with the system camera app (no camera permission), then sends them to Google Lens in the
   Google app (user, 2026-12-12; Claude before), as one image, one photo above the other: Lens takes one image, and

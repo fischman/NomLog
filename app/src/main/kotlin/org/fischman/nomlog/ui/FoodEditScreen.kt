@@ -3,6 +3,7 @@ package org.fischman.nomlog.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -55,6 +56,7 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
     var servingDesc by remember { mutableStateOf(food?.servingDesc ?: "1 serving") }
     var amount by remember { mutableStateOf(food?.servingAmount?.let { fmt(it) } ?: "") }
     var unit by remember { mutableStateOf(food?.servingUnit ?: "g") }
+    var pkg by remember { mutableStateOf(food?.packageAmount?.let { fmt(it) } ?: "") }
     var kcal by remember { mutableStateOf(food?.let { fmt(it.per.kcal) } ?: "") }
     var carb by remember { mutableStateOf(food?.let { fmt(it.per.carb) } ?: "") }
     var fat by remember { mutableStateOf(food?.let { fmt(it.per.fat) } ?: "") }
@@ -99,6 +101,30 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
     val k = kcal.toNumber()
     val valid = name.isNotBlank() && servingDesc.isNotBlank() && k != null && k >= 0
 
+    fun save() {
+        val saved = Food(
+            id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),
+            servingAmount = amount.toNumber()?.takeIf { it > 0 }, servingUnit = unit,
+            per = Nutrients(
+                k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0,
+                sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0,
+                chol.toNumber() ?: 0.0,
+                more,
+            ),
+            custom = true, barcode = code, packageAmount = pkg.toNumber()?.takeIf { it > 0 },
+        )
+        val id = app.userDb.saveCustomFood(saved)
+        if (food == null && s.date != null && s.meal != null) {
+            app.userDb.addEntry(s.date, s.meal, saved.copy(id = id), 1.0)
+            app.changed()
+            app.logged = "Added ${saved.name}"
+            nav.pop()
+        } else {
+            app.changed()
+            nav.pop()
+        }
+    }
+
     Scaffold(topBar = {
         TopBar(if (food == null) "New food" else "Edit food", onBack = { nav.pop() }, actions = {
             if (food != null) {
@@ -115,15 +141,20 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
             Modifier.fillMaxSize().padding(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (food == null) {
-                // Google's answer, once the photos are sent: prominent then.
-                if (photos.sent) {
-                    Button(onClick = ::paste) { Text("Paste food JSON") }
-                } else {
-                    OutlinedButton(onClick = ::paste) { Text("Paste food JSON") }
+            // Paste on the left for a new food, Save on the right (user, 2026-12-19).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (food == null) {
+                    // Google's answer, once the photos are sent: prominent then.
+                    if (photos.sent) {
+                        Button(onClick = ::paste) { Text("Paste food JSON") }
+                    } else {
+                        OutlinedButton(onClick = ::paste) { Text("Paste food JSON") }
+                    }
                 }
-                pasteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.weight(1f))
+                Button(enabled = valid, onClick = ::save) { Text("Save") }
             }
+            pasteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedTextField(name, {
                 name = it
             }, label = { Text("Name") }, singleLine = true, keyboardOptions = TITLE_CASE, modifier = Modifier.fillMaxWidth())
@@ -142,6 +173,8 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
                 FilterChip(selected = unit == "g", onClick = { unit = "g" }, label = { Text("g") })
                 FilterChip(selected = unit == "ml", onClick = { unit = "ml" }, label = { Text("ml") })
             }
+            // Offers an amount in packages when it holds more than one serving (F28).
+            NumberField("Package size (optional)", pkg, { pkg = it }, Modifier.fillMaxWidth(), suffix = unit)
             Text("Per serving:")
             NumberField("Calories", kcal, { kcal = it }, Modifier.fillMaxWidth(), suffix = "kcal")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -163,29 +196,6 @@ fun FoodEditScreen(app: App, nav: Nav, s: Screen.FoodEdit) {
             NumberField("Cholesterol", chol, { chol = it }, Modifier.fillMaxWidth(), suffix = "mg")
             if (more.isNotEmpty()) Text("Also: " + moreLine(Nutrients(more = more)), style = MaterialTheme.typography.bodySmall)
             code?.let { Text("Barcode ${barcodeText(it)}") }
-            Button(enabled = valid, onClick = {
-                val saved = Food(
-                    id = food?.id ?: 0, name = name.trim(), brand = brand.trim(), servingDesc = servingDesc.trim(),
-                    servingAmount = amount.toNumber()?.takeIf { it > 0 }, servingUnit = unit,
-                    per = Nutrients(
-                        k!!, carb.toNumber() ?: 0.0, fat.toNumber() ?: 0.0, protein.toNumber() ?: 0.0, sodium.toNumber() ?: 0.0,
-                        sat.toNumber() ?: 0.0, trans.toNumber() ?: 0.0, poly.toNumber() ?: 0.0, mono.toNumber() ?: 0.0,
-                        chol.toNumber() ?: 0.0,
-                        more,
-                    ),
-                    custom = true, barcode = code,
-                )
-                val id = app.userDb.saveCustomFood(saved)
-                if (food == null && s.date != null && s.meal != null) {
-                    app.userDb.addEntry(s.date, s.meal, saved.copy(id = id), 1.0)
-                    app.changed()
-                    app.logged = "Added ${saved.name}"
-                    nav.pop()
-                } else {
-                    app.changed()
-                    nav.pop()
-                }
-            }) { Text("Save") }
         }
     }
 }

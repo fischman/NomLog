@@ -489,6 +489,11 @@ class NomLogUiTest {
         click(By.text("Save"))
         backFromSearch("Mashed Potatoes")
         waitFor(By.text(Pattern.compile(".*1 package")))
+        // Editing the entry shows its amount in packages.
+        tapTo(By.text("Mashed Potatoes"), By.text("Edit entry"))
+        waitFor(By.text("package"))
+        assertEquals("1", field(0).text)
+        waitFor(By.text("823 kcal"))
     }
 
     /**
@@ -516,6 +521,15 @@ class NomLogUiTest {
         click(By.text("Paste food JSON"))
         waitUntil("form filled") { field("Name").text == "Own cereal" }
         waitFor(By.text("Barcode 016000275287"))
+        // Save is on the paste button's line, at its right.
+        val pasteButton = waitFor(By.text("Paste food JSON")).visibleBounds
+        val save = waitFor(By.text("Save")).visibleBounds
+        assertTrue(
+            "Save $save beside Paste $pasteButton",
+            save.centerY() in pasteButton.top..pasteButton.bottom && save.left > pasteButton.right,
+        )
+        // A package size typed in (F28): ten servings of 28 g.
+        fill("Package size (optional)", "280")
         click(By.text("Save"))
         waitFor(By.text("Added Own cereal"))
 
@@ -528,6 +542,11 @@ class NomLogUiTest {
         fill(0, "016000275287")
         waitFor(By.text("Own cereal"))
         assertEquals(0, countAll(By.text("Cheerios Cereal")))
+        // Its package size offers an amount in packages.
+        tapTo(By.text("Own cereal"), By.text(Pattern.compile("Servings of .*")))
+        tapTo(By.text("servings"), By.text("package")).tap()
+        fill(0, "1")
+        waitUntil("kcal of a package") { kcalShown() == 1100 }
     }
 
     /**
