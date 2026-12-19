@@ -154,6 +154,25 @@ class ModelTest {
     }
 
     @Test
+    fun databaseServingLabels() {
+        assertEquals("1 pouch (74 g)", databaseServingLabel("1 POUCH", 74.0, "g"))
+        assertEquals("2 Tbsp (16 g)", databaseServingLabel("2 Tbsp", 16.0, "g"))
+        assertEquals("1 Each (159.6 g)", databaseServingLabel(" 1 Each ", 159.6, "g"))
+        assertEquals("2 oz", databaseServingLabel("2 ONZ", 57.0, "g"))
+        assertEquals("1 portion (2 oz)", databaseServingLabel("1 portion (2 oz)", 56.7, "g"))
+        assertEquals("1 croissant (85 g)", databaseServingLabel("1 croissant (85 g)", 85.0, "g"))
+        assertEquals("8 fl oz", databaseServingLabel("8 FL OZ", 240.0, "ml"))
+        assertEquals("1 can (355 ml)", databaseServingLabel("1 can", 355.0, "ml"))
+        assertEquals("1 bar", databaseServingLabel("1 bar", null, "g"))
+        assertEquals("100 g/ml", databaseServingLabel(PER_100_ANY, 100.0, "g"))
+        // Words that only contain onz, or a unit's letters, are left as they are.
+        assertEquals("1 bonze (30 g)", databaseServingLabel("1 bonze", 30.0, "g"))
+        val f = Food(name = "Oats", servingDesc = "1 PACKET", servingAmount = 40.0, per = Nutrients(150.0))
+        assertEquals("1 packet (40 g)", f.servingLabel)
+        assertEquals("1 PACKET", f.copy(custom = true).servingLabel) // the user's own text
+    }
+
+    @Test
     fun userFoodSearch() {
         val named = "carrots  41"
         val serving = ServingSearch("\uE000", 3, setOf("cup", "can"))

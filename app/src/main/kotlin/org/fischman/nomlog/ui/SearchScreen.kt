@@ -396,7 +396,7 @@ fun SearchScreen(app: App, nav: Nav, s: Screen.Search) {
                             val e = amount(f).let { (servings, unit) ->
                                 Entry(date = date, meal = meal, food = f, servings = servings, unit = unit)
                             }
-                            val detail = if (f.id in last) e.quantityText else f.servingDesc
+                            val detail = if (f.id in last) e.quantityText else f.servingLabel
                             ListRow(
                                 f.name,
                                 listOf(f.brand, detail).filter { it.isNotEmpty() }.joinToString(" · "),
@@ -569,7 +569,7 @@ private fun WebSearchHelp(onDismiss: () -> Unit, onGo: (Boolean) -> Unit) {
 fun FoodRow(f: Food, onAdd: (() -> Unit)? = null, onClick: () -> Unit) {
     ListRow(
         f.name,
-        listOf(f.brand, f.servingDesc).filter {
+        listOf(f.brand, f.servingLabel).filter {
             it.isNotEmpty()
         }.joinToString(" · "),
         fmt0(f.per.kcal),

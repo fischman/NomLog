@@ -190,6 +190,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - F26. The database build reads a USDA Branded serving in MG, IU or MC, which label grams or ml all the same, as g
   or ml when the package size or the household serving names one kind and does not contradict the amount (user,
   2026-12-19); otherwise the food has no serving.
+- F27. A food-database serving shows in lower case when its text is all capitals, with USDA's ONZ as oz, and with
+  its size in g or ml after it when the text names no amount: "1 POUCH" of 74 g shows as "1 pouch (74 g)" (user,
+  2026-12-19). Only the display changes: the stored text, and so the food's identity, stay as the database has them.
 - F13. The database build drops foods with 0 kcal and collapses foods equal in name, brand, rounded calories
   and serving size. Every barcode of a collapsed food still resolves to the kept food.
 - F10. With text typed, the matches logged before come first, most recently logged first (user, 2026-12-16; as

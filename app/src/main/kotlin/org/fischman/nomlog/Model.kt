@@ -126,6 +126,10 @@ data class Food(
     /** The food's id in the food database ([FoodDb]), for a food read from it in this run of the app; never stored. */
     val dbId: Long? = null,
 ) {
+    /** [servingDesc] as the app shows it: for a food of the food database, [databaseServingLabel]. */
+    val servingLabel: String
+        get() = if (custom) servingDesc else databaseServingLabel(servingDesc, servingAmount, servingUnit)
+
     /**
      * The units an amount of this food can be given in: servings, g or ml when the serving's size is known, and
      * the units the serving is described in ("1 1/2 cups (8 fl oz)" gives cups and fl oz). A serving whose weight is
@@ -178,6 +182,21 @@ data class Food(
 
 /** The serving text of a food without a serving size whose values may be per 100 g or per 100 ml. */
 const val PER_100_ANY = "100 g/ml"
+
+/** An amount in a serving text: a number and a unit of weight or volume ("85 g", "2 oz", "8 fl oz", "1L"). */
+private val SERVING_AMOUNT = Regex("""\d\s*(g|gr|grams?|mg|kg|ml|l|oz|fl\.?\s*oz|lbs?)\b""", RegexOption.IGNORE_CASE)
+
+/**
+ * A food-database serving text as shown (F27): in lower case when it is all capitals ("3 LINKS"), with USDA's ONZ
+ * as oz, and with the serving's [amount] in [unit] after it when it names none: "1 POUCH" of 74 g shows as
+ * "1 pouch (74 g)".
+ */
+fun databaseServingLabel(text: String, amount: Double?, unit: String): String {
+    var t = text.trim()
+    if (t == t.uppercase() && t.any { it.isLetter() }) t = t.lowercase()
+    t = t.replace(Regex("(?<![A-Za-z])onz(?![A-Za-z])", RegexOption.IGNORE_CASE), "oz")
+    return if (amount == null || SERVING_AMOUNT.containsMatchIn(t)) t else "$t (${fmt(amount)} $unit)"
+}
 
 /** A unit an amount of a food can be given in. [perServing] of it make one serving; [code] is what a diary line stores. */
 data class Measure(val code: Int, val unit: String, val perServing: Double)
@@ -241,7 +260,7 @@ data class Entry(val id: Long = 0, val date: LocalDate, val meal: Int, val food:
     val nutrients get() = food.per * servings
     val quantityText: String
         get() = food.measure(unit).let {
-            if (it.code == IN_SERVINGS) "${fmtQty(servings)} × ${food.servingDesc}" else "${fmtQty(servings * it.perServing)} ${it.unit}"
+            if (it.code == IN_SERVINGS) "${fmtQty(servings)} × ${food.servingLabel}" else "${fmtQty(servings * it.perServing)} ${it.unit}"
         }
 }
 

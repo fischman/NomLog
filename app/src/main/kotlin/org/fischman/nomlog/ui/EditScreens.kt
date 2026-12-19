@@ -106,7 +106,7 @@ fun QuantityScreen(app: App, nav: Nav, s: Screen.Quantity) {
             if (food.brand.isNotEmpty()) Text(food.brand, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField(
-                    if (measure.code == IN_SERVINGS) "Servings of ${food.servingDesc}" else "Amount",
+                    if (measure.code == IN_SERVINGS) "Servings of ${food.servingLabel}" else "Amount",
                     text,
                     { text = it },
                     Modifier.weight(1f),
