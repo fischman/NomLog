@@ -472,6 +472,45 @@ class NomLogUiTest {
     }
 
     /**
+     * Pasted JSON with a barcode the food database has makes a custom food for it, which that barcode then finds
+     * instead of the database's food (F25), even after the database's food is logged again.
+     */
+    @Test
+    fun pastedBarcodeFindsTheCustomFood() {
+        start()
+        addFoodTo("Breakfast")
+        fill(0, "016000275287")
+        waitFor(By.text("Cheerios Cereal"))
+        click(By.desc("Quick add"))
+        waitFor(By.text("Added Cheerios Cereal"))
+
+        click(By.text("New Food"))
+        waitFor(By.text("Paste food JSON"))
+        val answer = "{\"name\": \"Own cereal\", \"brand\": \"Uitest\", \"serving\": \"1 cup (28 g)\", \"serving_amount\": 28, " +
+            "\"serving_unit\": \"g\", \"calories\": 110, \"carbs_g\": 22, \"fat_g\": 2, \"protein_g\": 3, \"sodium_mg\": 140, " +
+            "\"barcode\": \"016000275287\"}"
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            InstrumentationRegistry.getInstrumentation().context.getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("answer", answer))
+        }
+        click(By.text("Paste food JSON"))
+        waitUntil("form filled") { field("Name").text == "Own cereal" }
+        waitFor(By.text("Barcode 016000275287"))
+        click(By.text("Save"))
+        waitFor(By.text("Added Own cereal"))
+
+        // The database's food, logged again from a text search, is now used more recently than the custom food.
+        fill(0, "cheerios cereal")
+        val row = waitFor(By.text("Cheerios Cereal"))
+        device.findObjects(By.desc("Quick add")).minBy { abs(it.visibleCenter.y - row.visibleCenter.y) }.click()
+        waitFor(By.text("Added Cheerios Cereal"))
+
+        fill(0, "016000275287")
+        waitFor(By.text("Own cereal"))
+        assertEquals(0, countAll(By.text("Cheerios Cereal")))
+    }
+
+    /**
      * A food no database has: "Photograph the label" opens the camera on "New food"; "Search the web" opens Google
      * in the browser with the food's name, and "New food" behind it, where Google's JSON answer (as AI Mode gave it,
      * some keys with spaces) is pasted.

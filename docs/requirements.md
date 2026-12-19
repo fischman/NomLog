@@ -184,6 +184,9 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   sample of 70 such barcodes whose calories differ by more than 10%, the label matched USDA 18 times and Open Food
   Facts 3 times. A newer Open Food Facts record is no better: 9 to 0 where it was newer, and most of those were
   created by USDA importers.
+- F25. A custom food with a barcode, such as one whose pasted JSON brings the barcode of a food the database has,
+  is what that barcode then finds, before the database and before the user's copies of database foods (user,
+  2026-12-19).
 - F26. The database build reads a USDA Branded serving in MG, IU or MC, which label grams or ml all the same, as g
   or ml when the package size or the household serving names one kind and does not contradict the amount (user,
   2026-12-19); otherwise the food has no serving.

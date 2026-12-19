@@ -151,6 +151,17 @@ class DbTest {
         assertEquals("016000275287", barcodeText(16000275287L))
     }
 
+    /** A custom food with a barcode the food database has is what that barcode finds, even when used less recently. */
+    @Test
+    fun customFoodWinsItsBarcode() {
+        val cheerios = foodDb.byBarcode(16000275287L)!!
+        val mine = db.food(
+            db.saveCustomFood(Food(name = "Own cereal", servingDesc = "1 cup", per = Nutrients(100.0), barcode = cheerios.barcode)),
+        )!!
+        db.addEntry(day, 0, cheerios, 1.0) // the database's food, logged after the custom food was made
+        assertEquals(mine.id, db.foodByBarcode(cheerios.barcode!!)?.id)
+    }
+
     @Test
     fun diaryAndCopy() {
         db.addEntry(day, 0, oats, 1.5)
