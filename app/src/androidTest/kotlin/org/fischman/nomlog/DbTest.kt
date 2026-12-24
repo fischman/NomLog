@@ -380,6 +380,13 @@ class DbTest {
         assertEquals(listOf("volleyball", "Walk"), recent.map { it.name })
         assertEquals(300.0, recent[0].kcal, 0.0)
         assertEquals(listOf("Squats"), db.recentActivities(WEIGHTS).map { it.name })
+        // One removed from the list keeps its entries, and is back once entered again.
+        val entries = db.exercises(day).size
+        db.removeRecentActivity(CARDIO, "VolleyBall")
+        assertEquals(listOf("Walk"), db.recentActivities(CARDIO).map { it.name })
+        assertEquals(entries, db.exercises(day).size)
+        db.saveExercise(Exercise(date = day, name = "Volleyball", kcal = 200.0))
+        assertEquals(2, db.recentActivities(CARDIO).size)
     }
 
     @Test

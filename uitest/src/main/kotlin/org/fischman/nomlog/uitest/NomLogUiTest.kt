@@ -1037,9 +1037,13 @@ class NomLogUiTest {
         scrollToTop()
         waitFor(By.text("+900"))
 
-        // Typing the name is enough to start from the latest entry.
+        // Typing the name fills nothing in, and the Compendium's activities stay listed under the user's own.
         addExercise()
         fill(0, "volleyball")
+        scrollTo(By.text("Volleyball, competitive, in gymnasium"))
+        assertEquals("", field(2).text.orEmpty().takeIf { it != "Calories" }.orEmpty())
+        // Picking the recent one starts from it.
+        scrollTo(By.text("90 min · 500 kcal")).tap()
         shows("90", "500")
         fill(1, "30")
         shows("30", "167")
@@ -1049,6 +1053,14 @@ class NomLogUiTest {
         scrollToTop()
         waitFor(By.text("+1400"))
         waitFor(By.text("3400"))
+
+        // A long press takes an activity off the recent ones; the diary keeps its entries.
+        addExercise()
+        waitFor(By.text("90 min · 500 kcal")).longClick()
+        tapTo(By.text("Remove"), By.clazz("android.widget.EditText"))
+        waitGone(By.text("Recent"))
+        click(By.text("←"))
+        waitFor(By.text("+1400"))
 
         toSettings()
         waitFor(By.text("Goals"))

@@ -65,9 +65,10 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
 - X17. A debug screen shows the state of sync and of backups and a log of what sync did, and can sync the last N
   hours again (N configurable, default 24).
 - X18. Adding an exercise by hand lists the activities entered by hand before, as the food search lists recent
-  foods. Picking one, or typing its name, starts from its last minutes and calories. Calories follow edits of
-  minutes at the activity's calories per minute; editing calories changes that rate, which later entries of the
-  name start from.
+  foods. Picking one starts from its last minutes and calories (user, 2026-12-24: typing its name does not).
+  Calories follow edits of minutes at the activity's calories per minute; editing calories changes that rate,
+  which later entries picked from the list start from. A long press on one removes it from the list, keeping the
+  diary's entries, until it is entered again (user, 2026-12-24).
 - X19. Optionally, steps from Health Connect count as exercise: one cardio entry a day, "Steps", showing the day's
   steps. Its calories are the steps above a number per day the user sets (default 0) at a rate per 1000 steps the
   user sets; without a rate, steps are not counted. Sync updates the entries of the days since the previous sync
@@ -83,7 +84,8 @@ IDs are stable; reference them as e.g. `D3`. New items get the next free number 
   (user, 2026-12-13; pacompendium.com, free for commercial use, MET values unchanged, cited on the About screen;
   exercisedb/build.py makes the app's table from the site's pages) whose description or heading holds every typed
   word anywhere, as saved meals, recipes and the user's own foods are matched (user, 2026-12-13), below the user's
-  own (X18), which win for a name both have. Picking one names the entry by its description and sets its
+  own (X18), which win for a name both have; the list stays while the typed name is one of the user's, and goes
+  once it is a Compendium description (user, 2026-12-24). Picking one names the entry by its description and sets its
   calories per minute to (MET − 1) × weight in kg / 60, the calories above resting, as for steps (X21). The weight
   is the latest in Health Connect, read each time the screen opens (user, 2026-12-13: it follows weight changes);
   without one, it is asked for the first time an activity is picked, in lb or kg with a segmented button (lb

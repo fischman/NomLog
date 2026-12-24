@@ -1,6 +1,7 @@
 package org.fischman.nomlog.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -224,7 +225,9 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     var kcal by remember { mutableStateOf(if (e.id != 0L) fmt(e.kcal) else "") }
     val manual = e.hcId == null
     var rate by remember { mutableStateOf(if (manual && e.id != 0L && e.minutes > 0) e.kcal / e.minutes else null) }
-    val known = remember { if (e.id == 0L) db.recentActivities(e.category) else emptyList() }
+    var known by remember { mutableStateOf(if (e.id == 0L) db.recentActivities(e.category) else emptyList()) }
+    // The recent activity whose removal from the list is being confirmed.
+    var removing by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     // The Compendium's activities (X22), for a new entry made by hand.
     val compendium = remember { if (e.id == 0L && manual) Compendium.all(context) else emptyList() }
@@ -247,14 +250,11 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
     /** [a] as a new entry would have it: a Compendium activity's calories at [compendiumRate]. */
     fun current(a: Exercise): Exercise =
         compendiumRate(a.name)?.takeIf { a.minutes > 0 }?.let { a.copy(kcal = Math.round(a.minutes * it).toDouble()) } ?: a
-    // Whether the user typed minutes or calories themselves; values taken from an earlier entry may be replaced.
-    var typed by remember { mutableStateOf(false) }
     fun startFrom(a: Exercise) {
         val c = current(a)
         minutes = if (c.minutes > 0) fmt(c.minutes) else ""
         kcal = fmt(c.kcal)
         rate = compendiumRate(c.name) ?: if (c.minutes > 0) c.kcal / c.minutes else null
-        typed = false
     }
 
     /** Takes a Compendium activity: its description as the name, and calories per minute for a weight of [kg]. */
@@ -264,20 +264,14 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
         rate = r
         minutes.toNumber()?.takeIf { it > 0 }?.let { kcal = fmt0(it * r) }
     }
-    fun onName(v: String) {
-        name = v
-        if (!typed) known.firstOrNull { it.name.equals(v.trim(), ignoreCase = true) }?.let { startFrom(it) }
-    }
     fun onMinutes(v: String) {
         minutes = v
-        typed = true
         val m = v.toNumber()
         val r = rate
         if (manual && r != null && m != null && m > 0) kcal = fmt0(m * r)
     }
     fun onKcal(v: String) {
         kcal = v
-        typed = true
         val m = minutes.toNumber()
         val c = v.toNumber()
         if (manual && m != null && m > 0 && c != null && c >= 0) rate = c / m
@@ -306,12 +300,12 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
         ) {
             OutlinedTextField(
                 name,
-                ::onName,
+                { name = it },
                 label = { Text("Name") },
                 singleLine = true,
                 keyboardOptions = TITLE_CASE,
                 modifier = Modifier.fillMaxWidth(),
-                trailingIcon = if (e.id == 0L) ({ ClearButton(name) { onName("") } }) else null,
+                trailingIcon = if (e.id == 0L) ({ ClearButton(name) { name = "" } }) else null,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField("Minutes", minutes, ::onMinutes, Modifier.weight(1f))
@@ -366,6 +360,22 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                 val updated = e.copy(name = name.trim(), minutes = minutes.toNumber() ?: 0.0, kcal = k!!)
                 done { db.saveExercise(if (e.hcId != null && updated != e) updated.copy(edited = true) else updated) }
             }) { Text("Save") }
+            removing?.let { n ->
+                AlertDialog(
+                    onDismissRequest = { removing = null },
+                    title = { Text("Remove $n from Recent?") },
+                    text = { Text("The diary keeps its entries. Adding one again puts it back.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            db.removeRecentActivity(e.category, n)
+                            app.changed()
+                            known = db.recentActivities(e.category)
+                            removing = null
+                        }) { Text("Remove") }
+                    },
+                    dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+                )
+            }
             weighing?.let { a ->
                 WeightDialog(onDismiss = { weighing = null }) { kg ->
                     weighing = null
@@ -378,7 +388,7 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                 SectionTitle("Recent", Modifier)
                 for (a in matches.map { current(it) }) {
                     Row(
-                        Modifier.fillMaxWidth().clickable {
+                        Modifier.fillMaxWidth().combinedClickable(onLongClick = { removing = a.name }) {
                             name = a.name
                             startFrom(a)
                         },
@@ -407,13 +417,13 @@ fun ExerciseScreen(app: App, nav: Nav, e: Exercise) {
                     }
                 }
             }
-            // Activities of the Compendium matching the name, but not those entered before (their rate is the user's
-            // own, X18); none once the name is one of them or of the user's.
+            // Activities of the Compendium matching the name, but not those among the recent ones (their rate is the
+            // user's own, X18); none once the name is a Compendium activity's.
             val typedName = name.trim()
             val ofCompendium = Compendium.search(compendium, typedName).filter { a ->
                 known.none { it.name.equals(a.description, ignoreCase = true) }
             }
-                .takeIf { list -> known.none { it.name.equals(typedName, ignoreCase = true) } && list.none { it.description == typedName } }
+                .takeIf { compendium.none { it.description == typedName } }
                 .orEmpty()
             if (ofCompendium.isNotEmpty()) {
                 SectionTitle("Compendium of Physical Activities", Modifier)

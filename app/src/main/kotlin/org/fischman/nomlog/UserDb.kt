@@ -512,7 +512,13 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun recentActivities(category: Int, limit: Int = 50): List<Exercise> =
         exercises("source = 'manual' AND deleted = 0 AND category = ?", arrayOf(category.toString()))
             .sortedWith(compareByDescending<Exercise> { it.date }.thenByDescending { it.id })
-            .distinctBy { it.name.lowercase() }.take(limit)
+            .distinctBy { it.name.lowercase() }
+            .filter { setting(recentRemoved(category, it.name)) == null }.take(limit)
+
+    /** Takes [name] off [recentActivities], keeping its diary entries, until an entry of that name is added again. */
+    fun removeRecentActivity(category: Int, name: String) = setSetting(recentRemoved(category, name), "1")
+
+    private fun recentRemoved(category: Int, name: String) = "recent_removed:$category:${name.lowercase()}"
 
     /** Every entry that came from Health Connect, tombstones included. */
     fun syncedExercises(): List<Exercise> = exercises("hc_id IS NOT NULL", arrayOf())
@@ -520,7 +526,11 @@ class UserDb(context: Context, name: String? = NAME) : SQLiteOpenHelper(context,
     fun exerciseByHcId(hcId: String): Exercise? = exercises("hc_id = ?", arrayOf(hcId)).firstOrNull()
 
     fun saveExercise(e: Exercise): Long {
-        if (e.id == 0L) return db.insertOrThrow("exercise", null, values(e))
+        if (e.id == 0L) {
+            // Logging an activity again puts it back among the recent ones.
+            if (e.source == "manual") setSetting(recentRemoved(e.category, e.name), null)
+            return db.insertOrThrow("exercise", null, values(e))
+        }
         db.update("exercise", values(e), "id = ?", arrayOf(e.id.toString()))
         return e.id
     }
